@@ -41,6 +41,7 @@ pub fn bridge_page(url: &str) -> Option<Page> {
 pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
     match page {
         Page::TopBar => !is_family_message(msg),
+        _ if matches!(msg, UiMessage::OpenFamily) => false,
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. }),
         Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
@@ -53,6 +54,11 @@ fn is_family_message(msg: &UiMessage) -> bool {
         msg,
         UiMessage::SetPin { .. } | UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. } | UiMessage::AllowDomain { .. }
     )
+}
+
+/// While first-run setup is pending, content may show only the setup page.
+pub fn setup_navigation_allowed(url: &str) -> bool {
+    brisk_host(url).is_some_and(|(_, (_, page, _))| *page == Page::Setup)
 }
 
 /// The file inside ui/dist for a brisk:// URL, and its MIME type.
@@ -122,6 +128,25 @@ mod tests {
         assert!(message_allowed(Page::NewTab, &UiMessage::Navigate { input: "x".into() }));
         assert!(message_allowed(Page::TopBar, &UiMessage::Navigate { input: "x".into() }));
         assert!(!message_allowed(Page::Setup, &UiMessage::NewTab));
+    }
+
+    #[test]
+    fn open_family_only_from_top_bar() {
+        let m = crate::protocol::parse_ui_message(r#"{"type":"openFamily"}"#).unwrap();
+        assert!(message_allowed(Page::TopBar, &m));
+        for p in [Page::NewTab, Page::Blocked, Page::Family, Page::Setup] {
+            assert!(!message_allowed(p, &m), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn only_setup_during_setup() {
+        assert!(setup_navigation_allowed("brisk://setup/"));
+        assert!(setup_navigation_allowed("brisk://setup/?x=1"));
+        assert!(!setup_navigation_allowed("brisk://newtab/"));
+        assert!(!setup_navigation_allowed("brisk://family/"));
+        assert!(!setup_navigation_allowed("https://example.com/"));
+        assert!(!setup_navigation_allowed("brisk://setup.evil/"));
     }
 
     #[test]

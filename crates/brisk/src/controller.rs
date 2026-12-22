@@ -5,6 +5,8 @@ use crate::bridge_browser::{send_to_ui, set_sink, UiMessageSink};
 use crate::handlers::keyboard::Shortcut;
 use crate::handlers::Role;
 use crate::window::{self, BriskWindow};
+use crate::family_runtime::with_runtime;
+use brisk_core::family::matcher::BlockReason;
 use brisk_core::input::resolve;
 use brisk_core::protocol::{RustMessage, UiMessage};
 use brisk_core::settings::Settings;
@@ -13,11 +15,13 @@ use brisk_core::storage::{Session, SessionTab, Store};
 use brisk_core::suggest::suggest;
 use brisk_core::tabs::{CloseResult, Tab, TabId, TabModel};
 use cef::*;
-use std::cell::RefCell;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 pub const NEW_TAB_URL: &str = "brisk://newtab/";
+pub const SETUP_URL: &str = "brisk://setup/";
+pub const FAMILY_URL: &str = "brisk://family/";
 
 thread_local! {
     static CONTROLLER: RefCell<Option<Rc<Controller>>> = const { RefCell::new(None) };
@@ -35,7 +39,7 @@ pub fn stop() {
 
 /// Milliseconds since the Unix epoch.
 /// The block screen's address: the blocked domain and why, for the page's wording.
-pub fn block_page_url(domain: &str, reason: brisk_core::family::matcher::BlockReason) -> String {
+pub fn block_page_url(domain: &str, reason: BlockReason) -> String {
     format!(
         "brisk://blocked/?domain={}&reason={}",
         url::form_urlencoded::byte_serialize(domain.as_bytes()).collect::<String>(),
@@ -60,6 +64,10 @@ pub struct Controller {
     saver: RefCell<Debouncer>,
     /// Background tabs asked whether they play sound, awaiting the answer.
     sleep_probes: RefCell<HashSet<TabId>>,
+    /// First-run setup is pending: only the setup page may show.
+    setup: Cell<bool>,
+    /// The URL each tab's block screen stands in for, reloaded after "Ask a parent".
+    blocked_urls: RefCell<HashMap<TabId, String>>,
 }
 
 /// How often the session-save check runs.
@@ -88,7 +96,12 @@ impl UiMessageSink for Sink {
 impl Controller {
     /// Creates the controller and restores the last session (or opens a new tab).
     /// `first_url` (debug --start-url) skips the restore. Call once the window exists.
+    /// While setup is pending (see `FamilyRuntime::needs_setup`) the session isn't restored
+    /// and the only tab shows the setup page.
     pub fn start(store: Store, settings: Settings, first_url: Option<&str>) {
+        // Fail closed: no runtime means setup can't finish, so nothing else opens either.
+        let setup = with_runtime(|rt| rt.needs_setup()).unwrap_or(true);
+        let first_url = if setup { Some(SETUP_URL) } else { first_url };
         let session = if first_url.is_none() { store.load_session().unwrap_or(None) } else { None };
         let c = Rc::new(Controller {
             model: RefCell::new(TabModel::new()),
@@ -97,6 +110,8 @@ impl Controller {
             find_text: RefCell::new(String::new()),
             saver: RefCell::new(Debouncer::new(SAVE_TICK_MS as u64)),
             sleep_probes: RefCell::new(HashSet::new()),
+            setup: Cell::new(setup),
+            blocked_urls: RefCell::new(HashMap::new()),
         });
         CONTROLLER.with(|slot| *slot.borrow_mut() = Some(c.clone()));
         set_sink(Rc::new(Sink));
@@ -191,7 +206,9 @@ impl Controller {
                 crate::log(&format!("ui ready after {ms} ms"));
                 self.push_state();
             }
+            UiMessage::NewTab | UiMessage::Navigate { .. } | UiMessage::OpenFamily if self.setup.get() => {}
             UiMessage::NewTab => self.new_tab(None),
+            UiMessage::OpenFamily => self.new_tab(Some(FAMILY_URL)),
             UiMessage::Navigate { input } => {
                 // From a new-tab page, navigate that page's own tab.
                 let target = self.tab_for_browser(from.identifier()).or_else(|| self.model.borrow().active());
@@ -249,13 +266,60 @@ impl Controller {
                 });
                 send_to_ui(from, &RustMessage::MostVisited { items });
             }
-            // The family pages (Tasks 14-16).
-            UiMessage::SetPin { .. }
-            | UiMessage::UnlockFamily { .. }
-            | UiMessage::UpdateFamily { .. }
-            | UiMessage::ChangePin { .. }
-            | UiMessage::AllowDomain { .. } => {}
+            UiMessage::SetPin { pin, age_group } => {
+                match with_runtime(|rt| rt.complete_setup(&pin, age_group, now_ms())) {
+                    Some(Ok(())) => {
+                        send_to_ui(from, &RustMessage::PinSet);
+                        self.setup.set(false);
+                        if let (Some(w), Some(tab)) = (self.window(), self.tab_for_browser(from.identifier())) {
+                            w.load(tab, NEW_TAB_URL);
+                        }
+                    }
+                    other => {
+                        crate::log(&format!("setup refused: {other:?}"));
+                        send_to_ui(from, &RustMessage::PinRejected { retry_at_ms: None });
+                    }
+                }
+            }
+            UiMessage::UnlockFamily { pin } => {
+                let result = with_runtime(|rt| rt.unlock(&pin, from.identifier(), now_ms()).map(|t| (t, rt.view())));
+                send_to_ui(from, &match result.unwrap_or(Err(None)) {
+                    Ok((token, view)) => RustMessage::FamilyUnlocked { token, view },
+                    Err(retry_at_ms) => RustMessage::PinRejected { retry_at_ms },
+                });
+            }
+            UiMessage::UpdateFamily { token, change } => {
+                let view = with_runtime(|rt| rt.apply_with_token(&token, from.identifier(), change, now_ms()).then(|| rt.view())).flatten();
+                send_to_ui(from, &match view {
+                    Some(view) => RustMessage::FamilyUnlocked { token, view },
+                    // Expired or unknown token: the page goes back to the PIN pad.
+                    None => RustMessage::PinRejected { retry_at_ms: None },
+                });
+            }
+            UiMessage::ChangePin { token, new_pin } => {
+                let ok = with_runtime(|rt| rt.change_pin(&token, from.identifier(), &new_pin, now_ms())).unwrap_or(false);
+                send_to_ui(from, &if ok { RustMessage::PinSet } else { RustMessage::PinRejected { retry_at_ms: None } });
+            }
+            UiMessage::AllowDomain { pin, domain, duration } => {
+                match with_runtime(|rt| rt.allow_with_pin(&pin, &domain, duration, now_ms())).unwrap_or(Err(None)) {
+                    Ok(()) => {
+                        send_to_ui(from, &RustMessage::DomainAllowed);
+                        if let Some(tab) = self.tab_for_browser(from.identifier()) {
+                            let url = self.blocked_urls.borrow_mut().remove(&tab);
+                            if let (Some(w), Some(url)) = (self.window(), url) {
+                                w.load(tab, &url);
+                            }
+                        }
+                    }
+                    Err(retry_at_ms) => send_to_ui(from, &RustMessage::PinRejected { retry_at_ms }),
+                }
+            }
         }
+    }
+
+    /// First-run setup is pending (content may show only the setup page).
+    pub fn setup_pending(&self) -> bool {
+        self.setup.get()
     }
 
     /// Answers the address bar: open tabs, then history, then "Search for …".
@@ -279,7 +343,9 @@ impl Controller {
         match s {
             Shortcut::FocusAddress => self.focus_address_bar(),
             Shortcut::DevTools => {}
+            Shortcut::NewTab | Shortcut::ReopenClosed | Shortcut::Family if self.setup.get() => {}
             Shortcut::NewTab => self.new_tab(None),
+            Shortcut::Family => self.new_tab(Some(FAMILY_URL)),
             Shortcut::CloseTab => {
                 if let Some(id) = active {
                     self.close_tab(id);
@@ -385,6 +451,9 @@ impl Controller {
 
     /// Opens a tab right after `opener` (popups, `target=_blank`).
     pub fn open_after(&self, opener: TabId, url: &str, activate: bool) {
+        if self.setup.get() {
+            return;
+        }
         let id = self.model.borrow_mut().open_after(opener, url, activate, now_ms());
         if let Some(w) = self.window() {
             w.add_content(id, url);
@@ -397,6 +466,7 @@ impl Controller {
 
     pub fn close_tab(&self, id: TabId) {
         let result = self.model.borrow_mut().close(id);
+        self.blocked_urls.borrow_mut().remove(&id);
         crate::log(&format!("close tab {id}: {result:?}"));
         let Some(w) = self.window() else { return };
         match result {
@@ -502,7 +572,8 @@ impl Controller {
     }
 
     /// Shows the block screen in `tab` and counts the block for the family page.
-    pub fn show_block_page(&self, tab: TabId, domain: &str, reason: brisk_core::family::matcher::BlockReason) {
+    pub fn show_block_page(&self, tab: TabId, blocked_url: &str, domain: &str, reason: BlockReason) {
+        self.blocked_urls.borrow_mut().insert(tab, blocked_url.to_string());
         let url = block_page_url(domain, reason);
         if let Some(w) = self.window() {
             if w.has_content(tab) {
@@ -555,7 +626,6 @@ wrap_task! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brisk_core::family::matcher::BlockReason;
 
     #[test]
     fn block_page_url_carries_domain_and_reason() {

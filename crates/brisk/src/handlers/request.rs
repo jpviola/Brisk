@@ -77,12 +77,20 @@ wrap_request_handler! {
                 crate::log(&format!("blocked {:?} navigation to {}", self.role, url.chars().take(80).collect::<String>()));
                 return 1; // cancel
             }
+            // Until first-run setup is done, tabs show only the setup page.
+            if self.role == Role::Content
+                && crate::controller::current().is_some_and(|c| c.setup_pending())
+                && !brisk_core::pages::setup_navigation_allowed(&url)
+            {
+                crate::log("navigation cancelled: setup pending");
+                return 1;
+            }
             // The family filter, for every main-frame navigation including redirects.
             let main = frame.is_some_and(|f| f.is_main() != 0);
             if let RequestDecision::BlockPage(domain, reason) = decide_now(&url, main) {
                 crate::log(&format!("family filter blocked {domain}"));
                 if let (Some(tab), Some(c)) = (self.tab, crate::controller::current()) {
-                    c.show_block_page(tab, &domain, reason);
+                    c.show_block_page(tab, &url, &domain, reason);
                 }
                 return 1;
             }

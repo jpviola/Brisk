@@ -85,7 +85,8 @@ export type UiMessage =
   | { type: "unlockFamily"; pin: string }
   | { type: "updateFamily"; token: string; change: FamilyChange }
   | { type: "changePin"; token: string; newPin: string }
-  | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor };
+  | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor }
+  | { type: "openFamily" };
 
 /** Rust → interface. */
 export type RustMessage =

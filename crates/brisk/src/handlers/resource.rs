@@ -81,7 +81,7 @@ wrap_resource_request_handler! {
                 RequestDecision::BlockPage(domain, reason) => {
                     // Normally caught earlier in on_before_browse; this covers anything else.
                     if let (Role::Content, Some(tab)) = (self.role, self.tab) {
-                        post_block_page(tab, domain, reason);
+                        post_block_page(tab, url, domain, reason);
                     }
                     ReturnValue::CANCEL
                 }
@@ -102,7 +102,7 @@ wrap_resource_request_handler! {
                 RequestDecision::Redirect(to) => *new_url = CefString::from(to.as_str()),
                 RequestDecision::BlockPage(domain, reason) => {
                     if let (Role::Content, Some(tab)) = (self.role, self.tab) {
-                        post_block_page(tab, domain, reason);
+                        post_block_page(tab, new_url.to_string(), domain, reason);
                     }
                     *new_url = CefString::from(DEAD_END);
                 }
@@ -114,21 +114,22 @@ wrap_resource_request_handler! {
 }
 
 /// Shows the block screen in `tab` (from any thread).
-pub fn post_block_page(tab: TabId, domain: String, reason: BlockReason) {
-    let mut task = ShowBlockPage::new(tab, domain, reason);
+pub fn post_block_page(tab: TabId, url: String, domain: String, reason: BlockReason) {
+    let mut task = ShowBlockPage::new(tab, url, domain, reason);
     post_task(ThreadId::UI, Some(&mut task));
 }
 
 wrap_task! {
     struct ShowBlockPage {
         tab: TabId,
+        url: String,
         domain: String,
         reason: BlockReason,
     }
     impl Task {
         fn execute(&self) {
             if let Some(c) = crate::controller::current() {
-                c.show_block_page(self.tab, &self.domain, self.reason);
+                c.show_block_page(self.tab, &self.url, &self.domain, self.reason);
             }
         }
     }

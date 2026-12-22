@@ -38,7 +38,7 @@ wrap_life_span_handler! {
             }
             // A blocked site shows the block screen in the opener's tab, not a new tab.
             if let (RequestDecision::BlockPage(domain, reason), Some(opener)) = (decide_now(&url, true), self.tab) {
-                post_block_page(opener, domain, reason);
+                post_block_page(opener, url.clone(), domain, reason);
                 return 1;
             }
             // A page may not open internal pages, even as a popup.

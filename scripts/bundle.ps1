@@ -27,4 +27,8 @@ try {
 foreach ($f in 'blocklist-snapshot.txt', 'blocklist-NOTICE.txt') {
     Copy-Item -Force (Join-Path $root "crates/brisk/assets/$f") $out
 }
+# The category lists (social sites, chat with strangers, dating) go in lists/.
+$lists = Join-Path $out 'lists'
+New-Item -ItemType Directory -Force $lists | Out-Null
+Copy-Item -Force (Join-Path $root 'crates/brisk/assets/lists/*.txt') $lists
 Write-Output "Bundle ready: $out/brisk.exe"

@@ -39,6 +39,8 @@ pub enum UiMessage {
     ChangePin { token: String, new_pin: String },
     /// Block screen: "Ask a parent".
     AllowDomain { pin: String, domain: String, duration: AllowFor },
+    /// Top bar: open the family page in a new tab.
+    OpenFamily,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

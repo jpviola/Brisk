@@ -2,12 +2,12 @@
 //! the blocklist (built-in snapshot or the weekly download), PIN unlock tokens, and
 //! command-line hardening.
 
-use brisk_core::family::ages::CategoryLists;
+use brisk_core::family::ages::{AgeGroup, CategoryLists};
 use brisk_core::family::blocklist::{accept_update, update_due};
 use brisk_core::family::config::{seal, unseal, FamilyConfig, Protector};
 use brisk_core::family::matcher::{DomainSet, Filter};
-use brisk_core::family::pin::{new_salt, verify_pin};
-use brisk_core::protocol::FamilyChange;
+use brisk_core::family::pin::{hash_pin, new_salt, valid_pin, verify_pin};
+use brisk_core::protocol::{AllowFor, FamilyChange, FamilyView};
 use cef::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,17 @@ const TOKEN_MS: u64 = 600_000;
 const UPDATE_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
 const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 const DOWNLOAD_CAP: u64 = 50 * 1024 * 1024;
+const HOUR_MS: u64 = 3_600_000;
+const LIST_FILES: [&str; 3] = ["social.txt", "strangers-chat.txt", "dating.txt"];
+
+/// Why first-run setup was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupError {
+    /// Setup is already complete (a PIN and an age group exist).
+    AlreadySet,
+    /// The PIN isn't 4 to 8 digits.
+    InvalidPin,
+}
 
 /// DPAPI, current-user scope, with a fixed Brisk entropy value.
 pub struct DpapiProtector;
@@ -88,6 +99,8 @@ pub struct FamilyRuntime {
     filter: Arc<RwLock<Filter>>,
     /// token → (browser id, expires ms)
     tokens: HashMap<String, (i32, u64)>,
+    /// Social sites, strangers-chat and dating lists shipped next to brisk.exe.
+    categories: CategoryLists,
 }
 
 impl FamilyRuntime {
@@ -101,10 +114,15 @@ impl FamilyRuntime {
                 crate::log("no blocklist snapshot found; only DNS filtering until the list downloads");
                 String::new()
             });
-        Self::load_with_snapshot(data_dir, now_ms, &snapshot)
+        Self::load_with(data_dir, now_ms, &snapshot, load_categories(&list_dirs()))
     }
 
+    #[cfg(test)]
     pub fn load_with_snapshot(data_dir: &Path, now_ms: u64, snapshot: &str) -> FamilyRuntime {
+        Self::load_with(data_dir, now_ms, snapshot, CategoryLists::default())
+    }
+
+    pub fn load_with(data_dir: &Path, now_ms: u64, snapshot: &str, categories: CategoryLists) -> FamilyRuntime {
         let path = data_dir.join("family.json");
         let config = match std::fs::read(&path) {
             Ok(bytes) => unseal(&bytes, &DpapiProtector, now_ms),
@@ -121,12 +139,13 @@ impl FamilyRuntime {
             }
             Err(_) => DomainSet::parse(snapshot),
         };
-        let filter = config.to_filter(blocklist, &CategoryLists::default());
+        let filter = config.to_filter(blocklist, &categories);
         let rt = FamilyRuntime {
             data_dir: data_dir.to_path_buf(),
             config: Arc::new(Mutex::new(config)),
             filter: Arc::new(RwLock::new(filter)),
             tokens: HashMap::new(),
+            categories,
         };
         if !path.exists() {
             rt.save();
@@ -174,9 +193,38 @@ impl FamilyRuntime {
         save_sealed(&self.data_dir, &bytes);
     }
 
-    /// Checks the PIN. `Ok(token)` (valid 10 minutes for that browser), `Err(Some(retry_at))`
-    /// while locked out, `Err(None)` for a wrong PIN or none set.
-    pub fn unlock(&mut self, pin: &str, browser_id: i32, now_ms: u64) -> Result<String, Option<u64>> {
+    /// First run (or settings without a PIN or an age group): setup must run.
+    pub fn needs_setup(&self) -> bool {
+        self.config.lock().unwrap().needs_setup()
+    }
+
+    /// Saves the parent PIN and the age group, then rebuilds the filter. Refused once
+    /// setup is complete; an earlier build's file with a PIN but no age group may set both.
+    pub fn complete_setup(&mut self, pin: &str, age: AgeGroup, _now_ms: u64) -> Result<(), SetupError> {
+        {
+            let mut cfg = self.config.lock().unwrap();
+            if !cfg.needs_setup() {
+                return Err(SetupError::AlreadySet);
+            }
+            if !valid_pin(pin) {
+                return Err(SetupError::InvalidPin);
+            }
+            cfg.pin = Some(hash_pin(pin, new_salt()));
+            cfg.set_age_group(age);
+        }
+        self.save();
+        self.rebuild_filter();
+        Ok(())
+    }
+
+    /// The family page's view of the settings (no PIN hash).
+    pub fn view(&self) -> FamilyView {
+        FamilyView::new(&self.config.lock().unwrap(), &self.categories)
+    }
+
+    /// Checks the PIN against the lockout guard and records the attempt (saved).
+    /// `Err(Some(retry_at))` while locked out, `Err(None)` for a wrong PIN or none set.
+    fn check_pin(&mut self, pin: &str, now_ms: u64) -> Result<(), Option<u64>> {
         let ok = {
             let mut cfg = self.config.lock().unwrap();
             cfg.pin_guard.check(now_ms).map_err(Some)?;
@@ -186,9 +234,48 @@ impl FamilyRuntime {
             ok
         };
         self.save();
-        if !ok {
-            return Err(self.config.lock().unwrap().pin_guard.check(now_ms).err());
+        if ok { Ok(()) } else { Err(self.config.lock().unwrap().pin_guard.check(now_ms).err()) }
+    }
+
+    /// "Ask a parent" on the block screen: with the right PIN, allows `domain` for an hour
+    /// or always. Wrong PINs count toward the same lockout as the family page.
+    pub fn allow_with_pin(&mut self, pin: &str, domain: &str, duration: AllowFor, now_ms: u64) -> Result<(), Option<u64>> {
+        self.check_pin(pin, now_ms)?;
+        {
+            let mut cfg = self.config.lock().unwrap();
+            match duration {
+                AllowFor::Hour => cfg.allow_until(domain, now_ms + HOUR_MS),
+                AllowFor::Always => cfg.add_allowed(domain),
+            };
         }
+        self.save();
+        self.rebuild_filter();
+        Ok(())
+    }
+
+    /// Applies a family-page change if `token` is still valid for that browser.
+    pub fn apply_with_token(&mut self, token: &str, browser_id: i32, change: FamilyChange, now_ms: u64) -> bool {
+        if !self.token_valid(token, browser_id, now_ms) {
+            return false;
+        }
+        self.apply_change(change);
+        true
+    }
+
+    /// Sets a new PIN; needs a valid token and a 4-8 digit PIN.
+    pub fn change_pin(&mut self, token: &str, browser_id: i32, new_pin: &str, now_ms: u64) -> bool {
+        if !self.token_valid(token, browser_id, now_ms) || !valid_pin(new_pin) {
+            return false;
+        }
+        self.config.lock().unwrap().pin = Some(hash_pin(new_pin, new_salt()));
+        self.save();
+        true
+    }
+
+    /// Checks the PIN. `Ok(token)` (valid 10 minutes for that browser), `Err(Some(retry_at))`
+    /// while locked out, `Err(None)` for a wrong PIN or none set.
+    pub fn unlock(&mut self, pin: &str, browser_id: i32, now_ms: u64) -> Result<String, Option<u64>> {
+        self.check_pin(pin, now_ms)?;
         self.tokens.retain(|_, (_, exp)| *exp > now_ms);
         let token: String = [new_salt(), new_salt()].concat().iter().map(|b| format!("{b:02x}")).collect();
         self.tokens.insert(token.clone(), (browser_id, now_ms + TOKEN_MS));
@@ -232,7 +319,7 @@ impl FamilyRuntime {
         let cfg = self.config.lock().unwrap();
         let mut f = self.filter.write().unwrap();
         let list = std::mem::take(&mut f.blocklist);
-        *f = cfg.to_filter(list, &CategoryLists::default());
+        *f = cfg.to_filter(list, &self.categories);
     }
 
     /// Background thread: at start and every 6 hours, downloads the list if a week old.
@@ -279,6 +366,30 @@ fn count_entries(text: &str) -> usize {
         let l = l.trim();
         !l.is_empty() && !l.starts_with('#') && !l.starts_with('!')
     }).count()
+}
+
+/// Where the category lists live: next to brisk.exe, then (debug) the source tree.
+fn list_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        dirs.push(dir.join("lists"));
+    }
+    if cfg!(debug_assertions) {
+        dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("lists"));
+    }
+    dirs
+}
+
+/// Reads the three category lists from the first folder that has each one. A missing
+/// list is empty (logged), so the filter still runs.
+pub fn load_categories(dirs: &[PathBuf]) -> CategoryLists {
+    let [social, strangers, dating] = LIST_FILES.map(|name| {
+        dirs.iter().find_map(|d| std::fs::read_to_string(d.join(name)).ok()).unwrap_or_else(|| {
+            crate::log(&format!("category list {name} not found; treated as empty"));
+            String::new()
+        })
+    });
+    CategoryLists::parse(&social, &strangers, &dating)
 }
 
 fn snapshot_paths() -> Vec<PathBuf> {
@@ -415,7 +526,9 @@ pub fn with_runtime<T>(f: impl FnOnce(&mut FamilyRuntime) -> T) -> Option<T> {
 mod tests {
     use super::*;
     use brisk_core::family::config::Protector;
+    use brisk_core::family::ages::AgeGroup;
     use brisk_core::family::pin::hash_pin;
+    use brisk_core::protocol::AllowFor;
 
     #[cfg(windows)]
     #[test]
@@ -494,6 +607,130 @@ mod tests {
         std::fs::write(dir.join("blocklist.txt"), bigger).unwrap();
         let rt = FamilyRuntime::load_with_snapshot(&dir, 0, &snapshot);
         assert_eq!(rt.filter().read().unwrap().blocklist.len(), 2000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn cats() -> CategoryLists {
+        CategoryLists::parse("TikTok: tiktok.com\nReddit: reddit.com\n", "omegle.com\n", "tinder.com\n")
+    }
+
+    fn rt_with(name: &str, snapshot: &str) -> (FamilyRuntime, std::path::PathBuf) {
+        let dir = temp_dir(name);
+        let rt = FamilyRuntime::load_with(&dir, 0, snapshot, cats());
+        (rt, dir)
+    }
+
+    fn is_blocked(rt: &FamilyRuntime, u: &str, now: u64) -> bool {
+        matches!(rt.filter().read().unwrap().check(u, true, now), brisk_core::family::matcher::Verdict::Block { .. })
+    }
+
+    #[test]
+    fn fresh_runtime_needs_setup() {
+        let (rt, dir) = rt_with("fresh", "");
+        assert!(rt.needs_setup());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn setup_then_refused_twice() {
+        let (mut rt, dir) = rt_with("setup", "");
+        assert_eq!(rt.complete_setup("1234", AgeGroup::Teen, 0), Ok(()));
+        assert!(!rt.needs_setup());
+        assert_eq!(rt.view().age_group, Some(AgeGroup::Teen));
+        assert_eq!(rt.complete_setup("5678", AgeGroup::Adult, 0), Err(SetupError::AlreadySet));
+        assert!(rt.unlock("1234", 1, 0).is_ok(), "the first PIN still works");
+        let again = FamilyRuntime::load_with(&dir, 0, "", cats());
+        assert!(!again.needs_setup(), "setup is saved");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn setup_rejects_bad_pin() {
+        let (mut rt, dir) = rt_with("badpin", "");
+        assert_eq!(rt.complete_setup("12", AgeGroup::Child, 0), Err(SetupError::InvalidPin));
+        assert_eq!(rt.complete_setup("abcd", AgeGroup::Child, 0), Err(SetupError::InvalidPin));
+        assert!(rt.needs_setup());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn allow_with_pin_hour_then_expires() {
+        let (mut rt, dir) = rt_with("allowhour", "adult.example\n");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        assert!(is_blocked(&rt, "https://tiktok.com/", 1_000));
+        assert_eq!(rt.allow_with_pin("1234", "tiktok.com", AllowFor::Hour, 1_000), Ok(()));
+        assert!(!is_blocked(&rt, "https://tiktok.com/", 1_000 + 3_599_999));
+        assert!(is_blocked(&rt, "https://tiktok.com/", 1_000 + 3_600_000));
+        assert_eq!(rt.allow_with_pin("1234", "reddit.com", AllowFor::Always, 2_000), Ok(()));
+        assert!(!is_blocked(&rt, "https://reddit.com/", 10_000_000_000));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn allow_with_wrong_pin_counts_toward_lockout() {
+        let (mut rt, dir) = rt_with("allowlock", "");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        for _ in 0..4 {
+            assert_eq!(rt.allow_with_pin("0000", "tiktok.com", AllowFor::Hour, 0), Err(None));
+        }
+        let locked = rt.allow_with_pin("0000", "tiktok.com", AllowFor::Hour, 0);
+        assert!(matches!(locked, Err(Some(_))), "{locked:?}");
+        assert!(matches!(rt.unlock("1234", 1, 10), Err(Some(_))));
+        assert!(matches!(rt.allow_with_pin("1234", "tiktok.com", AllowFor::Hour, 10), Err(Some(_))));
+        assert!(is_blocked(&rt, "https://tiktok.com/", 10));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn age_change_rebuilds_filter() {
+        let (mut rt, dir) = rt_with("age", "");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        assert!(is_blocked(&rt, "https://tiktok.com/", 0));
+        rt.apply_change(FamilyChange::SetAgeGroup { age_group: AgeGroup::Teen });
+        assert!(!is_blocked(&rt, "https://tiktok.com/", 0));
+        assert!(is_blocked(&rt, "https://tinder.com/", 0), "dating stays blocked for teens");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn social_switch_rebuilds_filter() {
+        let (mut rt, dir) = rt_with("social", "");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        rt.apply_change(FamilyChange::SetSocial { site_id: "reddit.com".into(), on: true });
+        assert!(!is_blocked(&rt, "https://www.reddit.com/", 0));
+        assert!(is_blocked(&rt, "https://tiktok.com/", 0), "only the switched site opens");
+        let v = rt.view();
+        assert!(v.social.iter().any(|s| s.id == "reddit.com" && s.on));
+        assert!(v.social.iter().any(|s| s.id == "tiktok.com" && !s.on));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn expired_token_cannot_change() {
+        let (mut rt, dir) = rt_with("expired", "");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        let token = rt.unlock("1234", 3, 0).unwrap();
+        let change = FamilyChange::SetAgeGroup { age_group: AgeGroup::Adult };
+        assert!(!rt.apply_with_token(&token, 3, change.clone(), TOKEN_MS));
+        assert!(!rt.apply_with_token(&token, 4, change.clone(), 1));
+        assert!(is_blocked(&rt, "https://tiktok.com/", 0));
+        assert_eq!(rt.view().age_group, Some(AgeGroup::Child));
+        assert!(rt.apply_with_token(&token, 3, change, 1));
+        assert_eq!(rt.view().age_group, Some(AgeGroup::Adult));
+        assert!(!rt.change_pin("nope", 3, "9999", 1));
+        assert!(!rt.change_pin(&token, 3, "99", 1), "invalid new PIN");
+        assert!(rt.change_pin(&token, 3, "9999", 1));
+        assert!(rt.unlock("9999", 3, 2).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_lists_mean_empty_categories() {
+        let dir = temp_dir("nolists");
+        let c = load_categories(&[dir.join("absent")]);
+        assert!(c.social.is_empty() && c.strangers.is_empty() && c.dating.is_empty());
+        let shipped = load_categories(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("lists")]);
+        assert!(shipped.social.len() >= 12, "the shipped lists load");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
