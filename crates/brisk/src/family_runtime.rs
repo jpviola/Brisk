@@ -2,6 +2,7 @@
 //! the blocklist (built-in snapshot or the weekly download), PIN unlock tokens, and
 //! command-line hardening.
 
+use brisk_core::family::ages::CategoryLists;
 use brisk_core::family::blocklist::{accept_update, update_due};
 use brisk_core::family::config::{seal, unseal, FamilyConfig, Protector};
 use brisk_core::family::matcher::{DomainSet, Filter};
@@ -120,7 +121,7 @@ impl FamilyRuntime {
             }
             Err(_) => DomainSet::parse(snapshot),
         };
-        let filter = config.to_filter(blocklist);
+        let filter = config.to_filter(blocklist, &CategoryLists::default());
         let rt = FamilyRuntime {
             data_dir: data_dir.to_path_buf(),
             config: Arc::new(Mutex::new(config)),
@@ -218,6 +219,8 @@ impl FamilyRuntime {
                     cfg.add_blocked(&domain);
                 }
                 FamilyChange::Remove { domain } => cfg.remove(&domain),
+                FamilyChange::SetAgeGroup { age_group } => cfg.set_age_group(age_group),
+                FamilyChange::SetSocial { site_id, on } => cfg.set_social(&site_id, on),
             }
         }
         self.save();
@@ -229,7 +232,7 @@ impl FamilyRuntime {
         let cfg = self.config.lock().unwrap();
         let mut f = self.filter.write().unwrap();
         let list = std::mem::take(&mut f.blocklist);
-        *f = cfg.to_filter(list);
+        *f = cfg.to_filter(list, &CategoryLists::default());
     }
 
     /// Background thread: at start and every 6 hours, downloads the list if a week old.

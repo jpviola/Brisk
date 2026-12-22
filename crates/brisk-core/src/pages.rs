@@ -128,7 +128,7 @@ mod tests {
     fn family_messages_only_on_family_pages() {
         use crate::protocol::{AllowFor, FamilyChange};
         let unlock = UiMessage::UnlockFamily { pin: "1234".into() };
-        let set_pin = UiMessage::SetPin { pin: "1234".into() };
+        let set_pin = UiMessage::SetPin { pin: "1234".into(), age_group: crate::family::ages::AgeGroup::Child };
         let update = UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetLocalBlocking { on: false } };
         let change_pin = UiMessage::ChangePin { token: "t".into(), new_pin: "5678".into() };
         let allow = UiMessage::AllowDomain { pin: "1234".into(), domain: "x.test".into(), duration: AllowFor::Hour };

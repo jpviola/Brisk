@@ -34,6 +34,15 @@ pub fn stop() {
 }
 
 /// Milliseconds since the Unix epoch.
+/// The block screen's address: the blocked domain and why, for the page's wording.
+pub fn block_page_url(domain: &str, reason: brisk_core::family::matcher::BlockReason) -> String {
+    format!(
+        "brisk://blocked/?domain={}&reason={}",
+        url::form_urlencoded::byte_serialize(domain.as_bytes()).collect::<String>(),
+        reason.as_str()
+    )
+}
+
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -493,8 +502,8 @@ impl Controller {
     }
 
     /// Shows the block screen in `tab` and counts the block for the family page.
-    pub fn show_block_page(&self, tab: TabId, domain: &str) {
-        let url = format!("brisk://blocked/?domain={}", url::form_urlencoded::byte_serialize(domain.as_bytes()).collect::<String>());
+    pub fn show_block_page(&self, tab: TabId, domain: &str, reason: brisk_core::family::matcher::BlockReason) {
+        let url = block_page_url(domain, reason);
         if let Some(w) = self.window() {
             if w.has_content(tab) {
                 w.load(tab, &url);
@@ -540,5 +549,17 @@ wrap_task! {
                 post_tick(self.tick, self.delay_ms);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brisk_core::family::matcher::BlockReason;
+
+    #[test]
+    fn block_page_url_carries_domain_and_reason() {
+        assert_eq!(block_page_url("tiktok.com", BlockReason::Social), "brisk://blocked/?domain=tiktok.com&reason=social");
+        assert_eq!(block_page_url("a b&c", BlockReason::Adult), "brisk://blocked/?domain=a+b%26c&reason=adult");
     }
 }

@@ -1,5 +1,6 @@
 //! Messages between the interface pages (TypeScript) and Rust, as JSON.
 
+use crate::family::ages::{AgeGroup, CategoryLists};
 use crate::family::config::{DnsChoice, FamilyConfig};
 use crate::storage::HistoryEntry;
 use crate::suggest::Suggestion;
@@ -29,7 +30,8 @@ pub enum UiMessage {
     StopFind,
     NewtabReady,
     /// First-run setup page.
-    SetPin { pin: String },
+    /// First run: the age group and the parent PIN together.
+    SetPin { pin: String, age_group: AgeGroup },
     /// Family page: the PIN pad.
     UnlockFamily { pin: String },
     /// Family page: one change, with the token from `FamilyUnlocked`.
@@ -47,6 +49,9 @@ pub enum FamilyChange {
     Allow { domain: String },
     Block { domain: String },
     Remove { domain: String },
+    /// Also resets every social switch to the new group's default.
+    SetAgeGroup { age_group: AgeGroup },
+    SetSocial { site_id: String, on: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -67,11 +72,28 @@ pub struct FamilyView {
     pub blocks_per_day: Vec<(String, u32)>,
     pub last_reset_ms: Option<u64>,
     pub list_updated_ms: Option<u64>,
+    pub age_group: Option<AgeGroup>,
+    pub social: Vec<SocialView>,
 }
 
-impl From<&FamilyConfig> for FamilyView {
-    fn from(c: &FamilyConfig) -> Self {
+/// One social switch on the family page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialView {
+    pub id: String,
+    pub label: String,
+    pub on: bool,
+}
+
+impl FamilyView {
+    pub fn new(c: &FamilyConfig, cats: &CategoryLists) -> Self {
         FamilyView {
+            age_group: c.age_group,
+            social: cats
+                .social
+                .iter()
+                .map(|site| SocialView { id: site.id.clone(), label: site.label.clone(), on: c.social_on(site) })
+                .collect(),
             dns: c.dns,
             local_blocking: c.local_blocking,
             allowed: c.allowed.clone(),
@@ -161,7 +183,11 @@ mod tests {
     fn family_view_has_no_pin_hash() {
         let mut cfg = crate::family::config::FamilyConfig::default();
         cfg.pin = Some(crate::family::pin::hash_pin("1234", [0; 16]));
-        let json = serde_json::to_value(RustMessage::FamilyUnlocked { token: "t".into(), view: FamilyView::from(&cfg) }).unwrap();
+        let json = serde_json::to_value(RustMessage::FamilyUnlocked {
+            token: "t".into(),
+            view: FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default()),
+        })
+        .unwrap();
         assert_eq!(json["type"], "familyUnlocked");
         assert_eq!(json["view"]["dns"], "cleanBrowsing");
         assert_eq!(json["view"]["localBlocking"], true);
@@ -181,5 +207,45 @@ mod tests {
         let sug = serde_json::to_value(RustMessage::Suggestions { text: "a".into(), items: vec![] }).unwrap();
         assert_eq!(sug["type"], "suggestions");
         assert_eq!(sug["text"], "a");
+    }
+
+    #[test]
+    fn parse_set_pin_with_age() {
+        use crate::family::ages::AgeGroup;
+        assert_eq!(
+            parse_ui_message(r#"{"type":"setPin","pin":"1234","ageGroup":"teen"}"#),
+            Some(UiMessage::SetPin { pin: "1234".into(), age_group: AgeGroup::Teen })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"setPin","pin":"1234"}"#), None, "age group required");
+    }
+
+    #[test]
+    fn parse_family_changes() {
+        use crate::family::ages::AgeGroup;
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setAgeGroup","ageGroup":"child"}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetAgeGroup { age_group: AgeGroup::Child } })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setSocial","siteId":"tiktok.com","on":false}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetSocial { site_id: "tiktok.com".into(), on: false } })
+        );
+    }
+
+    #[test]
+    fn family_view_lists_social() {
+        use crate::family::ages::{AgeGroup, CategoryLists};
+        let mut cfg = crate::family::config::FamilyConfig::default();
+        cfg.pin = Some(crate::family::pin::hash_pin("1234", [0; 16]));
+        cfg.set_age_group(AgeGroup::Child);
+        cfg.set_social("instagram.com", true);
+        let cats = CategoryLists::parse("TikTok: tiktok.com\nInstagram: instagram.com\n", "", "");
+        let json = serde_json::to_value(FamilyView::new(&cfg, &cats)).unwrap();
+        assert_eq!(json["ageGroup"], "child");
+        assert_eq!(json["social"][0]["id"], "tiktok.com");
+        assert_eq!(json["social"][0]["label"], "TikTok");
+        assert_eq!(json["social"][0]["on"], false);
+        assert_eq!(json["social"][1]["on"], true);
+        assert!(!json.to_string().contains("salt") && !json.to_string().contains("hash"));
     }
 }

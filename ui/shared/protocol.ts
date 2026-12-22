@@ -33,13 +33,23 @@ export interface HistoryEntry {
 
 export type DnsChoice = "cleanBrowsing" | "cloudflare" | "off";
 export type AllowFor = "hour" | "always";
+export type AgeGroup = "child" | "teen" | "adult";
 
 export type FamilyChange =
   | { type: "setDns"; dns: DnsChoice }
   | { type: "setLocalBlocking"; on: boolean }
   | { type: "allow"; domain: string }
   | { type: "block"; domain: string }
-  | { type: "remove"; domain: string };
+  | { type: "remove"; domain: string }
+  | { type: "setAgeGroup"; ageGroup: AgeGroup }
+  | { type: "setSocial"; siteId: string; on: boolean };
+
+/** One social switch on the family page. */
+export interface SocialView {
+  id: string;
+  label: string;
+  on: boolean;
+}
 
 /** The family settings as the family page sees them (no PIN hash). */
 export interface FamilyView {
@@ -50,6 +60,8 @@ export interface FamilyView {
   blocksPerDay: [string, number][];
   lastResetMs: number | null;
   listUpdatedMs: number | null;
+  ageGroup: AgeGroup | null;
+  social: SocialView[];
 }
 
 /** Interface → Rust. */
@@ -69,7 +81,7 @@ export type UiMessage =
   | { type: "find"; text: string; forward: boolean }
   | { type: "stopFind" }
   | { type: "newtabReady" }
-  | { type: "setPin"; pin: string }
+  | { type: "setPin"; pin: string; ageGroup: AgeGroup }
   | { type: "unlockFamily"; pin: string }
   | { type: "updateFamily"; token: string; change: FamilyChange }
   | { type: "changePin"; token: string; newPin: string }

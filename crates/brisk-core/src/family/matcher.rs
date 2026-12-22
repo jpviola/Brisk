@@ -32,6 +32,11 @@ impl DomainSet {
         self.domains.is_empty()
     }
 
+    /// Adds every domain of `other`.
+    pub fn extend(&mut self, other: &DomainSet) {
+        self.domains.extend(other.domains.iter().cloned());
+    }
+
     /// True if `host` (already normalized) or any parent domain is in the set.
     /// A bare TLD is never looked up.
     pub fn contains_host(&self, host: &str) -> bool {
@@ -87,16 +92,47 @@ fn domain_candidates(host: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// Why a page was blocked; the block screen words its message from this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockReason {
+    /// On the parent's blocked list.
+    Parent,
+    /// A social site switched off for this computer.
+    Social,
+    /// Chat with strangers or dating, off for this age group.
+    Category,
+    /// On the adult-content list.
+    Adult,
+    /// A public IP address typed or linked in the main frame.
+    Address,
+}
+
+impl BlockReason {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BlockReason::Parent => "parent",
+            BlockReason::Social => "social",
+            BlockReason::Category => "category",
+            BlockReason::Adult => "adult",
+            BlockReason::Address => "address",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Allow,
-    Block { domain: String },
+    Block { domain: String, reason: BlockReason },
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Filter {
     pub blocklist: DomainSet,
     pub extra_blocked: DomainSet,
+    /// Social sites switched off (applies whatever `local_blocking` says).
+    pub social_blocked: DomainSet,
+    /// Chat-with-strangers and dating sites for this age group (likewise).
+    pub category_blocked: DomainSet,
     pub allowed: DomainSet,
     /// domain → allowed until (ms since the epoch, exclusive)
     pub temp_allowed: HashMap<String, u64>,
@@ -109,7 +145,7 @@ impl Filter {
         if !matches!(parsed.scheme(), "http" | "https" | "ws" | "wss") {
             return Verdict::Allow;
         }
-        let block = |domain: String| Verdict::Block { domain };
+        let block = |domain: String, reason: BlockReason| Verdict::Block { domain, reason };
         match parsed.host() {
             Some(Host::Domain(d)) => {
                 let host = d.trim_end_matches('.');
@@ -118,8 +154,14 @@ impl Filter {
                     .any(|c| self.temp_allowed.get(c).is_some_and(|&until| now_ms < until));
                 if temp_ok || self.allowed.contains_host(host) {
                     Verdict::Allow
-                } else if self.extra_blocked.contains_host(host) || (self.local_blocking && self.blocklist.contains_host(host)) {
-                    block(host.to_string())
+                } else if self.extra_blocked.contains_host(host) {
+                    block(host.to_string(), BlockReason::Parent)
+                } else if self.social_blocked.contains_host(host) {
+                    block(host.to_string(), BlockReason::Social)
+                } else if self.category_blocked.contains_host(host) {
+                    block(host.to_string(), BlockReason::Category)
+                } else if self.local_blocking && self.blocklist.contains_host(host) {
+                    block(host.to_string(), BlockReason::Adult)
                 } else {
                     Verdict::Allow
                 }
@@ -134,7 +176,7 @@ impl Filter {
         let text = ip.to_string();
         let temp_ok = self.temp_allowed.get(&text).is_some_and(|&until| now_ms < until);
         if is_main_frame && is_public(ip) && !temp_ok {
-            Verdict::Block { domain: text }
+            Verdict::Block { domain: text, reason: BlockReason::Address }
         } else {
             Verdict::Allow
         }
@@ -172,6 +214,8 @@ mod tests {
         Filter {
             blocklist: DomainSet::parse(list),
             extra_blocked: DomainSet::default(),
+            social_blocked: DomainSet::default(),
+            category_blocked: DomainSet::default(),
             allowed: DomainSet::default(),
             temp_allowed: HashMap::new(),
             local_blocking: true,
@@ -188,7 +232,10 @@ mod tests {
         assert!(blocked(&f, "https://example-adult.com/"));
         assert!(blocked(&f, "https://a.b.example-adult.com/x"));
         assert!(!blocked(&f, "https://notexample-adult.com/"));
-        assert_eq!(f.check("https://www.example-adult.com/", true, 0), Verdict::Block { domain: "www.example-adult.com".into() });
+        assert_eq!(
+            f.check("https://www.example-adult.com/", true, 0),
+            Verdict::Block { domain: "www.example-adult.com".into(), reason: BlockReason::Adult }
+        );
     }
 
     #[test]
@@ -299,5 +346,36 @@ mod tests {
         println!("average check: {avg:.2} us");
         assert_eq!(blocked_count, 0);
         assert!(avg < 50.0, "average {avg} us");
+    }
+
+    #[test]
+    fn reason_order() {
+        let f = Filter {
+            blocklist: DomainSet::parse("both.example\nadult.example"),
+            extra_blocked: DomainSet::parse("both.example"),
+            social_blocked: DomainSet::parse("both.example\nsocial.example"),
+            category_blocked: DomainSet::parse("cat.example"),
+            allowed: DomainSet::parse("social.example\nadult.example"),
+            local_blocking: true,
+            ..Filter::default()
+        };
+        let r = |u: &str| match f.check(u, true, 0) {
+            Verdict::Block { reason, .. } => Some(reason),
+            Verdict::Allow => None,
+        };
+        assert_eq!(r("https://both.example/"), Some(BlockReason::Parent));
+        assert_eq!(r("https://social.example/"), None, "a parent's allow beats social");
+        assert_eq!(r("https://adult.example/"), None, "a parent's allow beats the adult list");
+        assert_eq!(r("https://cat.example/"), Some(BlockReason::Category));
+        assert_eq!(r("http://203.0.113.5/"), Some(BlockReason::Address));
+    }
+
+    #[test]
+    fn reason_strings() {
+        assert_eq!(BlockReason::Parent.as_str(), "parent");
+        assert_eq!(BlockReason::Social.as_str(), "social");
+        assert_eq!(BlockReason::Category.as_str(), "category");
+        assert_eq!(BlockReason::Adult.as_str(), "adult");
+        assert_eq!(BlockReason::Address.as_str(), "address");
     }
 }
