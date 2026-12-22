@@ -231,6 +231,12 @@ impl Controller {
                 });
                 send_to_ui(from, &RustMessage::MostVisited { items });
             }
+            // The family pages (Tasks 14-16).
+            UiMessage::SetPin { .. }
+            | UiMessage::UnlockFamily { .. }
+            | UiMessage::UpdateFamily { .. }
+            | UiMessage::ChangePin { .. }
+            | UiMessage::AllowDomain { .. } => {}
         }
     }
 

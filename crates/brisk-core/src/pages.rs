@@ -40,11 +40,19 @@ pub fn bridge_page(url: &str) -> Option<Page> {
 /// Whether `page` may send `msg`.
 pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
     match page {
-        Page::TopBar => true,
+        Page::TopBar => !is_family_message(msg),
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. }),
-        // Family messages arrive in Task 13; until then these pages may send nothing.
-        Page::Blocked | Page::Family | Page::Setup => false,
+        Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
+        Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
+        Page::Blocked => matches!(msg, UiMessage::AllowDomain { .. }),
     }
+}
+
+fn is_family_message(msg: &UiMessage) -> bool {
+    matches!(
+        msg,
+        UiMessage::SetPin { .. } | UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. } | UiMessage::AllowDomain { .. }
+    )
 }
 
 /// The file inside ui/dist for a brisk:// URL, and its MIME type.
@@ -114,6 +122,29 @@ mod tests {
         assert!(message_allowed(Page::NewTab, &UiMessage::Navigate { input: "x".into() }));
         assert!(message_allowed(Page::TopBar, &UiMessage::Navigate { input: "x".into() }));
         assert!(!message_allowed(Page::Setup, &UiMessage::NewTab));
+    }
+
+    #[test]
+    fn family_messages_only_on_family_pages() {
+        use crate::protocol::{AllowFor, FamilyChange};
+        let unlock = UiMessage::UnlockFamily { pin: "1234".into() };
+        let set_pin = UiMessage::SetPin { pin: "1234".into() };
+        let update = UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetLocalBlocking { on: false } };
+        let change_pin = UiMessage::ChangePin { token: "t".into(), new_pin: "5678".into() };
+        let allow = UiMessage::AllowDomain { pin: "1234".into(), domain: "x.test".into(), duration: AllowFor::Hour };
+        for m in [&unlock, &set_pin, &update, &change_pin, &allow] {
+            assert!(!message_allowed(Page::TopBar, m), "{m:?}");
+            assert!(!message_allowed(Page::NewTab, m), "{m:?}");
+        }
+        assert!(message_allowed(Page::Setup, &set_pin));
+        assert!(!message_allowed(Page::Setup, &unlock));
+        assert!(message_allowed(Page::Family, &unlock));
+        assert!(message_allowed(Page::Family, &update));
+        assert!(message_allowed(Page::Family, &change_pin));
+        assert!(!message_allowed(Page::Family, &set_pin));
+        assert!(message_allowed(Page::Blocked, &allow));
+        assert!(!message_allowed(Page::Blocked, &update));
+        assert!(!message_allowed(Page::Blocked, &UiMessage::Navigate { input: "x".into() }));
     }
 
     #[test]

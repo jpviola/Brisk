@@ -8,3 +8,4 @@ pub mod storage;
 pub mod pages;
 pub mod protocol;
 pub mod suggest;
+pub mod family;

@@ -31,6 +31,27 @@ export interface HistoryEntry {
   lastVisitMs: number;
 }
 
+export type DnsChoice = "cleanBrowsing" | "cloudflare" | "off";
+export type AllowFor = "hour" | "always";
+
+export type FamilyChange =
+  | { type: "setDns"; dns: DnsChoice }
+  | { type: "setLocalBlocking"; on: boolean }
+  | { type: "allow"; domain: string }
+  | { type: "block"; domain: string }
+  | { type: "remove"; domain: string };
+
+/** The family settings as the family page sees them (no PIN hash). */
+export interface FamilyView {
+  dns: DnsChoice;
+  localBlocking: boolean;
+  allowed: string[];
+  blocked: string[];
+  blocksPerDay: [string, number][];
+  lastResetMs: number | null;
+  listUpdatedMs: number | null;
+}
+
 /** Interface → Rust. */
 export type UiMessage =
   | { type: "ready" }
@@ -47,7 +68,12 @@ export type UiMessage =
   | { type: "setUiHeight"; px: number }
   | { type: "find"; text: string; forward: boolean }
   | { type: "stopFind" }
-  | { type: "newtabReady" };
+  | { type: "newtabReady" }
+  | { type: "setPin"; pin: string }
+  | { type: "unlockFamily"; pin: string }
+  | { type: "updateFamily"; token: string; change: FamilyChange }
+  | { type: "changePin"; token: string; newPin: string }
+  | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor };
 
 /** Rust → interface. */
 export type RustMessage =
@@ -57,4 +83,8 @@ export type RustMessage =
   | { type: "focusAddressBar" }
   | { type: "showFind" }
   | { type: "findResult"; count: number; activeIndex: number }
-  | { type: "mostVisited"; items: HistoryEntry[] };
+  | { type: "mostVisited"; items: HistoryEntry[] }
+  | { type: "familyUnlocked"; token: string; view: FamilyView }
+  | { type: "pinRejected"; retryAtMs: number | null }
+  | { type: "pinSet" }
+  | { type: "domainAllowed" };

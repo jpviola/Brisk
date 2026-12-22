@@ -1,5 +1,6 @@
 //! Messages between the interface pages (TypeScript) and Rust, as JSON.
 
+use crate::family::config::{DnsChoice, FamilyConfig};
 use crate::storage::HistoryEntry;
 use crate::suggest::Suggestion;
 use crate::tabs::{Tab, TabId};
@@ -27,6 +28,59 @@ pub enum UiMessage {
     Find { text: String, forward: bool },
     StopFind,
     NewtabReady,
+    /// First-run setup page.
+    SetPin { pin: String },
+    /// Family page: the PIN pad.
+    UnlockFamily { pin: String },
+    /// Family page: one change, with the token from `FamilyUnlocked`.
+    UpdateFamily { token: String, change: FamilyChange },
+    ChangePin { token: String, new_pin: String },
+    /// Block screen: "Ask a parent".
+    AllowDomain { pin: String, domain: String, duration: AllowFor },
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FamilyChange {
+    SetDns { dns: DnsChoice },
+    SetLocalBlocking { on: bool },
+    Allow { domain: String },
+    Block { domain: String },
+    Remove { domain: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AllowFor {
+    Hour,
+    Always,
+}
+
+/// What the family page shows: the settings without the PIN hash.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FamilyView {
+    pub dns: DnsChoice,
+    pub local_blocking: bool,
+    pub allowed: Vec<String>,
+    pub blocked: Vec<String>,
+    pub blocks_per_day: Vec<(String, u32)>,
+    pub last_reset_ms: Option<u64>,
+    pub list_updated_ms: Option<u64>,
+}
+
+impl From<&FamilyConfig> for FamilyView {
+    fn from(c: &FamilyConfig) -> Self {
+        FamilyView {
+            dns: c.dns,
+            local_blocking: c.local_blocking,
+            allowed: c.allowed.clone(),
+            blocked: c.blocked.clone(),
+            blocks_per_day: c.blocks_per_day.clone(),
+            last_reset_ms: c.last_reset_ms,
+            list_updated_ms: c.list_updated_ms,
+        }
+    }
 }
 
 /// Rust → interface.
@@ -41,6 +95,11 @@ pub enum RustMessage {
     ShowFind,
     FindResult { count: u32, active_index: u32 },
     MostVisited { items: Vec<HistoryEntry> },
+    FamilyUnlocked { token: String, view: FamilyView },
+    /// Wrong PIN or locked out; `retry_at_ms` is set while locked.
+    PinRejected { retry_at_ms: Option<u64> },
+    PinSet,
+    DomainAllowed,
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -80,6 +139,35 @@ mod tests {
     fn parse_rejects_oversized() {
         let big = format!(r#"{{"type":"navigate","input":"{}"}}"#, "a".repeat(70_000));
         assert_eq!(parse_ui_message(&big), None);
+    }
+
+    #[test]
+    fn parse_family_messages() {
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setDns","dns":"cloudflare"}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetDns { dns: DnsChoice::Cloudflare } })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"allowDomain","pin":"1234","domain":"x.test","duration":"always"}"#),
+            Some(UiMessage::AllowDomain { pin: "1234".into(), domain: "x.test".into(), duration: AllowFor::Always })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"changePin","token":"t","newPin":"5678"}"#),
+            Some(UiMessage::ChangePin { token: "t".into(), new_pin: "5678".into() })
+        );
+    }
+
+    #[test]
+    fn family_view_has_no_pin_hash() {
+        let mut cfg = crate::family::config::FamilyConfig::default();
+        cfg.pin = Some(crate::family::pin::hash_pin("1234", [0; 16]));
+        let json = serde_json::to_value(RustMessage::FamilyUnlocked { token: "t".into(), view: FamilyView::from(&cfg) }).unwrap();
+        assert_eq!(json["type"], "familyUnlocked");
+        assert_eq!(json["view"]["dns"], "cleanBrowsing");
+        assert_eq!(json["view"]["localBlocking"], true);
+        assert!(!json.to_string().contains("salt") && !json.to_string().contains("hash"));
+        let rej = serde_json::to_value(RustMessage::PinRejected { retry_at_ms: Some(5) }).unwrap();
+        assert_eq!(rej["retryAtMs"], 5);
     }
 
     #[test]
