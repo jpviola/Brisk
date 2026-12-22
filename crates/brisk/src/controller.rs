@@ -177,7 +177,11 @@ impl Controller {
 
     pub fn handle(&self, from: &Browser, msg: UiMessage) {
         match msg {
-            UiMessage::Ready => self.push_state(),
+            UiMessage::Ready => {
+                let ms = crate::START.get().map(|s| s.elapsed().as_millis()).unwrap_or(0);
+                crate::log(&format!("ui ready after {ms} ms"));
+                self.push_state();
+            }
             UiMessage::NewTab => self.new_tab(None),
             UiMessage::Navigate { input } => {
                 // From a new-tab page, navigate that page's own tab.
@@ -187,7 +191,12 @@ impl Controller {
                 }
             }
             UiMessage::CloseTab { tab_id } => self.close_tab(tab_id),
-            UiMessage::ActivateTab { tab_id } => self.activate(tab_id),
+            UiMessage::ActivateTab { tab_id } => {
+                let t = std::time::Instant::now();
+                let awake = self.window().is_some_and(|w| w.has_content(tab_id));
+                self.activate(tab_id);
+                crate::log(&format!("tab switch ({}) took {} us", if awake { "awake" } else { "asleep" }, t.elapsed().as_micros()));
+            }
             UiMessage::MoveTab { tab_id, to_index } => {
                 self.model.borrow_mut().move_tab(tab_id, to_index);
                 self.push_state();

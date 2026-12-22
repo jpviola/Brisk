@@ -115,3 +115,24 @@ Request filtering (Task 15) isn't wired yet here, so these checks see only the D
 | F12, Ctrl+U, Ctrl+Shift+I | Nothing opens | Pass |
 | Right-click (Shift+F10) | Back, Forward, Print only; no View source or Inspect | Pass |
 | chrome://settings | Doesn't open | Pass |
+
+## Performance and sandbox (release bundle, 2026-12-22)
+
+| Check | Target | Measured | Result |
+|---|---|---|---|
+| Warm start to the top bar's `ready` (address bar usable), full blocklist loaded | < 1 s | 407, 437, 462 ms (3 runs) | Pass |
+| Blocklist load at startup (315,199 domains) | part of the above | 160–178 ms (was 283–322 ms before skipping the redundant snapshot parse) | Pass |
+| Tab switch, awake tab: `ActivateTab` to `show_content` returning | ≤ 16 ms incl. next paint | 53–178 µs (paint is the next frame; not measured separately) | Pass |
+| `cargo test -p brisk-core --release -- --ignored`: suggestions with 100,000 history entries | < 30 ms | passes | Pass |
+| Same: domain check with 500,000 listed domains | < 50 µs | 0.85 µs average | Pass |
+| `chrome://sandbox` (debug bundle, same sandbox feature) | renderers sandboxed | Renderers: Lockdown, Untrusted integrity; GPU: Limited, Low; Storage: Lockdown; Network service: not sandboxed (Chromium's Windows default) | Pass |
+| Cold start (after reboot) | < 1 s | Not measured (needs a reboot) | Not checked |
+
+## Release bundle smoke run (2026-12-22)
+
+The full checklist above was run section by section on debug bundles as each task finished.
+On the release bundle (`scripts/bundle.ps1`): start with session restore, Ctrl+T new-tab page,
+search (`kp=1`), a blocked domain (block screen), YouTube Restricted Mode, Ctrl+W then
+Ctrl+Shift+T, find in page (1/41), and a restored `chrome://sandbox` tab refused in release —
+all Pass. Family PIN setup, the family page and the block screen's unlock button are not built
+(Task 16 is on hold for the school/education redesign).
