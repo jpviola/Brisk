@@ -1,0 +1,87 @@
+//! settings.json: search engine and sleep timeout, with safe defaults.
+
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+const DEFAULT_TEMPLATE: &str = "https://duckduckgo.com/?q={query}&kp=1";
+const DEFAULT_SLEEP_MINUTES: u64 = 30;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub search_template: String,
+    pub sleep_timeout_minutes: u64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { search_template: DEFAULT_TEMPLATE.into(), sleep_timeout_minutes: DEFAULT_SLEEP_MINUTES }
+    }
+}
+
+impl Settings {
+    /// Reads settings. A missing or invalid file, or invalid values, fall back to defaults.
+    pub fn load(path: &Path) -> Settings {
+        let mut s: Settings = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        if !s.search_template.starts_with("https://") || !s.search_template.contains("{query}") {
+            s.search_template = DEFAULT_TEMPLATE.into();
+        }
+        if s.sleep_timeout_minutes == 0 {
+            s.sleep_timeout_minutes = DEFAULT_SLEEP_MINUTES;
+        }
+        s
+    }
+
+    /// Writes atomically: a temporary file, then a rename.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let tmp = path.with_extension("json.tmp");
+        let json = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+        std::fs::write(&tmp, json)?;
+        std::fs::rename(tmp, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_missing_file_is_default() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(Settings::load(&dir.path().join("settings.json")), Settings::default());
+        assert_eq!(Settings::default().search_template, "https://duckduckgo.com/?q={query}&kp=1");
+        assert_eq!(Settings::default().sleep_timeout_minutes, 30);
+    }
+
+    #[test]
+    fn settings_invalid_json_is_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{not json").unwrap();
+        assert_eq!(Settings::load(&path), Settings::default());
+    }
+
+    #[test]
+    fn settings_bad_template_falls_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for bad in ["http://x/?q={query}", "https://x/"] {
+            std::fs::write(&path, format!(r#"{{"searchTemplate":"{bad}","sleepTimeoutMinutes":0}}"#)).unwrap();
+            let s = Settings::load(&path);
+            assert_eq!(s.search_template, Settings::default().search_template);
+            assert_eq!(s.sleep_timeout_minutes, 30);
+        }
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let s = Settings { search_template: "https://s.test/?q={query}".into(), sleep_timeout_minutes: 5 };
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path), s);
+    }
+}
