@@ -140,3 +140,82 @@ From entering `RunWinMain` to `on_load_end`: top view (data URL) 220–250 ms, a
   www.youtube-nocookie.com (Google Workspace admin docs).
 - Bing: `adlt=strict` / `strict.bing.com` not verified on an official page; CleanBrowsing's
   docs say it maps Bing to strict.bing.com. Keep `adlt=strict` as a best-effort layer.
+
+## Lite spikes (Lite plan, Task 1)
+
+Checked on 2026-12-22 with throwaway code; none of it is kept in the repo.
+
+### 1. Excalidraw offline under the strict CSP: works, no relaxation needed
+
+- `@excalidraw/excalidraw` 0.18.1 with `react`/`react-dom` 18.3.1, built with Vite, served from a
+  temporary `brisk://spike/` page under the normal CSP (`default-src 'self'; img-src 'self' https:
+  http: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`).
+- The canvas renders, Excalifont and the CJK font (Xiaolai) load, and `exportToSvg` and
+  `exportToBlob` (PNG) both work. No CSP violation and no request to the internet was logged.
+  Excalidraw's fallback font URL (esm.sh) is only tried if a local font fails, and the CSP blocks it.
+- **The draw page keeps the strict CSP.** No `unsafe-eval`, `wasm-unsafe-eval` or inline styles.
+- **Serving needs:** set `window.EXCALIDRAW_ASSET_PATH = "/"` before importing Excalidraw. Copy
+  `node_modules/@excalidraw/excalidraw/dist/prod/fonts/` into the build output. Fonts are fetched
+  as `/fonts/<Family>/<file>.woff2`, so the draw page's file rule must allow that one extra folder
+  level under `/fonts/`. Types used: `.js`, `.css`, `.woff2` (all already served).
+- **Size:** the built page is about 21 MB: 141 JS chunks, many of them Mermaid/KaTeX for
+  "text to diagram", plus 238 font files, mostly Chinese/Japanese subsets. Embedded with
+  `include_dir!`, brisk.dll grows by about 21 MB. That is mapped, not read at start, so startup
+  doesn't change.
+- **Worker:** Excalidraw's font-subsetting worker fails when rebundled by Vite ("document is not
+  defined") and Excalidraw falls back to the main thread. Export still works. Fixing the worker
+  build is optional (Task 10, builder's call).
+
+### 2. `fetch()` to `brisk://` needs `FETCH_ENABLED`
+
+- With the scheme registered as `STANDARD | SECURE | CORS_ENABLED`, `fetch("brisk://...")` fails:
+  "URL scheme "brisk" is not supported".
+- Adding `SchemeOptions::FETCH_ENABLED` fixes it. A GET returned the file (200), and a POST with a
+  200 KB body reached Brisk's scheme handler.
+- Consequence: once fetch is enabled, a web page could also send requests to `brisk://` (a no-cors
+  POST still reaches the handler). The frame check in Task 9 is therefore required, not optional.
+
+### 3. Reminders while Brisk is closed: work, no fallback needed
+
+Scratch exe: AppUserModelID + Start menu shortcut + HKCU protocol + `ScheduledToastNotification`
+(`windows` crate 0.62).
+
+- A scheduled toast appears with the exe closed. Clicking it (or its "Open" button) launches
+  `"<exe>" "<scheme>:reminder/<id>"`.
+- `scenario="reminder"` with two actions (Open = protocol, Dismiss = system) keeps the toast on
+  screen until handled. Use it for Brisk's reminders.
+- **The shortcut must exist and be indexed by the Start menu before Windows shows the app's
+  toasts.** That takes a few seconds; `Get-StartApps` lists the AppID once it's done. Toasts sent
+  before that are dropped silently: they leave the schedule but aren't shown or kept in the
+  notification centre, and `ToastNotifier.Setting` fails with "Element not found".
+  → Create the identity at first launch, long before any reminder is due.
+- **Rewriting the shortcut just before a scheduled toast fires also drops that toast.**
+  → Write the shortcut only when it's missing or points elsewhere (as the plan says).
+- Also registered `HKCU\Software\Classes\AppUserModelId\<id>` with `DisplayName`. It's harmless,
+  and it sets the name shown on the toast. Keep it.
+- One click produced two launches with the same argument → handling an activation must be
+  idempotent.
+- Windows features used: `UI_Notifications`, `Data_Xml_Dom`, `Foundation`,
+  `Foundation_Collections`, `Win32_UI_Shell`, `Win32_UI_Shell_PropertiesSystem`, `Win32_System_Com`,
+  `Win32_System_Com_StructuredStorage`, `Win32_Storage_EnhancedStorage`, `Win32_System_Registry`,
+  `Win32_Security`, `Win32_Foundation`, `Win32_System_Variant`. `PROPVARIANT::from(&str)` works for
+  `PKEY_AppUserModel_ID`.
+- `ToastNotifier.Setting` returns 0 (enabled) once the app is registered: a cheap check to log.
+
+### 4. PDF engine and password protection: PDFium + lopdf
+
+- PDFium: prebuilt from the pdfium-binaries project, `pdfium-win-x64.tgz` (chromium/8218,
+  161.0.8218.0), at `C:/brisk-build/pdfium/bin/pdfium.dll`. Built with `pdf_enable_v8 = false` and
+  `pdf_enable_xfa = false`, so PDF JavaScript can't run. `pdfium-render` 0.9.8 binds to it.
+- **Protect: lopdf 0.48** `Document::encrypt` with `EncryptionVersion::V5` (AES-256, one
+  `Aes256CryptFilter` named `StdCF` for streams and strings, a random 32-byte file key, the same
+  password as user and owner, printing and copying allowed). It works on bytes saved by PDFium.
+  Afterwards PDFium refuses the file without the password or with a wrong one (`PasswordError`)
+  and opens it with the right one; Edge shows its password prompt.
+- **Unlock: lopdf** `Document::load_with_password(path, pw)` (a wrong password gives
+  `InvalidPassword`), then `trailer.remove(b"Encrypt")`, `encryption_state = None`, and save.
+  PDFium then opens it without a password.
+  - Not PDFium: `pdfium-render` hard-codes the save flags to 0, so `FPDF_REMOVE_SECURITY` can't be
+    used, and a saved copy stays encrypted.
+  - Not `Document::load` + `decrypt`: on an encrypted file this produced a document with no objects.
+- A plain lopdf load/save round trip of a PDFium-made file opens fine in PDFium.
