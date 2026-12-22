@@ -124,6 +124,18 @@ impl BriskWindow {
             .map(|c| c.id)
     }
 
+    /// Gives keyboard focus to the top bar (before focusing the address bar).
+    pub fn focus_ui(&self) {
+        View::from(&self.ui).request_focus();
+    }
+
+    /// Gives keyboard focus to a tab's page.
+    pub fn focus_content(&self, id: TabId) {
+        if let Some(c) = self.contents.borrow().iter().find(|c| c.id == id) {
+            View::from(&c.view).request_focus();
+        }
+    }
+
     /// Closes the window; its browsers close and the app quits.
     pub fn close(&self) {
         self.window.close();
@@ -172,7 +184,8 @@ wrap_panel_delegate! {
     struct SpacerDelegate {}
     impl ViewDelegate {
         fn preferred_size(&self, _view: Option<&mut View>) -> Size {
-            Size { width: 0, height: UI_HEIGHT as i32 }
+            // Non-zero width: CEF ignores an "empty" size (either side 0).
+            Size { width: 1, height: UI_HEIGHT as i32 }
         }
         fn on_layout_changed(&self, _view: Option<&mut View>, _new_bounds: Option<&Rect>) {
             if let Some(w) = current() {

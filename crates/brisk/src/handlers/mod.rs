@@ -1,6 +1,8 @@
 //! The CEF client shared by the top bar and tab browsers.
 
 pub mod display;
+pub mod find;
+pub mod keyboard;
 pub mod life_span;
 pub mod load;
 pub mod request;
@@ -39,6 +41,12 @@ wrap_client! {
         }
         fn display_handler(&self) -> Option<DisplayHandler> {
             self.tab.map(display::BriskDisplay::new)
+        }
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> {
+            Some(keyboard::BriskKeyboard::new(self.role))
+        }
+        fn find_handler(&self) -> Option<FindHandler> {
+            Some(find::BriskFind::new())
         }
         fn request_handler(&self) -> Option<RequestHandler> {
             Some(request::BriskRequestHandler::new(self.role, self.pending.clone()))

@@ -2,6 +2,8 @@
 //! applies interface commands to the window's browsers.
 
 use crate::bridge_browser::{send_to_ui, set_sink, UiMessageSink};
+use crate::handlers::keyboard::Shortcut;
+use crate::handlers::Role;
 use crate::window::{self, BriskWindow};
 use brisk_core::input::resolve;
 use brisk_core::protocol::{RustMessage, UiMessage};
@@ -35,7 +37,12 @@ pub struct Controller {
     model: RefCell<TabModel>,
     store: Store,
     settings: RefCell<Settings>,
+    /// The last find-in-page text, so repeating it moves to the next match.
+    find_text: RefCell<String>,
 }
+
+/// Zoom changes by this many Chromium zoom levels per keypress.
+const ZOOM_STEP: f64 = 0.5;
 
 /// Routes interface messages to the controller.
 struct Sink;
@@ -51,7 +58,12 @@ impl UiMessageSink for Sink {
 impl Controller {
     /// Creates the controller and opens the first tab. Call once the window exists.
     pub fn start(store: Store, settings: Settings, first_url: Option<&str>) {
-        let c = Rc::new(Controller { model: RefCell::new(TabModel::new()), store, settings: RefCell::new(settings) });
+        let c = Rc::new(Controller {
+            model: RefCell::new(TabModel::new()),
+            store,
+            settings: RefCell::new(settings),
+            find_text: RefCell::new(String::new()),
+        });
         CONTROLLER.with(|slot| *slot.borrow_mut() = Some(c.clone()));
         set_sink(Rc::new(Sink));
         c.new_tab(first_url);
@@ -87,9 +99,125 @@ impl Controller {
                     w.set_ui_height(px);
                 }
             }
-            // Suggestions (Task 10), find (Task 9) and the new-tab page (Task 12).
-            UiMessage::Suggest { .. } | UiMessage::Find { .. } | UiMessage::StopFind | UiMessage::NewtabReady => {}
+            UiMessage::Find { text, forward } => {
+                let find_next = *self.find_text.borrow() == text;
+                *self.find_text.borrow_mut() = text.clone();
+                self.with_active_browser(|b| {
+                    if let Some(host) = b.host() {
+                        if !find_next {
+                            // A new text would otherwise start from the old active
+                            // match; start from the top of the page instead.
+                            host.stop_finding(1);
+                        }
+                        host.find(Some(&CefString::from(text.as_str())), forward as i32, 0, find_next as i32);
+                    }
+                });
+            }
+            UiMessage::StopFind => {
+                self.stop_find();
+                let active = self.model.borrow().active();
+                if let (Some(w), Some(id)) = (self.window(), active) {
+                    w.focus_content(id);
+                }
+            }
+            // Suggestions (Task 10) and the new-tab page (Task 12).
+            UiMessage::Suggest { .. } | UiMessage::NewtabReady => {}
         }
+    }
+
+    /// Runs a keyboard shortcut. Returns false when the key should go on to the
+    /// page (Esc while nothing is loading, or Esc in the top bar).
+    pub fn shortcut(&self, s: Shortcut, from: Role) -> bool {
+        let active = self.model.borrow().active();
+        match s {
+            Shortcut::FocusAddress => self.focus_address_bar(),
+            Shortcut::NewTab => self.new_tab(None),
+            Shortcut::CloseTab => {
+                if let Some(id) = active {
+                    self.close_tab(id);
+                }
+            }
+            Shortcut::NextTab | Shortcut::PrevTab | Shortcut::GoToTab(_) => {
+                let target = {
+                    let m = self.model.borrow();
+                    match s {
+                        Shortcut::NextTab => m.next(),
+                        Shortcut::PrevTab => m.prev(),
+                        Shortcut::GoToTab(n) => m.nth(n),
+                        _ => None,
+                    }
+                };
+                if let Some(id) = target {
+                    self.activate(id);
+                }
+            }
+            Shortcut::ReopenClosed => {
+                let reopened = self.model.borrow_mut().reopen_closed(now_ms());
+                if let Some(id) = reopened {
+                    self.show(id);
+                    self.push_state();
+                }
+            }
+            Shortcut::Back => self.with_active_browser(|b| b.go_back()),
+            Shortcut::Forward => self.with_active_browser(|b| b.go_forward()),
+            Shortcut::Reload => self.with_active_browser(|b| b.reload()),
+            Shortcut::StopOrEscape => {
+                // Esc belongs to the top bar (closing suggestions) and to pages,
+                // unless the page is still loading.
+                let loading = active.and_then(|id| self.model.borrow().get(id).map(|t| t.loading)).unwrap_or(false);
+                if from == Role::Ui || !loading {
+                    return false;
+                }
+                self.with_active_browser(|b| b.stop_load());
+            }
+            Shortcut::Find => {
+                if let Some(w) = self.window() {
+                    w.focus_ui();
+                }
+                self.send(&RustMessage::ShowFind);
+            }
+            Shortcut::ZoomIn | Shortcut::ZoomOut | Shortcut::ZoomReset => self.with_active_browser(|b| {
+                if let Some(host) = b.host() {
+                    let level = match s {
+                        Shortcut::ZoomIn => host.zoom_level() + ZOOM_STEP,
+                        Shortcut::ZoomOut => host.zoom_level() - ZOOM_STEP,
+                        _ => 0.0,
+                    };
+                    host.set_zoom_level(level);
+                }
+            }),
+        }
+        true
+    }
+
+    fn focus_address_bar(&self) {
+        if let Some(w) = self.window() {
+            w.focus_ui();
+        }
+        self.send(&RustMessage::FocusAddressBar);
+    }
+
+    /// A new search reports matches with no active one; step to the first match
+    /// so it is selected as you type (as in Chrome).
+    pub fn find_select_first(&self) {
+        let text = self.find_text.borrow().clone();
+        if text.is_empty() {
+            return;
+        }
+        self.with_active_browser(|b| {
+            if let Some(host) = b.host() {
+                host.find(Some(&CefString::from(text.as_str())), 1, 0, 1);
+            }
+        });
+    }
+
+    fn stop_find(&self) {
+        self.find_text.borrow_mut().clear();
+        self.with_active_browser(|b| {
+            if let Some(host) = b.host() {
+                host.stop_finding(1);
+            }
+        });
     }
 
     /// Opens a tab at the end and activates it. `None` opens the new-tab page and
@@ -103,7 +231,7 @@ impl Controller {
         }
         self.push_state();
         if url.is_none() {
-            self.send(&RustMessage::FocusAddressBar);
+            self.focus_address_bar();
         }
     }
 
@@ -142,6 +270,9 @@ impl Controller {
     }
 
     pub fn activate(&self, id: TabId) {
+        if self.model.borrow().active() != Some(id) {
+            self.stop_find();
+        }
         if self.model.borrow_mut().activate(id, now_ms()).is_none() {
             return;
         }
@@ -171,6 +302,7 @@ impl Controller {
         let Some(url) = resolve(input, &template) else { return };
         if let Some(w) = self.window() {
             w.load(id, &url);
+            w.focus_content(id);
         }
     }
 
@@ -219,7 +351,7 @@ impl Controller {
         let _ = self.store.update_title(url, title);
     }
 
-    fn send(&self, msg: &RustMessage) {
+    pub fn send(&self, msg: &RustMessage) {
         if let Some(ui) = self.window().and_then(|w| w.ui_browser()) {
             send_to_ui(&ui, msg);
         }

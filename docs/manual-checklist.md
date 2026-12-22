@@ -33,3 +33,22 @@ Driven with mouse and keyboard input on a 150% display. Test page for `target=_b
 | Drag the second tab onto the first | Order swaps | Pass |
 | Close tabs with × until none are left | Each closes; closing the last one closes the window, all browsers close and the process exits | Pass |
 | A scripted `link.click()` on `target=_blank` without a user gesture | Chromium's popup blocker stops it (no tab) | Observed |
+
+## Shortcuts, find and zoom
+
+Test page `C:/brisk-build/manual/find-check.html`: "apple banana apple cherry apple" in 30 px text.
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Ctrl+T, Ctrl+T, Ctrl+1 | Two new tabs, then the first tab is active | Pass |
+| Ctrl+W, then Ctrl+Shift+T | Active tab closes; it reopens at its old place and reloads its page | Pass |
+| Ctrl+L, type `example.com`, Enter | Address bar focused; example.com loads in the active tab; focus goes to the page | Pass |
+| Alt+Left | Back to the previous page | Pass |
+| F6, type | Address bar focused | Pass |
+| Esc in the address bar | Not swallowed: the top bar gets it (closes suggestions) | Pass |
+| Ctrl+F, type `apple` | Find bar opens focused; first match highlighted; counter `1/3` | Pass |
+| Enter, then Shift+Enter twice | `2/3` (second match), then wraps back to `3/3` (third match); counter matches the highlight | Pass |
+| Esc in the find bar | Find bar closes, highlights cleared, focus back to the page | Pass |
+| Ctrl+Plus twice, Ctrl+0 | Page zooms in, then resets | Pass |
+| Esc while a page loads | Loading stops | Not checked (needs a slow page) |
+| Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+9 / Alt+Right / F5 / Ctrl+R / Ctrl+Minus | Covered by the `shortcut_map` test; same code path as the keys above | Not checked by hand |
