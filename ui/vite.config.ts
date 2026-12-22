@@ -1,0 +1,21 @@
+import { defineConfig } from "vitest/config";
+import { resolve } from "node:path";
+
+// Every internal page is served from brisk://<host>/ with shared files under /assets/.
+export default defineConfig({
+  base: "/",
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        topbar: resolve(__dirname, "topbar/index.html"),
+        newtab: resolve(__dirname, "newtab/index.html"),
+      },
+    },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+  },
+});
