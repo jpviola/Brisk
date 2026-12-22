@@ -1,0 +1,3 @@
+[build]
+# Keep large build output out of OneDrive.
+target-dir = "C:/brisk-build/target"
