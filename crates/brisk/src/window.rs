@@ -46,7 +46,7 @@ fn alloy_settings() -> BrowserSettings {
 impl BriskWindow {
     /// Creates and shows the window. Call once, on the UI thread, after `initialize`.
     pub fn create() {
-        let mut client = BriskClient::new(Role::Ui, Rc::new(RefCell::new(None)));
+        let mut client = BriskClient::new(Role::Ui, None, Rc::new(RefCell::new(None)));
         let mut delegate = BriskBrowserViewDelegate::new();
         let ui = browser_view_create(
             Some(&mut client),
@@ -69,7 +69,7 @@ impl BriskWindow {
     /// app-initiated, so internal pages like brisk://newtab/ are allowed.
     pub fn add_content(&self, id: TabId, url: &str) {
         let pending: PendingLoad = Rc::new(RefCell::new(Some(url.to_string())));
-        let mut client = BriskClient::new(Role::Content, pending.clone());
+        let mut client = BriskClient::new(Role::Content, Some(id), pending.clone());
         let mut delegate = BriskBrowserViewDelegate::new();
         let Some(view) = browser_view_create(
             Some(&mut client),
@@ -108,6 +108,25 @@ impl BriskWindow {
         };
         self.window.remove_child_view(Some(&mut View::from(&removed.view)));
         self.window.layout();
+    }
+
+    /// Whether a tab has a view (it doesn't while asleep).
+    pub fn has_content(&self, id: TabId) -> bool {
+        self.contents.borrow().iter().any(|c| c.id == id)
+    }
+
+    /// The tab whose view hosts the browser with this identifier.
+    pub fn tab_for_browser(&self, browser_id: i32) -> Option<TabId> {
+        self.contents
+            .borrow()
+            .iter()
+            .find(|c| c.view.browser().is_some_and(|b| b.identifier() == browser_id))
+            .map(|c| c.id)
+    }
+
+    /// Closes the window; its browsers close and the app quits.
+    pub fn close(&self) {
+        self.window.close();
     }
 
     /// The browser of a tab view.

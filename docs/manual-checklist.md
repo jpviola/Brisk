@@ -16,3 +16,20 @@ Run with `brisk.exe --start-url=file:///C:/brisk-build/manual/bridge-check.html`
 | Typing in the address bar | Log shows `Suggest { text: "e" }`, `"ex"`, `"exa"` | Pass |
 | `window.brisk` in web content | Log shows `https://example.com/?brisk=undefined` | Pass |
 | Web page link to `brisk://ui/` | Log shows `blocked Content navigation to brisk://ui/`; page stays | Pass |
+
+## Tabs and navigation
+
+Driven with mouse and keyboard input on a 150% display. Test page for `target=_blank`:
+`C:/brisk-build/manual/blank-check.html` (a large link to `https://example.org/` with `target="_blank"`, then a tall block).
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Start / + button | A new tab shows `brisk://newtab/` (placeholder until Task 12) | Pass |
+| Type `example.com` + Enter | example.com loads; tab shows "Example Domain"; Back enabled, Forward disabled | Pass |
+| Type `rust lang` + Enter | `https://duckduckgo.com/?q=rust+lang&kp=1`; DuckDuckGo shows "Safe search: strict"; tab shows its favicon | Pass |
+| Back, then Forward | Back returns to the new-tab page (favicon cleared), Forward becomes enabled and returns to the results | Pass |
+| Click a `target=_blank` link | example.org opens in a new active tab right after the current one | Pass |
+| Switch back to the first tab | Page is shown as left (no reload in the log) | Pass |
+| Drag the second tab onto the first | Order swaps | Pass |
+| Close tabs with × until none are left | Each closes; closing the last one closes the window, all browsers close and the process exits | Pass |
+| A scripted `link.click()` on `target=_blank` without a user gesture | Chromium's popup blocker stops it (no tab) | Observed |

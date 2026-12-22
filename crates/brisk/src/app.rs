@@ -1,12 +1,11 @@
 //! The CEF app: custom scheme registration, browser-process startup and the
 //! renderer-side bridge.
 
-use crate::bridge_browser::{set_sink, UiMessageSink};
+use crate::controller::Controller;
 use crate::bridge_renderer::BriskRenderHandler;
 use crate::{scheme, window};
-use brisk_core::protocol::UiMessage;
+use brisk_core::storage::Store;
 use cef::*;
-use std::rc::Rc;
 
 wrap_app! {
     pub struct BriskApp;
@@ -30,40 +29,29 @@ wrap_browser_process_handler! {
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
             scheme::register_factory();
-            set_sink(Rc::new(LogSink));
             window::BriskWindow::create();
         }
     }
 }
 
-/// Called once the window exists.
+/// Called once the window exists: opens history and starts the controller.
 pub fn on_window_ready() {
+    let path = crate::data_dir().join("brisk.db");
+    let store = Store::open(&path).or_else(|e| {
+        crate::log(&format!("can't open {}: {e}; history is off this session", path.display()));
+        Store::open_in_memory()
+    });
+    let Ok(store) = store else { return };
+    let settings = crate::SETTINGS.get().cloned().unwrap_or_default();
     // Debug builds accept --start-url for manual checks.
-    let mut url = "https://example.com/".to_string();
+    let mut first: Option<String> = None;
     if cfg!(debug_assertions) {
         if let Some(cmd) = command_line_get_global() {
             let v = CefString::from(&cmd.switch_value(Some(&CefString::from("start-url")))).to_string();
             if !v.is_empty() {
-                url = v;
+                first = Some(v);
             }
         }
     }
-    if let Some(w) = window::current() {
-        w.add_content(1, &url);
-        w.show_content(1);
-    }
-}
-
-/// Until the controller exists (Task 8): log every message, and apply height changes.
-struct LogSink;
-
-impl UiMessageSink for LogSink {
-    fn on_ui_message(&self, _from: &Browser, msg: UiMessage) {
-        crate::log(&format!("ui message: {msg:?}"));
-        if let UiMessage::SetUiHeight { px } = msg {
-            if let Some(w) = window::current() {
-                w.set_ui_height(px);
-            }
-        }
-    }
+    Controller::start(store, settings, first.as_deref());
 }

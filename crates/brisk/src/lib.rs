@@ -5,6 +5,7 @@
 mod app;
 mod bridge_browser;
 mod bridge_renderer;
+mod controller;
 mod handlers;
 mod scheme;
 mod window;
