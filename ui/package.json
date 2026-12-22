@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "allo-font": "^1.2.5",
     "jsdom": "^27.0.0",
     "typescript": "^5.9.0",
     "vite": "^7.0.0",

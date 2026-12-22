@@ -78,3 +78,19 @@ describe("brand", () => {
     expect(speedB(48).getAttribute("width")).toBe("48");
   });
 });
+
+test("Allo is bundled, used everywhere, sharp in the chrome and softer for the brand", () => {
+  const face = brandCss.match(/@font-face\s*{[^}]*}/)?.[0] ?? "";
+  expect(face).toContain('font-family: "Allo"');
+  expect(face).toMatch(/url\("\.\.\/node_modules\/allo-font\/fonts\/webfonts\/AlloVariable\.woff2"\)/);
+  expect(face).toContain("font-weight: 100 900");
+  for (const file of cssFiles(uiRoot)) {
+    expect(readFileSync(file, "utf8"), file).not.toMatch(/url\(\s*["']?(https?:)?\/\//);
+  }
+  expect(brandCss).toMatch(/--font-ui:\s*"Allo"/);
+  expect(brandCss).toMatch(/--font-display:\s*"Allo"/);
+  expect(brandCss).toMatch(/--rond-chrome:\s*10;/);
+  expect(brandCss).toMatch(/--rond-brand:\s*40;/);
+  expect(brandCss).toContain('font-feature-settings: "ss02" 1');
+  expect(brandCss).toContain("font-optical-sizing: auto");
+});

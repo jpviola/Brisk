@@ -100,6 +100,8 @@ Dark: the Windows setting. Light: run with `--blink-settings=preferredColorSchem
 | Block screen | A White (dark: Graphite) card with the 48 px mark (notch visible), the heading and the domain | Pass (dark) |
 | Focus | Keyboard focus shows a 2 px ring: Action Teal (light), Signal Lime (dark) | Not checked by eye yet (rule is in brand.css) |
 | Window icon | Title bar and taskbar show the Speed-B mark | Pass |
+| Allo typeface | Tab titles, address bar, new-tab, setup, block and family pages render in Allo (not Segoe UI): a footed 1, tailed l and slashed zero in the address bar; headings and the "Brisk" wordmark slightly rounder than tab text | Not checked by eye yet |
+| Startup with Allo | Log `ui ready after N ms` stays under 1 s (release build); no flash of a different font on the new-tab page | Not checked by eye yet |
 
 ## Family: parents (Lite)
 
