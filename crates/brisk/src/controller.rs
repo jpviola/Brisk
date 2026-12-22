@@ -59,6 +59,7 @@ const SAVE_TICK_MS: i64 = 1_000;
 const SLEEP_TICK_MS: i64 = 60_000;
 
 /// History rows fetched per suggestion request (the list shows at most 8 items).
+const MOST_VISITED: usize = 8;
 const SUGGEST_HISTORY: usize = 8;
 
 /// Zoom changes by this many Chromium zoom levels per keypress.
@@ -222,8 +223,14 @@ impl Controller {
                 }
             }
             UiMessage::Suggest { text } => self.suggest(text),
-            // The new-tab page (Task 12).
-            UiMessage::NewtabReady => {}
+            // The new-tab page asks for its tiles; answer that page, not the top bar.
+            UiMessage::NewtabReady => {
+                let items = self.store.most_visited(MOST_VISITED).unwrap_or_else(|e| {
+                    crate::log(&format!("most_visited failed: {e}"));
+                    Vec::new()
+                });
+                send_to_ui(from, &RustMessage::MostVisited { items });
+            }
         }
     }
 

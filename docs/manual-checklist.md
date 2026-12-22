@@ -78,3 +78,13 @@ Set up: open example.com, then a DuckDuckGo search, then a new tab (history from
 | Click a download link (blob `download="hello.txt"`) | Windows Save As dialog with the name filled in | Pass (dialog opens in the last-used folder, not always Downloads) |
 | Move `%LOCALAPPDATA%\Brisk\` away and start | One new tab; a fresh `brisk.db` is created | Pass |
 | `download` attribute on a `file://` link | Chromium ignores it and shows the file instead | Expected Chromium behavior |
+
+## New-tab page
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Ctrl+T | New-tab page with a centred search box and most-visited tiles (letter, or the site's favicon when it has one); the address bar has keyboard focus | Pass |
+| Type in the address bar right after Ctrl+T, Enter | Navigates that tab | Pass |
+| Click a tile | Opens that site in the same tab | Pass |
+| Click the page's search box, type `cats`, Enter | DuckDuckGo search with `kp=1` (Safe search: strict) | Pass |
+| No history | Only the search box | Covered by `empty history shows only the search box` |
