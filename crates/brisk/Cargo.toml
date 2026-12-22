@@ -4,4 +4,19 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
+# With the sandbox on Windows, CEF's bootstrap.exe (renamed brisk.exe) loads
+# brisk.dll and calls its exported RunWinMain. The bin target only exists for
+# non-sandbox builds.
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "brisk"
+path = "src/main.rs"
+
+[features]
+default = ["sandbox"]
+sandbox = ["cef/sandbox"]
+
 [dependencies]
+cef = { version = "=158.1.1", default-features = false, features = ["build-util"] }
