@@ -3,6 +3,7 @@ import type { RustMessage, Tab, TabId, UiMessage } from "../shared/protocol";
 import { initialState, reduce, type AbEvent } from "./addressbar";
 import { setupFindBar } from "./findbar";
 import { renderTabs } from "./tabstrip";
+import { speedB } from "../shared/logo";
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -12,6 +13,8 @@ const tabsRoot = $<HTMLDivElement>("tabs");
 const back = $<HTMLButtonElement>("back");
 const forward = $<HTMLButtonElement>("forward");
 const reload = $<HTMLButtonElement>("reload");
+
+$("logo").append(speedB(20));
 
 let tabs: Tab[] = [];
 let activeId: TabId | null = null;

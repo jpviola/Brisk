@@ -89,6 +89,18 @@ Set up: open example.com, then a DuckDuckGo search, then a new tab (history from
 | Click the page's search box, type `cats`, Enter | DuckDuckGo search with `kp=1` (Safe search: strict) | Pass |
 | No history | Only the search box | Covered by `empty history shows only the search box` |
 
+## Brand (Lite)
+
+Dark: the Windows setting. Light: run with `--blink-settings=preferredColorScheme=1`.
+
+| Check | Expected | Result (2026-12-22, debug bundle) |
+|---|---|---|
+| Top bar | Speed-B mark at the left of the tab row; the active tab has the Teal Tint background (dark: teal mixed into Graphite) and a 2 px Brisk Teal underline | Pass (light and dark) |
+| New-tab page | The lockup (symbol + "Brisk") above the search box; tiles on White (dark: Graphite) cards with a Mist (dark: Slate) border | Pass (light and dark) |
+| Block screen | A White (dark: Graphite) card with the 48 px mark (notch visible), the heading and the domain | Pass (dark) |
+| Focus | Keyboard focus shows a 2 px ring: Action Teal (light), Signal Lime (dark) | Not checked by eye yet (rule is in brand.css) |
+| Window icon | Title bar and taskbar show the Speed-B mark | Pass |
+
 ## Family filter: DNS
 
 Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.

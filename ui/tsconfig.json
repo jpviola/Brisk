@@ -9,7 +9,7 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "types": ["vitest/globals"]
+    "types": ["vitest/globals", "node"]
   },
-  "include": ["topbar", "newtab", "shared", "tests"]
+  "include": ["topbar", "newtab", "blocked", "shared", "tests"]
 }

@@ -1,0 +1,86 @@
+/* Brisk brand tokens (approved 2026-12-22; see docs/superpowers/specs/2026-12-22-brisk-lite-design.md).
+   Neutrals dominate; teal is for the logo, active tab, progress, selection and one primary action
+   per screen; lime only as a spice on dark surfaces. No gradients. */
+:root {
+  --brisk-teal: #0FA38A;
+  --action: #0B7F6C;
+  --pressed: #086657;
+  --tint: #E6F7F3;
+  --lime: #C6F36A;
+  --ink: #0B1220;
+  --graphite: #151D2B;
+  --slate: #2A3545;
+  --mist: #DDE5EE;
+  --cloud: #F6F8FA;
+  --white: #FFFFFF;
+  --muted: #5A6676;
+  --danger: #C0392B;
+  --warning: #B7791F;
+  --success: #2E7D5B;
+  --focus-light: #0B7F6C;
+  --focus-dark: #C6F36A;
+
+  /* Semantic roles (light). */
+  --bg: var(--cloud);
+  --surface: var(--white);
+  --text: var(--ink);
+  --text-muted: var(--muted);
+  --border: var(--mist);
+  --hover: rgba(11, 18, 32, 0.06);
+  --selected: var(--tint);
+  --focus: var(--focus-light);
+  --on-action: var(--white);
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--ink);
+    --surface: var(--graphite);
+    --text: var(--cloud);
+    --text-muted: var(--mist);
+    --border: var(--slate);
+    --hover: rgba(246, 248, 250, 0.08);
+    --selected: color-mix(in srgb, var(--brisk-teal) 22%, var(--graphite));
+    --focus: var(--focus-dark);
+  }
+}
+
+*:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.btn-primary,
+.btn-quiet {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font: 600 14px var(--font-ui);
+  cursor: pointer;
+}
+.btn-primary {
+  border: 0;
+  background: var(--action);
+  color: var(--on-action);
+}
+.btn-primary:hover { background: color-mix(in srgb, var(--action) 88%, var(--ink)); }
+.btn-primary:active { background: var(--pressed); }
+.btn-primary:disabled { opacity: 0.45; cursor: default; }
+.btn-quiet {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.btn-quiet:hover { background: var(--hover); }
+
+/* The "Brisk" wordmark next to the Speed-B symbol. */
+.wordmark {
+  font: 600 22px var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.lockup { display: inline-flex; align-items: center; gap: 10px; }

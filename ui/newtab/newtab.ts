@@ -1,5 +1,6 @@
 import type { HistoryEntry, UiMessage } from "../shared/protocol";
 import { truncate } from "../shared/format";
+import { lockup } from "../shared/logo";
 
 const MAX_TILES = 8;
 const LABEL_MAX = 24;
@@ -12,12 +13,14 @@ export interface NewtabPage {
 export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): NewtabPage {
   root.innerHTML = `
     <main class="newtab">
+      <div class="brand"></div>
       <form class="searchform" role="search">
         <input class="search" type="text" name="q" spellcheck="false" autocomplete="off" autofocus
                placeholder="Search or type a web address" aria-label="Search or type a web address" />
       </form>
       <nav class="tiles" aria-label="Most visited" hidden></nav>
     </main>`;
+  root.querySelector(".brand")!.append(lockup(40));
   const form = root.querySelector("form")!;
   const input = root.querySelector<HTMLInputElement>("input.search")!;
   const tiles = root.querySelector<HTMLElement>(".tiles")!;

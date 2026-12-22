@@ -39,6 +39,29 @@ pub struct BriskWindow {
     ui_height: Cell<u32>,
 }
 
+/// Speed-B window icons (made by scripts/make-icons.py), as (scale factor, PNG).
+/// The small icon (title bar) is 16 DIP; the app icon (taskbar, Alt+Tab) is 32 DIP.
+const WINDOW_ICON: &[(f32, &[u8])] = &[
+    (1.0, include_bytes!("../assets/icon/brisk-16.png")),
+    (1.5, include_bytes!("../assets/icon/brisk-24.png")),
+    (2.0, include_bytes!("../assets/icon/brisk-32.png")),
+];
+const APP_ICON: &[(f32, &[u8])] = &[
+    (1.0, include_bytes!("../assets/icon/brisk-32.png")),
+    (1.5, include_bytes!("../assets/icon/brisk-48.png")),
+    (2.0, include_bytes!("../assets/icon/brisk-64.png")),
+];
+
+fn icon_image(pngs: &[(f32, &[u8])]) -> Option<Image> {
+    let image = image_create()?;
+    for (scale, png) in pngs {
+        if image.add_png(*scale, Some(png)) == 0 {
+            crate::log(&format!("window icon: PNG at scale {scale} rejected"));
+        }
+    }
+    Some(image)
+}
+
 fn alloy_settings() -> BrowserSettings {
     BrowserSettings::default()
 }
@@ -214,6 +237,12 @@ wrap_window_delegate! {
             let Some(window) = window else { return };
             let Some(ui) = self.ui.borrow_mut().take() else { return };
             window.set_title(Some(&CefString::from("Brisk")));
+            if let Some(mut icon) = icon_image(WINDOW_ICON) {
+                window.set_window_icon(Some(&mut icon));
+            }
+            if let Some(mut icon) = icon_image(APP_ICON) {
+                window.set_window_app_icon(Some(&mut icon));
+            }
             let layout = window.set_to_box_layout(Some(&BoxLayoutSettings {
                 horizontal: 0,
                 cross_axis_alignment: AxisAlignment::STRETCH,
@@ -258,6 +287,31 @@ wrap_window_delegate! {
 
         fn window_runtime_style(&self) -> RuntimeStyle {
             RuntimeStyle::ALLOY
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Width and height from a PNG's IHDR chunk.
+    fn png_size(png: &[u8]) -> Option<(u32, u32)> {
+        if png.len() < 24 || &png[..8] != b"\x89PNG\r\n\x1a\n" || &png[12..16] != b"IHDR" {
+            return None;
+        }
+        let w = u32::from_be_bytes(png[16..20].try_into().ok()?);
+        let h = u32::from_be_bytes(png[20..24].try_into().ok()?);
+        Some((w, h))
+    }
+
+    #[test]
+    fn icons_are_pngs_of_the_right_size() {
+        for (base, set) in [(16.0, WINDOW_ICON), (32.0, APP_ICON)] {
+            for (scale, png) in set {
+                let px = (base * scale) as u32;
+                assert_eq!(png_size(png), Some((px, px)), "scale {scale} of the {base} DIP icon");
+            }
         }
     }
 }
