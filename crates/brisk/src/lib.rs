@@ -1,25 +1,39 @@
-//! Brisk browser process entry point (Windows, sandboxed).
+//! Brisk browser: CEF wiring. Sandboxed Windows builds start here: CEF's
+//! bootstrap.exe (renamed brisk.exe) loads brisk.dll and calls RunWinMain for
+//! every process (browser, renderer, GPU, ...).
 
-mod spike;
+mod app;
+mod bridge_browser;
+mod bridge_renderer;
+mod handlers;
+mod scheme;
+mod window;
 
+use brisk_core::settings::Settings as BriskSettings;
 use cef::*;
 use std::io::Write;
+use std::path::PathBuf;
+use std::sync::OnceLock;
 
 /// When this process entered RunWinMain (for startup timing).
-pub(crate) static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+pub(crate) static START: OnceLock<std::time::Instant> = OnceLock::new();
 
-/// Appends a line to C:/brisk-build/brisk.log (the bootstrap exe has no console).
+/// Settings loaded at startup (the controller takes them over in Task 8).
+pub(crate) static SETTINGS: OnceLock<BriskSettings> = OnceLock::new();
+
+/// `%LOCALAPPDATA%\Brisk`.
+pub(crate) fn data_dir() -> PathBuf {
+    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Brisk")
+}
+
+/// Appends a line to C:/brisk-build/brisk.log (development log; the bootstrap exe has no console).
 pub(crate) fn log(msg: &str) {
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open("C:/brisk-build/brisk.log")
-    {
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("C:/brisk-build/brisk.log") {
         let _ = writeln!(f, "[{}] {msg}", std::process::id());
     }
 }
 
-/// Called by CEF's bootstrap.exe for every process (browser, renderer, GPU, ...).
+/// Called by CEF's bootstrap.exe for every process.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn RunWinMain(
     instance: sys::HINSTANCE,
@@ -30,22 +44,29 @@ unsafe extern "C" fn RunWinMain(
     let _ = START.set(std::time::Instant::now());
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
 
-    let main_args = MainArgs { instance };
-    let args = args::Args::from(main_args);
-    let Some(cmd_line) = args.as_cmd_line() else {
-        return 1;
-    };
+    let args = args::Args::from(MainArgs { instance });
+    let Some(cmd_line) = args.as_cmd_line() else { return 1 };
     let is_browser = cmd_line.has_switch(Some(&CefString::from("type"))) != 1;
 
-    let code = execute_process(Some(args.as_main_args()), None, sandbox_info);
+    // Every process gets the app: renderers need the scheme and the bridge.
+    let mut app = app::BriskApp::new();
+    let code = execute_process(Some(args.as_main_args()), Some(&mut app), sandbox_info);
     if !is_browser {
         return code;
     }
 
-    let mut app = spike::SpikeApp::new();
+    let data = data_dir();
+    let cache = data.join("cache");
+    if let Err(e) = std::fs::create_dir_all(&cache) {
+        log(&format!("can't create {}: {e}", cache.display()));
+    }
+    let _ = SETTINGS.set(BriskSettings::load(&data.join("settings.json")));
+
+    let cache = cache.to_string_lossy().to_string();
     let settings = Settings {
         no_sandbox: 0,
-        chrome_policy_id: CefString::from("SOFTWARE\\Policies\\BriskSpike"),
+        root_cache_path: CefString::from(cache.as_str()),
+        cache_path: CefString::from(cache.as_str()),
         ..Default::default()
     };
     if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox_info) != 1 {
