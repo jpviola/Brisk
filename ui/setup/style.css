@@ -1,0 +1,19 @@
+@import "../shared/brand.css";
+@import "../shared/pinpad.css";
+
+:root { font: 15px/1.5 var(--font-ui); color: var(--text); }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); }
+.setup { max-width: 640px; margin: 6vh auto 32px; padding: 0 24px; text-align: center; }
+.brand { display: flex; justify-content: center; margin-bottom: 20px; }
+h1 { font: 600 26px/1.25 var(--font-display); margin: 0 0 8px; }
+.lead { color: var(--text-muted); margin: 0 0 20px; }
+.ages { display: grid; gap: 12px; text-align: left; }
+.age {
+  display: grid; gap: 4px; padding: 16px 20px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.age:hover { border-color: var(--brisk-teal); background: var(--hover); }
+.age span { color: var(--text-muted); font-size: 16px; }
+.age strong { color: var(--text); font-weight: 600; }
+.change { margin-top: 20px; }

@@ -1,5 +1,5 @@
-import { blockedDomain } from "./domain";
-import { speedB } from "../shared/logo";
+import { onMessage, send } from "../shared/bridge";
+import { setupBlocked } from "./blocked";
 
-document.querySelector(".blocked")!.prepend(speedB(48));
-document.getElementById("domain")!.textContent = blockedDomain(location.search);
+const page = setupBlocked(document.getElementById("root")!, send, location.search);
+onMessage((msg) => page.receive(msg));

@@ -209,6 +209,13 @@ impl Controller {
             UiMessage::NewTab | UiMessage::Navigate { .. } | UiMessage::OpenFamily if self.setup.get() => {}
             UiMessage::NewTab => self.new_tab(None),
             UiMessage::OpenFamily => self.new_tab(Some(FAMILY_URL)),
+            UiMessage::HideToolsHint => {
+                self.settings.borrow_mut().tools_hint_shown = true;
+                let path = crate::data_dir().join("settings.json");
+                if let Err(e) = self.settings.borrow().save(&path) {
+                    crate::log(&format!("can't save settings: {e}"));
+                }
+            }
             UiMessage::Navigate { input } => {
                 // From a new-tab page, navigate that page's own tab.
                 let target = self.tab_for_browser(from.identifier()).or_else(|| self.model.borrow().active());
@@ -264,7 +271,8 @@ impl Controller {
                     crate::log(&format!("most_visited failed: {e}"));
                     Vec::new()
                 });
-                send_to_ui(from, &RustMessage::MostVisited { items });
+                let show_tools_hint = !self.settings.borrow().tools_hint_shown;
+                send_to_ui(from, &RustMessage::MostVisited { items, show_tools_hint });
             }
             UiMessage::SetPin { pin, age_group } => {
                 match with_runtime(|rt| rt.complete_setup(&pin, age_group, now_ms())) {

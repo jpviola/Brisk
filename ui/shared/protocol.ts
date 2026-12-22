@@ -86,7 +86,8 @@ export type UiMessage =
   | { type: "updateFamily"; token: string; change: FamilyChange }
   | { type: "changePin"; token: string; newPin: string }
   | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor }
-  | { type: "openFamily" };
+  | { type: "openFamily" }
+  | { type: "hideToolsHint" };
 
 /** Rust → interface. */
 export type RustMessage =
@@ -96,7 +97,7 @@ export type RustMessage =
   | { type: "focusAddressBar" }
   | { type: "showFind" }
   | { type: "findResult"; count: number; activeIndex: number }
-  | { type: "mostVisited"; items: HistoryEntry[] }
+  | { type: "mostVisited"; items: HistoryEntry[]; showToolsHint: boolean }
   | { type: "familyUnlocked"; token: string; view: FamilyView }
   | { type: "pinRejected"; retryAtMs: number | null }
   | { type: "pinSet" }

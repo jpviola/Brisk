@@ -101,6 +101,22 @@ Dark: the Windows setting. Light: run with `--blink-settings=preferredColorSchem
 | Focus | Keyboard focus shows a 2 px ring: Action Teal (light), Signal Lime (dark) | Not checked by eye yet (rule is in brand.css) |
 | Window icon | Title bar and taskbar show the Speed-B mark | Pass |
 
+## Family: parents (Lite)
+
+Debug bundle, data folder moved aside so the run starts fresh (restored afterwards).
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Fresh data folder | Only `brisk://setup/` opens (no session restore); log shows `load end 200 ... brisk://setup/` | Pass |
+| Address bar during setup | Typing `example.com` and Enter does nothing; the tab stays on setup | Pass |
+| Setup: child, PIN entered twice | The tab moves to `brisk://newtab/` | Pass |
+| Child visits `tiktok.com` | Block screen "Social media is turned off on this computer", the domain, then **Ask a parent**; log `family filter blocked tiktok.com` | Pass |
+| Each age group blocks what its card says | Teen: TikTok loads, `omegle.com` and `tinder.com` blocked ("This kind of site..."); Adult: only adult sites blocked | Not checked by eye yet (covered by `age_change_rebuilds_filter` and the config tests) |
+| Ask a parent, right PIN, "For 1 hour" | The blocked site loads in the same tab | Not checked by eye yet |
+| Ask a parent, wrong PIN 5 times | "Too many tries. Try again in 5 minutes" | Not checked by eye yet (covered by `allow_with_wrong_pin_counts_toward_lockout`) |
+| Family page: switch Instagram on for a child | instagram.com loads without a restart; TikTok stays blocked | Not checked by eye yet (covered by `social_switch_rebuilds_filter`) |
+| Delete `family.json` | Setup runs again; the family page shows "Last reset" | Not checked by eye yet |
+
 ## Family filter: DNS
 
 Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.

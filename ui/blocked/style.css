@@ -1,4 +1,5 @@
 @import "../shared/brand.css";
+@import "../shared/pinpad.css";
 
 :root { font: 15px/1.5 var(--font-ui); color: var(--text); }
 html, body { margin: 0; min-height: 100%; background: var(--bg); }
@@ -15,3 +16,8 @@ h1 { font: 600 22px/1.3 var(--font-display); margin: 0 0 12px; color: var(--text
 }
 .domain:empty { display: none; }
 .note { color: var(--text-muted); margin: 0; }
+.ask-area { margin-top: 4px; }
+.ask-area .lead { color: var(--text-muted); margin: 0 0 12px; }
+.duration { border: 0; padding: 0; margin: 0 0 4px; display: flex; gap: 20px; justify-content: center; }
+.duration legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.duration input { accent-color: var(--action); }

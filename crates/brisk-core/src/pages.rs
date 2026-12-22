@@ -40,9 +40,9 @@ pub fn bridge_page(url: &str) -> Option<Page> {
 /// Whether `page` may send `msg`.
 pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
     match page {
-        Page::TopBar => !is_family_message(msg),
+        Page::TopBar => !is_family_message(msg) && !matches!(msg, UiMessage::HideToolsHint),
         _ if matches!(msg, UiMessage::OpenFamily) => false,
-        Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. }),
+        Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. } | UiMessage::HideToolsHint),
         Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
         Page::Blocked => matches!(msg, UiMessage::AllowDomain { .. }),
@@ -135,6 +135,15 @@ mod tests {
         let m = crate::protocol::parse_ui_message(r#"{"type":"openFamily"}"#).unwrap();
         assert!(message_allowed(Page::TopBar, &m));
         for p in [Page::NewTab, Page::Blocked, Page::Family, Page::Setup] {
+            assert!(!message_allowed(p, &m), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn hide_tools_hint_only_from_new_tab() {
+        let m = crate::protocol::parse_ui_message(r#"{"type":"hideToolsHint"}"#).unwrap();
+        assert!(message_allowed(Page::NewTab, &m));
+        for p in [Page::TopBar, Page::Blocked, Page::Family, Page::Setup] {
             assert!(!message_allowed(p, &m), "{p:?}");
         }
     }

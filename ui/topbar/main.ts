@@ -4,6 +4,7 @@ import { initialState, reduce, type AbEvent } from "./addressbar";
 import { setupFindBar } from "./findbar";
 import { renderTabs } from "./tabstrip";
 import { speedB } from "../shared/logo";
+import { setupMenu } from "./menu";
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -61,7 +62,14 @@ function renderAddressBar() {
       return li;
     }),
   );
-  const height = show ? BAR_HEIGHT + list.offsetHeight : BAR_HEIGHT;
+  updateHeight();
+}
+
+const menu = $<HTMLUListElement>("menu");
+
+/** The overlay grows to fit the open suggestion list or menu. */
+function updateHeight() {
+  const height = BAR_HEIGHT + (list.hidden ? 0 : list.offsetHeight) + (menu.hidden ? 0 : menu.offsetHeight);
   if (height !== lastHeight) {
     lastHeight = height;
     send({ type: "setUiHeight", px: height });
@@ -136,5 +144,6 @@ click(back, () => ({ type: "back" }));
 click(forward, () => ({ type: "forward" }));
 click(reload, () => (tabs.find((t) => t.id === activeId)?.loading ? { type: "stop" } : { type: "reload" }));
 click($("newtab"), () => ({ type: "newTab" }));
+setupMenu($("menubutton"), menu, send, updateHeight);
 
 send({ type: "ready" });

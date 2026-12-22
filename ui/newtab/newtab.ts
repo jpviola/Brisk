@@ -6,8 +6,10 @@ const MAX_TILES = 8;
 const LABEL_MAX = 24;
 
 export interface NewtabPage {
-  mostVisited(items: HistoryEntry[]): void;
+  mostVisited(items: HistoryEntry[], showToolsHint?: boolean): void;
 }
+
+const TOOLS_HINT = "Notes, Reminders, Draw and PDF are up in the top bar.";
 
 /** Builds the new-tab page in `root`: a search box and up to 8 most-visited tiles. */
 export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): NewtabPage {
@@ -18,6 +20,7 @@ export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): Ne
         <input class="search" type="text" name="q" spellcheck="false" autocomplete="off" autofocus
                placeholder="Search or type a web address" aria-label="Search or type a web address" />
       </form>
+      <div class="hint-slot"></div>
       <nav class="tiles" aria-label="Most visited" hidden></nav>
     </main>`;
   root.querySelector(".brand")!.append(lockup(40));
@@ -31,8 +34,27 @@ export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): Ne
     if (text) send({ type: "navigate", input: text });
   });
 
+  const hintSlot = root.querySelector<HTMLElement>(".hint-slot")!;
+  let hintClosed = false;
+
   return {
-    mostVisited(items) {
+    mostVisited(items, showToolsHint = false) {
+      if (showToolsHint && !hintClosed && !hintSlot.firstChild) {
+        const hint = document.createElement("p");
+        hint.className = "toolshint";
+        hint.append(document.createTextNode(TOOLS_HINT));
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "btn-quiet";
+        close.textContent = "Got it";
+        close.addEventListener("click", () => {
+          hintClosed = true;
+          hint.remove();
+          send({ type: "hideToolsHint" });
+        });
+        hint.append(close);
+        hintSlot.append(hint);
+      }
       tiles.replaceChildren();
       for (const item of items) {
         if (tiles.childElementCount >= MAX_TILES) break;

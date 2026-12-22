@@ -63,3 +63,12 @@ button { font: inherit; color: inherit; }
 #suggestions .kind { width: 18px; color: var(--muted); text-align: center; }
 #suggestions .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #suggestions .url { color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
+
+#menubutton { flex: none; }
+#menu {
+  position: absolute; right: 8px; top: var(--bar-h); margin: 0; padding: 4px; list-style: none; min-width: 200px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+#menu[hidden] { display: none; }
+#menu button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+#menu button:hover { background: var(--hover); }

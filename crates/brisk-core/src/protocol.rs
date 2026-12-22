@@ -41,6 +41,8 @@ pub enum UiMessage {
     AllowDomain { pin: String, domain: String, duration: AllowFor },
     /// Top bar: open the family page in a new tab.
     OpenFamily,
+    /// New-tab page: the tools hint was closed; don't show it again.
+    HideToolsHint,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -118,7 +120,8 @@ pub enum RustMessage {
     FocusAddressBar,
     ShowFind,
     FindResult { count: u32, active_index: u32 },
-    MostVisited { items: Vec<HistoryEntry> },
+    /// The new-tab page's tiles, and whether to show the one-time tools hint.
+    MostVisited { items: Vec<HistoryEntry>, show_tools_hint: bool },
     FamilyUnlocked { token: String, view: FamilyView },
     /// Wrong PIN or locked out; `retry_at_ms` is set while locked.
     PinRejected { retry_at_ms: Option<u64> },
@@ -138,6 +141,12 @@ pub fn parse_ui_message(json: &str) -> Option<UiMessage> {
 mod tests {
     use super::*;
     use crate::tabs::TabModel;
+
+    #[test]
+    fn most_visited_carries_tools_hint() {
+        let json = serde_json::to_string(&RustMessage::MostVisited { items: vec![], show_tools_hint: true }).unwrap();
+        assert_eq!(json, r#"{"type":"mostVisited","items":[],"showToolsHint":true}"#);
+    }
 
     #[test]
     fn parse_navigate() {
