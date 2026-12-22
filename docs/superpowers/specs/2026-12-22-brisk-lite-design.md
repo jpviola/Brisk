@@ -116,11 +116,15 @@ Always on, for every group: forced family DNS, the pornography blocklist, forced
 
 | Age group | Also blocked |
 |---|---|
-| Child under 13 | Social media; chat-with-strangers sites; dating sites |
-| Teenager | Chat-with-strangers sites; dating sites |
+| Child under 13 | Social media (each site can be switched on); chat-with-strangers sites; dating sites |
+| Teenager | Chat-with-strangers sites; dating sites (social media on, each site can be switched off) |
 | Adults | Nothing more |
 
 - Category lists live in the repo as plain domain lists (`crates/brisk/assets/lists/social.txt`, `strangers-chat.txt`, `dating.txt`), curated by us, shipped next to `brisk.exe` and loaded like the snapshot. They change only with a new Brisk release; they're not downloaded. A domain listed there also blocks its subdomains, the same as the pornography list. Social media at minimum: TikTok, Instagram, Snapchat, Facebook, X/Twitter, Threads, Discord, Reddit, Tumblr, BeReal, Pinterest. (These sites' own terms require users to be 13+.)
+- **Social site switches** (owner's choice, 2026-12-22). The family page lists each site in `social.txt` with an on/off switch, so a parent can turn TikTok off and leave WhatsApp Web on.
+  - Defaults: all off for *child under 13*, all on for *teenager* and *adults*.
+  - Changing the age group resets the switches to that group's defaults, after a confirmation that says so.
+  - Sites are filtered only as a whole, plus YouTube's restricted mode. Hiding posts or feeds inside a site is out of Lite and may be considered for Plus.
 - The block screen says which kind of block it is ("Social media is turned off on this computer" vs "This page isn't available in Brisk").
 - A parent's per-site *allow* overrides category lists and the pornography list, as in the v1 spec; a per-site *block* always applies.
 
@@ -130,7 +134,7 @@ Replaces the minimal page from Task 15. Shows the domain and the reason, and an 
 
 ### Family page (`brisk://family/`, behind the PIN)
 
-As in the v1 spec item 7 (DNS choice, allowed and blocked sites, local blocking on/off, change PIN, blocked pages per day for the past week (counts only), last reset date, the "what it can't do" text), plus **change the age group**. Reached from a "Family settings" item in a small menu on the top bar. The unlock token rules from Task 14 apply (10 minutes, bound to the page's browser).
+As in the v1 spec item 7 (DNS choice, allowed and blocked sites, local blocking on/off, change PIN, blocked pages per day for the past week (counts only), last reset date, the "what it can't do" text), plus **change the age group** and the **social site switches**. Reached from a "Family settings" item in a small menu on the top bar. The unlock token rules from Task 14 apply (10 minutes, bound to the page's browser).
 
 ## Tools
 
@@ -224,6 +228,7 @@ New tables in `brisk.db` (notes with an FTS index, reminders, drawings), added b
 ## Calls I made that the owner hasn't confirmed
 
 - Teenager and adults differ by blocking chat-with-strangers and dating sites for teenagers (the conversation only fixed "social media allowed, filtered where possible" for teenagers).
+- Social switch defaults per age group, and changing the age group resets them (with a confirmation).
 - Changing anything on an "Adults" computer still needs the PIN.
 - Deleting the data folder resets to the strictest group (under 13) and runs setup again, and deletes tools' data too.
 - Side panel 360 DIP, one tool at a time, stays open across tabs.
