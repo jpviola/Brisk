@@ -1,5 +1,6 @@
 //! The CEF client shared by the top bar and tab browsers.
 
+pub mod context_menu;
 pub mod display;
 pub mod download;
 pub mod find;
@@ -7,6 +8,7 @@ pub mod keyboard;
 pub mod life_span;
 pub mod load;
 pub mod request;
+pub mod resource;
 
 use crate::bridge_browser::handle_process_message;
 use crate::media;
@@ -50,11 +52,14 @@ wrap_client! {
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
             Some(keyboard::BriskKeyboard::new(self.role))
         }
+        fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
+            Some(context_menu::BriskContextMenu::new())
+        }
         fn find_handler(&self) -> Option<FindHandler> {
             Some(find::BriskFind::new())
         }
         fn request_handler(&self) -> Option<RequestHandler> {
-            Some(request::BriskRequestHandler::new(self.role, self.pending.clone()))
+            Some(request::BriskRequestHandler::new(self.role, self.tab, self.pending.clone()))
         }
         fn on_process_message_received(
             &self,

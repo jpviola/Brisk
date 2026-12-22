@@ -260,6 +260,7 @@ impl Controller {
         let active = self.model.borrow().active();
         match s {
             Shortcut::FocusAddress => self.focus_address_bar(),
+            Shortcut::DevTools => {}
             Shortcut::NewTab => self.new_tab(None),
             Shortcut::CloseTab => {
                 if let Some(id) = active {
@@ -480,6 +481,18 @@ impl Controller {
         if let Err(e) = self.store.record_visit(url, &title, now_ms()) {
             crate::log(&format!("record_visit failed: {e}"));
         }
+    }
+
+    /// Shows the block screen in `tab` and counts the block for the family page.
+    pub fn show_block_page(&self, tab: TabId, domain: &str) {
+        let url = format!("brisk://blocked/?domain={}", url::form_urlencoded::byte_serialize(domain.as_bytes()).collect::<String>());
+        if let Some(w) = self.window() {
+            if w.has_content(tab) {
+                w.load(tab, &url);
+            }
+        }
+        let today = brisk_core::family::config::day_string(now_ms());
+        crate::family_runtime::with_runtime(|rt| rt.record_block(&today));
     }
 
     /// Keeps the history title in step once the page reports it.

@@ -1,5 +1,6 @@
 //! Browser lifetime: quitting after the last browser closes, and popups → tabs.
 
+use super::resource::{decide_now, post_block_page, RequestDecision};
 use crate::controller;
 use brisk_core::pages::content_navigation_allowed;
 use brisk_core::tabs::TabId;
@@ -21,7 +22,7 @@ wrap_life_span_handler! {
             target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
-            _user_gesture: i32,
+            user_gesture: i32,
             _popup_features: Option<&PopupFeatures>,
             _window_info: Option<&mut WindowInfo>,
             _client: Option<&mut Option<Client>>,
@@ -30,6 +31,16 @@ wrap_life_span_handler! {
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
+            // Pop-ups need a click or key press.
+            if user_gesture == 0 {
+                crate::log(&format!("blocked pop-up without a user gesture: {}", url.chars().take(80).collect::<String>()));
+                return 1;
+            }
+            // A blocked site shows the block screen in the opener's tab, not a new tab.
+            if let (RequestDecision::BlockPage(domain), Some(opener)) = (decide_now(&url, true), self.tab) {
+                post_block_page(opener, domain);
+                return 1;
+            }
             // A page may not open internal pages, even as a popup.
             if let Some(opener) = self.tab.filter(|_| content_navigation_allowed(&url, false, cfg!(debug_assertions))) {
                 let activate = target_disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB;

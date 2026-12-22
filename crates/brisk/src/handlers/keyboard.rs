@@ -44,16 +44,20 @@ mod vk {
     pub const KEY_1: i32 = 0x31;
     pub const KEY_9: i32 = 0x39;
     pub const F: i32 = 0x46;
+    pub const I: i32 = 0x49;
+    pub const J: i32 = 0x4A;
     pub const K: i32 = 0x4B;
     pub const L: i32 = 0x4C;
     pub const R: i32 = 0x52;
     pub const T: i32 = 0x54;
+    pub const U: i32 = 0x55;
     pub const W: i32 = 0x57;
     pub const NUMPAD_0: i32 = 0x60;
     pub const ADD: i32 = 0x6B;
     pub const SUBTRACT: i32 = 0x6D;
     pub const F5: i32 = 0x74;
     pub const F6: i32 = 0x75;
+    pub const F12: i32 = 0x7B;
     pub const OEM_PLUS: i32 = 0xBB;
     pub const OEM_MINUS: i32 = 0xBD;
 }
@@ -75,6 +79,8 @@ pub enum Shortcut {
     ZoomIn,
     ZoomOut,
     ZoomReset,
+    /// F12, Ctrl+Shift+I/J, Ctrl+U: swallowed (no DevTools or page source).
+    DevTools,
 }
 
 /// The browser shortcut for a key press, if any (the spec's Goals list).
@@ -85,6 +91,8 @@ pub fn shortcut_for(key_code: i32, ctrl: bool, shift: bool, alt: bool) -> Option
         (true, true) => None,
         (true, false) => match key_code {
             vk::L | vk::K if !shift => Some(FocusAddress),
+            vk::I | vk::J if shift => Some(DevTools),
+            vk::U if !shift => Some(DevTools),
             vk::T if shift => Some(ReopenClosed),
             vk::T => Some(NewTab),
             vk::W if !shift => Some(CloseTab),
@@ -106,6 +114,7 @@ pub fn shortcut_for(key_code: i32, ctrl: bool, shift: bool, alt: bool) -> Option
         (false, false) if !shift => match key_code {
             vk::F5 => Some(Reload),
             vk::F6 => Some(FocusAddress),
+            vk::F12 => Some(DevTools),
             vk::ESCAPE => Some(StopOrEscape),
             _ => None,
         },
@@ -150,5 +159,9 @@ mod tests {
         assert_eq!(shortcut_for(vk::L, false, false, false), None);
         assert_eq!(shortcut_for(vk::LEFT, false, false, false), None, "plain arrows belong to the page");
         assert_eq!(shortcut_for(vk::L, true, false, true), None, "Ctrl+Alt is AltGr on many layouts");
+        assert_eq!(shortcut_for(vk::F12, false, false, false), Some(DevTools));
+        assert_eq!(shortcut_for(vk::I, true, true, false), Some(DevTools));
+        assert_eq!(shortcut_for(vk::J, true, true, false), Some(DevTools));
+        assert_eq!(ctrl(vk::U), Some(DevTools));
     }
 }

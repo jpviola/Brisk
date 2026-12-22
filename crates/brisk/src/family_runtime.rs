@@ -197,6 +197,12 @@ impl FamilyRuntime {
         self.tokens.get(token).is_some_and(|&(b, exp)| b == browser_id && now_ms < exp)
     }
 
+    /// Counts one blocked page on `day` and saves.
+    pub fn record_block(&mut self, day: &str) {
+        self.config.lock().unwrap().record_block(day);
+        self.save();
+    }
+
     /// Applies one change from the family page, saves, and rebuilds the filter.
     pub fn apply_change(&mut self, change: FamilyChange) {
         {
@@ -350,6 +356,11 @@ pub fn harden_command_line(cmd: &mut CommandLine) {
         }
     }
     cmd.append_switch(Some(&CefString::from("no-proxy-server")));
+    // Our own resolver rules (any from the command line were removed above).
+    cmd.append_switch_with_value(
+        Some(&CefString::from("host-resolver-rules")),
+        Some(&CefString::from(crate::handlers::resource::SAFE_HOST_RULES)),
+    );
 }
 
 impl std::fmt::Debug for FamilyRuntime {
@@ -378,7 +389,6 @@ pub fn start(data_dir: &Path) {
 }
 
 /// Runs `f` with the runtime (UI thread only); `None` before `start`.
-#[allow(dead_code)] // used by the family pages (Task 16)
 pub fn with_runtime<T>(f: impl FnOnce(&mut FamilyRuntime) -> T) -> Option<T> {
     RUNTIME.with(|r| r.borrow_mut().as_mut().map(f))
 }

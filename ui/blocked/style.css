@@ -1,0 +1,22 @@
+:root {
+  --bg: #f7f8fa; --text: #1f2328; --muted: #636c76; --accent: #2f6feb; --card: #ffffff;
+  font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161719; --text: #e6e8eb; --muted: #9aa1a9; --accent: #6ea0ff; --card: #222427; }
+}
+html, body { margin: 0; min-height: 100%; background: var(--bg); }
+.blocked { max-width: 560px; margin: 18vh auto 0; padding: 0 24px; text-align: center; }
+.shield {
+  width: 56px; height: 64px; margin: 0 auto 20px; background: var(--accent);
+  clip-path: polygon(50% 0, 100% 15%, 100% 50%, 50% 100%, 0 50%, 0 15%); opacity: .85;
+}
+h1 { font-size: 24px; font-weight: 600; margin: 0 0 12px; }
+.domain {
+  display: inline-block; margin: 0 0 20px; padding: 4px 12px; border-radius: 8px;
+  background: var(--card); font-family: "Cascadia Mono", Consolas, monospace; font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.domain:empty { display: none; }
+.note { color: var(--muted); margin: 0; }

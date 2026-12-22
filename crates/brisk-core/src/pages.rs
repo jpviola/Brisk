@@ -84,7 +84,7 @@ pub fn asset_path(url: &str) -> Option<(String, &'static str)> {
 /// Whether a content (tab) browser may navigate to `to_url`.
 pub fn content_navigation_allowed(to_url: &str, app_initiated: bool, debug_build: bool) -> bool {
     let lower = to_url.trim().to_ascii_lowercase();
-    if lower.starts_with("devtools:") {
+    if lower.starts_with("devtools:") || lower.starts_with("view-source:") {
         return false;
     }
     if lower.starts_with("chrome:") {
@@ -182,6 +182,12 @@ mod tests {
     #[test]
     fn normal_urls_allowed() {
         assert!(content_navigation_allowed("https://example.com/", false, false));
+    }
+
+    #[test]
+    fn view_source_never() {
+        assert!(!content_navigation_allowed("view-source:https://example.com/", true, true));
+        assert!(!content_navigation_allowed("VIEW-SOURCE:https://example.com/", false, false));
     }
 
     #[test]

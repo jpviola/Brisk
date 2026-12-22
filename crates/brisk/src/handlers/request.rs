@@ -1,7 +1,9 @@
 //! Navigation rules: the top bar stays on brisk://ui/, and web content can't
 //! reach internal pages unless the app opened them.
 
+use super::resource::{decide_now, BriskResourceHandler, RequestDecision};
 use super::{PendingLoad, Role};
+use brisk_core::tabs::TabId;
 use brisk_core::pages::{bridge_page, content_navigation_allowed, Page};
 use cef::*;
 
@@ -57,25 +59,46 @@ fn is_history_navigation(request: &Request) -> bool {
 wrap_request_handler! {
     pub struct BriskRequestHandler {
         role: Role,
+        tab: Option<TabId>,
         pending: PendingLoad,
     }
     impl RequestHandler {
         fn on_before_browse(
             &self,
             _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             request: Option<&mut Request>,
             _user_gesture: i32,
             _is_redirect: i32,
         ) -> i32 {
             let Some(request) = request else { return 1 };
             let url = CefString::from(&request.url()).to_string();
-            if navigation_allowed(self.role, &url, &self.pending, is_history_navigation(request)) {
-                0
-            } else {
+            if !navigation_allowed(self.role, &url, &self.pending, is_history_navigation(request)) {
                 crate::log(&format!("blocked {:?} navigation to {}", self.role, url.chars().take(80).collect::<String>()));
-                1 // cancel
+                return 1; // cancel
             }
+            // The family filter, for every main-frame navigation including redirects.
+            let main = frame.is_some_and(|f| f.is_main() != 0);
+            if let RequestDecision::BlockPage(domain) = decide_now(&url, main) {
+                crate::log(&format!("family filter blocked {domain}"));
+                if let (Some(tab), Some(c)) = (self.tab, crate::controller::current()) {
+                    c.show_block_page(tab, &domain);
+                }
+                return 1;
+            }
+            0
+        }
+        fn resource_request_handler(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _request: Option<&mut Request>,
+            _is_navigation: i32,
+            _is_download: i32,
+            _request_initiator: Option<&CefString>,
+            _disable_default_handling: Option<&mut i32>,
+        ) -> Option<ResourceRequestHandler> {
+            Some(BriskResourceHandler::new(self.role, self.tab))
         }
     }
 }

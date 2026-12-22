@@ -100,3 +100,18 @@ Request filtering (Task 15) isn't wired yet here, so these checks see only the D
 | Start with `--proxy-server=127.0.0.1:9 --remote-debugging-port=9222 --enable-features=DnsOverHttps<Off,Foo` | Log shows each removed; example.com still loads; nothing listens on 9222 | Pass |
 | First run with no `blocklist.txt` | Updater downloads it in the background, log `blocklist updated: N domains`; `family.json` written (encrypted) | Pass |
 | Block outbound access to `doh.cleanbrowsing.org` in Windows Firewall | Pages fail to load (no fallback to system DNS) | Not checked by hand (needs an admin firewall rule); the Task 1 spike showed no fallback with a template that doesn't answer |
+
+## Family filter: blocking
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Type pornhub.com, xvideos.com, xnxx.com, xhamster.com, redtube.com | Each shows the block screen with its domain | Pass |
+| www.pornhub.com, a.b.xvideos.com | Block screen | Pass |
+| A local server answering `302 Location: https://xnxx.com/` | Block screen for xnxx.com | Pass |
+| Page with `setTimeout(() => window.open(...), 500)` | Nothing opens | Pass |
+| Clicking a `target=_blank` link to a blocked site | Block screen in the same tab, no new tab | Pass |
+| `google.com/search?q=flowers&tbm=isch&safe=off` | Loads with `safe=active` (and not `safe=off`) | Pass |
+| youtube.com search | "Restricted Mode is enabled by your network administrator" | Pass |
+| F12, Ctrl+U, Ctrl+Shift+I | Nothing opens | Pass |
+| Right-click (Shift+F10) | Back, Forward, Print only; no View source or Inspect | Pass |
+| chrome://settings | Doesn't open | Pass |

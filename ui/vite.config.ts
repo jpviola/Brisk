@@ -11,6 +11,7 @@ export default defineConfig({
       input: {
         topbar: resolve(__dirname, "topbar/index.html"),
         newtab: resolve(__dirname, "newtab/index.html"),
+        blocked: resolve(__dirname, "blocked/index.html"),
       },
     },
   },
