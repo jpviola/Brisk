@@ -1,6 +1,7 @@
 //! The CEF client shared by the top bar and tab browsers.
 
 pub mod display;
+pub mod download;
 pub mod find;
 pub mod keyboard;
 pub mod life_span;
@@ -8,6 +9,7 @@ pub mod load;
 pub mod request;
 
 use crate::bridge_browser::handle_process_message;
+use crate::media;
 use brisk_core::tabs::TabId;
 use cef::*;
 use std::cell::RefCell;
@@ -42,6 +44,9 @@ wrap_client! {
         fn display_handler(&self) -> Option<DisplayHandler> {
             self.tab.map(display::BriskDisplay::new)
         }
+        fn download_handler(&self) -> Option<DownloadHandler> {
+            Some(download::BriskDownload::new())
+        }
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
             Some(keyboard::BriskKeyboard::new(self.role))
         }
@@ -58,6 +63,12 @@ wrap_client! {
             _source_process: ProcessId,
             message: Option<&mut ProcessMessage>,
         ) -> i32 {
+            if let (Some(tab), Some(playing)) = (self.tab, media::parse_reply(message.as_deref())) {
+                if let Some(c) = crate::controller::current() {
+                    c.on_media_reply(tab, playing);
+                }
+                return 1;
+            }
             handle_process_message(self.role, browser, frame, message) as i32
         }
     }

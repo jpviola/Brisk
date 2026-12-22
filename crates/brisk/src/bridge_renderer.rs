@@ -35,6 +35,16 @@ wrap_render_process_handler! {
                 sys::cef_v8_propertyattribute_t::V8_PROPERTY_ATTRIBUTE_DONTDELETE,
             ]));
         }
+
+        fn on_process_message_received(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> i32 {
+            crate::media::answer_probe(frame, message) as i32
+        }
     }
 }
 

@@ -243,6 +243,9 @@ wrap_window_delegate! {
         }
 
         fn can_close(&self, _window: Option<&mut Window>) -> i32 {
+            if let Some(c) = crate::controller::current() {
+                c.save_session();
+            }
             // Destroying the window closes its browsers; the last
             // on_before_close quits the message loop (docs/cef-notes.md).
             1
@@ -250,6 +253,7 @@ wrap_window_delegate! {
 
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
             WINDOW.with(|w| *w.borrow_mut() = None);
+            crate::controller::stop();
         }
 
         fn window_runtime_style(&self) -> RuntimeStyle {

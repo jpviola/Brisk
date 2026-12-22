@@ -7,6 +7,7 @@ mod bridge_browser;
 mod bridge_renderer;
 mod controller;
 mod handlers;
+mod media;
 mod scheme;
 mod window;
 

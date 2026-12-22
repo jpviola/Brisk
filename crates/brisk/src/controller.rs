@@ -8,11 +8,13 @@ use crate::window::{self, BriskWindow};
 use brisk_core::input::resolve;
 use brisk_core::protocol::{RustMessage, UiMessage};
 use brisk_core::settings::Settings;
-use brisk_core::storage::Store;
+use brisk_core::debounce::Debouncer;
+use brisk_core::storage::{Session, SessionTab, Store};
 use brisk_core::suggest::suggest;
 use brisk_core::tabs::{CloseResult, Tab, TabId, TabModel};
 use cef::*;
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 pub const NEW_TAB_URL: &str = "brisk://newtab/";
@@ -24,6 +26,11 @@ thread_local! {
 /// The controller, once the window exists. UI thread only.
 pub fn current() -> Option<Rc<Controller>> {
     CONTROLLER.with(|c| c.borrow().clone())
+}
+
+/// Drops the controller (window gone); repeating ticks stop.
+pub fn stop() {
+    CONTROLLER.with(|c| *c.borrow_mut() = None);
 }
 
 /// Milliseconds since the Unix epoch.
@@ -40,7 +47,16 @@ pub struct Controller {
     settings: RefCell<Settings>,
     /// The last find-in-page text, so repeating it moves to the next match.
     find_text: RefCell<String>,
+    /// Session saves: at most once per second, only after a change.
+    saver: RefCell<Debouncer>,
+    /// Background tabs asked whether they play sound, awaiting the answer.
+    sleep_probes: RefCell<HashSet<TabId>>,
 }
+
+/// How often the session-save check runs.
+const SAVE_TICK_MS: i64 = 1_000;
+/// How often background tabs are checked for sleep.
+const SLEEP_TICK_MS: i64 = 60_000;
 
 /// History rows fetched per suggestion request (the list shows at most 8 items).
 const SUGGEST_HISTORY: usize = 8;
@@ -60,17 +76,98 @@ impl UiMessageSink for Sink {
 }
 
 impl Controller {
-    /// Creates the controller and opens the first tab. Call once the window exists.
+    /// Creates the controller and restores the last session (or opens a new tab).
+    /// `first_url` (debug --start-url) skips the restore. Call once the window exists.
     pub fn start(store: Store, settings: Settings, first_url: Option<&str>) {
+        let session = if first_url.is_none() { store.load_session().unwrap_or(None) } else { None };
         let c = Rc::new(Controller {
             model: RefCell::new(TabModel::new()),
             store,
             settings: RefCell::new(settings),
             find_text: RefCell::new(String::new()),
+            saver: RefCell::new(Debouncer::new(SAVE_TICK_MS as u64)),
+            sleep_probes: RefCell::new(HashSet::new()),
         });
         CONTROLLER.with(|slot| *slot.borrow_mut() = Some(c.clone()));
         set_sink(Rc::new(Sink));
-        c.new_tab(first_url);
+        match session {
+            Some(session) => {
+                let tabs = session.tabs.into_iter().map(|t| (t.url, t.title)).collect();
+                *c.model.borrow_mut() = TabModel::restore(tabs, session.active_index, now_ms());
+                // Only the active tab gets a page; the rest wake when clicked.
+                let active = c.model.borrow().active();
+                if let Some(id) = active {
+                    c.show(id);
+                }
+                c.push_state();
+            }
+            None => c.new_tab(first_url),
+        }
+        post_tick(Tick::Save, SAVE_TICK_MS);
+        post_tick(Tick::Sleep, SLEEP_TICK_MS);
+    }
+
+    /// Writes the session now (window closing).
+    pub fn save_session(&self) {
+        let session = {
+            let m = self.model.borrow();
+            let tabs: Vec<SessionTab> = m.tabs().iter().map(|t| SessionTab { url: t.url.clone(), title: t.title.clone() }).collect();
+            let active_index = m.active().and_then(|id| m.tabs().iter().position(|t| t.id == id)).unwrap_or(0);
+            Session { tabs, active_index }
+        };
+        if let Err(e) = self.store.save_session(&session) {
+            crate::log(&format!("save_session failed: {e}"));
+        }
+    }
+
+    fn on_tick(&self, tick: Tick) {
+        match tick {
+            Tick::Save => {
+                if self.saver.borrow_mut().should_fire(now_ms()) {
+                    self.save_session();
+                }
+            }
+            Tick::Sleep => self.check_sleep(),
+        }
+    }
+
+    /// Asks each background tab that has been idle long enough whether it plays
+    /// sound; `on_media_reply` puts the silent ones to sleep.
+    fn check_sleep(&self) {
+        let timeout = self.settings.borrow().sleep_timeout_minutes as u64 * 60_000;
+        // `audible` is only as fresh as the last probe: ask again every tick.
+        let ids: Vec<TabId> = self.model.borrow().tabs().iter().filter(|t| t.audible).map(|t| t.id).collect();
+        for id in ids {
+            self.model.borrow_mut().update(id, |t| t.audible = false);
+        }
+        let candidates = self.model.borrow().tabs_to_sleep(now_ms(), timeout);
+        let Some(w) = self.window() else { return };
+        for id in candidates {
+            if let Some(b) = w.content_browser(id) {
+                self.sleep_probes.borrow_mut().insert(id);
+                crate::media::send_probe(&b);
+            }
+        }
+    }
+
+    /// A tab answered the sleep probe.
+    pub fn on_media_reply(&self, id: TabId, playing: bool) {
+        if !self.sleep_probes.borrow_mut().remove(&id) {
+            return;
+        }
+        self.update_tab(id, |t| t.audible = playing);
+        // Still a candidate? (It may have been activated meanwhile.)
+        let timeout = self.settings.borrow().sleep_timeout_minutes as u64 * 60_000;
+        let still = self.model.borrow().tabs_to_sleep(now_ms(), timeout).contains(&id);
+        if playing || !still {
+            return;
+        }
+        if let Some(w) = self.window() {
+            w.remove_content(id);
+        }
+        self.model.borrow_mut().set_asleep(id, true);
+        self.update_tab(id, |_| {});
+        crate::log(&format!("tab {id} asleep"));
     }
 
     fn window(&self) -> Option<Rc<BriskWindow>> {
@@ -273,6 +370,7 @@ impl Controller {
         match result {
             CloseResult::NotFound => return,
             CloseResult::WasLast => {
+                self.save_session();
                 // Closing the window closes every browser and quits.
                 w.close();
                 crate::log("window close requested");
@@ -305,8 +403,12 @@ impl Controller {
         if !w.has_content(id) {
             let url = self.model.borrow().get(id).map(|t| t.url.clone()).unwrap_or_else(|| NEW_TAB_URL.into());
             w.add_content(id, &url);
+            // It has a page again (a reopened or restored tab starts asleep).
+            self.model.borrow_mut().set_asleep(id, false);
         }
         w.show_content(id);
+        // The previous page may have had keyboard focus (and may be gone).
+        w.focus_content(id);
     }
 
     pub fn navigate_active(&self, input: &str) {
@@ -343,6 +445,7 @@ impl Controller {
             (m.tabs().to_vec(), m.active())
         };
         self.send(&RustMessage::State { tabs, active_tab_id });
+        self.saver.borrow_mut().mark_dirty();
     }
 
     /// Changes one tab and tells the top bar.
@@ -355,6 +458,7 @@ impl Controller {
         if let Some(tab) = tab {
             self.send(&RustMessage::TabUpdated { tab });
         }
+        self.saver.borrow_mut().mark_dirty();
     }
 
     /// Records a finished main-frame load in history.
@@ -373,6 +477,33 @@ impl Controller {
     pub fn send(&self, msg: &RustMessage) {
         if let Some(ui) = self.window().and_then(|w| w.ui_browser()) {
             send_to_ui(&ui, msg);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Tick {
+    Save,
+    Sleep,
+}
+
+fn post_tick(tick: Tick, delay_ms: i64) {
+    let mut task = TickTask::new(tick, delay_ms);
+    post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms);
+}
+
+wrap_task! {
+    struct TickTask {
+        tick: Tick,
+        delay_ms: i64,
+    }
+    impl Task {
+        fn execute(&self) {
+            // Stops repeating once the controller is gone (window closed).
+            if let Some(c) = current() {
+                c.on_tick(self.tick);
+                post_tick(self.tick, self.delay_ms);
+            }
         }
     }
 }

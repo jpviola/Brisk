@@ -66,3 +66,15 @@ Set up: open example.com, then a DuckDuckGo search, then a new tab (history from
 | Esc | Dropdown closes, overlay shrinks back to 76 px | Pass |
 | Click into the page while the dropdown is open | Dropdown closes; the typed text stays (as in Chrome) | Pass |
 | Flicker while typing | None visible | Not judged from screenshots |
+
+## Session, sleep, reopen, downloads
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Open 4 tabs, make the 2nd active, close the window, start again | Same 4 tabs in order, 2nd active; only it loads, the others look dim (asleep) and load on click | Pass |
+| `settings.json` = `{"sleepTimeoutMinutes":1}`, leave a tab in the background | After 1–2 sleep ticks the log says "tab N asleep" and one renderer process goes away; clicking the tab reloads it | Pass |
+| Same, with a background tab playing audio | That tab stays awake | Pass |
+| Ctrl+W twice, then Ctrl+Shift+T twice | Tabs come back newest first, at their old positions, with keys still working | Pass |
+| Click a download link (blob `download="hello.txt"`) | Windows Save As dialog with the name filled in | Pass (dialog opens in the last-used folder, not always Downloads) |
+| Move `%LOCALAPPDATA%\Brisk\` away and start | One new tab; a fresh `brisk.db` is created | Pass |
+| `download` attribute on a `file://` link | Chromium ignores it and shows the file instead | Expected Chromium behavior |
