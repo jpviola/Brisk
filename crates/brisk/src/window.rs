@@ -11,7 +11,7 @@ use std::rc::Rc;
 /// Top bar height at rest, in DIP (CSS px at 100%).
 pub const UI_HEIGHT: u32 = 76;
 /// Largest the overlay may grow (open suggestions).
-pub const UI_MAX_HEIGHT: u32 = 720;
+pub const UI_MAX_HEIGHT: u32 = 600;
 const UI_URL: &str = "brisk://ui/";
 
 thread_local! {

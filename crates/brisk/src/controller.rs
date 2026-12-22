@@ -9,6 +9,7 @@ use brisk_core::input::resolve;
 use brisk_core::protocol::{RustMessage, UiMessage};
 use brisk_core::settings::Settings;
 use brisk_core::storage::Store;
+use brisk_core::suggest::suggest;
 use brisk_core::tabs::{CloseResult, Tab, TabId, TabModel};
 use cef::*;
 use std::cell::RefCell;
@@ -40,6 +41,9 @@ pub struct Controller {
     /// The last find-in-page text, so repeating it moves to the next match.
     find_text: RefCell<String>,
 }
+
+/// History rows fetched per suggestion request (the list shows at most 8 items).
+const SUGGEST_HISTORY: usize = 8;
 
 /// Zoom changes by this many Chromium zoom levels per keypress.
 const ZOOM_STEP: f64 = 0.5;
@@ -120,9 +124,24 @@ impl Controller {
                     w.focus_content(id);
                 }
             }
-            // Suggestions (Task 10) and the new-tab page (Task 12).
-            UiMessage::Suggest { .. } | UiMessage::NewtabReady => {}
+            UiMessage::Suggest { text } => self.suggest(text),
+            // The new-tab page (Task 12).
+            UiMessage::NewtabReady => {}
         }
+    }
+
+    /// Answers the address bar: open tabs, then history, then "Search for …".
+    fn suggest(&self, text: String) {
+        let history = self.store.search_history(&text, SUGGEST_HISTORY).unwrap_or_else(|e| {
+            crate::log(&format!("search_history failed: {e}"));
+            Vec::new()
+        });
+        let template = self.settings.borrow().search_template.clone();
+        let items = {
+            let m = self.model.borrow();
+            suggest(&text, m.tabs(), &history, &template)
+        };
+        self.send(&RustMessage::Suggestions { text, items });
     }
 
     /// Runs a keyboard shortcut. Returns false when the key should go on to the

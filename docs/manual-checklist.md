@@ -52,3 +52,17 @@ Test page `C:/brisk-build/manual/find-check.html`: "apple banana apple cherry ap
 | Ctrl+Plus twice, Ctrl+0 | Page zooms in, then resets | Pass |
 | Esc while a page loads | Loading stops | Not checked (needs a slow page) |
 | Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+9 / Alt+Right / F5 / Ctrl+R / Ctrl+Minus | Covered by the `shortcut_map` test; same code path as the keys above | Not checked by hand |
+
+## Address bar suggestions
+
+Set up: open example.com, then a DuckDuckGo search, then a new tab (history from earlier runs had example.org).
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Type `exa` | Dropdown over the page: open tab "Example Domain" first, history (example.org) next, "Search for exa" last | Pass |
+| Down, Down | Highlight moves to the second row | Pass |
+| Down, Enter on the open-tab row | Switches to that tab (no new load) | Pass |
+| Down, Down, Enter on the history row | Loads example.org in the current tab | Pass |
+| Esc | Dropdown closes, overlay shrinks back to 76 px | Pass |
+| Click into the page while the dropdown is open | Dropdown closes; the typed text stays (as in Chrome) | Pass |
+| Flicker while typing | None visible | Not judged from screenshots |

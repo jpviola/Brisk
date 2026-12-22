@@ -64,3 +64,14 @@ test("arrow keys wrap", () => {
   s = reduce(s, { kind: "key", key: "ArrowDown" }).state;
   expect(s.highlighted).toBe(-1);
 });
+
+test("stale_suggestions_ignored", () => {
+  let s = reduce(initialState("https://old.test/"), { kind: "focus" }).state;
+  s = reduce(s, { kind: "input", text: "r" }).state;
+  s = reduce(s, { kind: "input", text: "ru" }).state;
+  // The reply for "r" arrives after the user typed "ru".
+  s = reduce(s, { kind: "suggestions", text: "r", items }).state;
+  expect(s.items).toEqual([]);
+  s = reduce(s, { kind: "suggestions", text: "ru", items }).state;
+  expect(s.items).toEqual(items);
+});
