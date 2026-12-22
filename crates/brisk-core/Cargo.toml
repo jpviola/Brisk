@@ -5,3 +5,5 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+url = "2"
+percent-encoding = "2"
