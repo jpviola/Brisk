@@ -5,3 +5,6 @@ pub mod tabs;
 pub mod debounce;
 pub mod settings;
 pub mod storage;
+pub mod pages;
+pub mod protocol;
+pub mod suggest;
