@@ -1,8 +1,11 @@
-//! The browser window: a 76 DIP spacer above the tab views, with the top bar
-//! (brisk://ui/) as a full-width overlay on top. The overlay grows over the page
-//! while suggestions are open (browser views can't be transparent; see docs/cef-notes.md).
+//! The browser window: a 76 DIP spacer above a horizontal body (the tab views,
+//! then the side panel), with the top bar (brisk://ui/) as a full-width overlay on
+//! top. The overlay grows over the page while suggestions are open (browser views
+//! can't be transparent; see docs/cef-notes.md).
 
 use crate::handlers::{BriskClient, PendingLoad, Role};
+use crate::panel::SidePanel;
+use brisk_core::protocol::PanelTool;
 use brisk_core::tabs::TabId;
 use cef::*;
 use std::cell::{Cell, RefCell};
@@ -31,7 +34,10 @@ struct Content {
 
 pub struct BriskWindow {
     window: Window,
-    layout: Option<BoxLayout>,
+    /// Below the spacer: tab views (flex 1) and the side panel (flex 0), side by side.
+    body: Panel,
+    body_layout: Option<BoxLayout>,
+    panel: SidePanel,
     spacer: Panel,
     ui: BrowserView,
     overlay: Option<OverlayController>,
@@ -107,8 +113,9 @@ impl BriskWindow {
         };
         let mut v = View::from(&view);
         v.set_visible(0);
-        self.window.add_child_view(Some(&mut v));
-        if let Some(layout) = &self.layout {
+        // Before the side panel, which stays the body's last child.
+        self.body.add_child_view_at(Some(&mut v), 0);
+        if let Some(layout) = &self.body_layout {
             layout.set_flex_for_view(Some(&mut v), 1);
         }
         self.contents.borrow_mut().push(Content { id, view, pending });
@@ -129,7 +136,7 @@ impl BriskWindow {
             let Some(i) = contents.iter().position(|c| c.id == id) else { return };
             contents.remove(i)
         };
-        self.window.remove_child_view(Some(&mut View::from(&removed.view)));
+        self.body.remove_child_view(Some(&mut View::from(&removed.view)));
         self.window.layout();
     }
 
@@ -177,6 +184,20 @@ impl BriskWindow {
         if let Some(frame) = c.view.browser().and_then(|b| b.main_frame()) {
             frame.load_url(Some(&CefString::from(url)));
         }
+    }
+
+    /// Opens the side panel on `tool`, or closes it if it shows `tool`; returns the open tool.
+    pub fn toggle_panel(&self, tool: PanelTool) -> Option<PanelTool> {
+        self.panel.toggle(tool)
+    }
+
+    pub fn panel_open(&self) -> Option<PanelTool> {
+        self.panel.is_open()
+    }
+
+    /// The side panel's browser, once it has been opened.
+    pub fn panel_browser(&self) -> Option<Browser> {
+        self.panel.browser()
     }
 
     /// Sets the top bar overlay's height (76 at rest, taller while suggestions are open).
@@ -251,6 +272,16 @@ wrap_window_delegate! {
             let mut spacer_delegate = SpacerDelegate::new();
             let Some(spacer) = panel_create(Some(&mut spacer_delegate)) else { return };
             window.add_child_view(Some(&mut View::from(&spacer)));
+            let Some(body) = panel_create(None) else { return };
+            let body_layout = body.set_to_box_layout(Some(&BoxLayoutSettings {
+                horizontal: 1,
+                cross_axis_alignment: AxisAlignment::STRETCH,
+                ..Default::default()
+            }));
+            window.add_child_view(Some(&mut View::from(&body)));
+            if let Some(layout) = &layout {
+                layout.set_flex_for_view(Some(&mut View::from(&body)), 1);
+            }
             window.show();
             // The overlay goes on after the child views; it can take focus (typing).
             let overlay = window.add_overlay_view(Some(&mut View::from(&ui)), DockingMode::CUSTOM, 1);
@@ -259,7 +290,9 @@ wrap_window_delegate! {
             }
             let bw = Rc::new(BriskWindow {
                 window: window.clone(),
-                layout,
+                panel: SidePanel::new(body.clone()),
+                body,
+                body_layout,
                 spacer,
                 ui,
                 overlay,

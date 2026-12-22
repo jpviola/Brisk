@@ -39,8 +39,8 @@ pub fn handle_process_message(role: Role, browser: Option<&mut Browser>, frame: 
         crate::log(&format!("bridge: dropped message from non-internal frame {}", truncate(&url)));
         return true;
     };
-    // The top bar lives only in the UI browser; a tab claiming to be it is lying.
-    if (page == Page::TopBar) != (role == Role::Ui) {
+    // The top bar and the panel live only in their own browsers; a tab claiming to be one is lying.
+    if !page_matches_role(page, role) {
         crate::log(&format!("bridge: dropped {page:?} message from a {role:?} browser"));
         return true;
     }
@@ -64,6 +64,16 @@ pub fn handle_process_message(role: Role, browser: Option<&mut Browser>, frame: 
     true
 }
 
+/// Whether a browser of `role` may host `page`: the top bar only in the UI browser,
+/// the panel only in the panel browser, every other page only in a tab.
+pub fn page_matches_role(page: Page, role: Role) -> bool {
+    match page {
+        Page::TopBar => role == Role::Ui,
+        Page::Panel => role == Role::Panel,
+        _ => role == Role::Content,
+    }
+}
+
 /// Calls `window.brisk.onMessage(json)` in the browser's main frame.
 pub fn send_to_ui(browser: &Browser, msg: &RustMessage) {
     let Ok(json) = serde_json::to_string(msg) else { return };
@@ -71,6 +81,24 @@ pub fn send_to_ui(browser: &Browser, msg: &RustMessage) {
     let script = format!("window.brisk && window.brisk.onMessage && window.brisk.onMessage({literal});");
     if let Some(frame) = browser.main_frame() {
         frame.execute_java_script(Some(&CefString::from(script.as_str())), None, 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_speak_only_from_their_own_browser() {
+        assert!(page_matches_role(Page::TopBar, Role::Ui));
+        assert!(page_matches_role(Page::Panel, Role::Panel));
+        assert!(page_matches_role(Page::NewTab, Role::Content));
+        assert!(page_matches_role(Page::Draw, Role::Content));
+        assert!(!page_matches_role(Page::TopBar, Role::Content));
+        assert!(!page_matches_role(Page::Panel, Role::Content), "a tab claiming to be the panel");
+        assert!(!page_matches_role(Page::Panel, Role::Ui));
+        assert!(!page_matches_role(Page::NewTab, Role::Panel));
+        assert!(!page_matches_role(Page::NewTab, Role::Ui));
     }
 }
 

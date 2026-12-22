@@ -9,6 +9,7 @@ mod controller;
 mod family_runtime;
 mod handlers;
 mod media;
+mod panel;
 mod scheme;
 mod window;
 

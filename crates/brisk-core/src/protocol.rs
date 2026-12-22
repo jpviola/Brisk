@@ -43,6 +43,35 @@ pub enum UiMessage {
     OpenFamily,
     /// New-tab page: the tools hint was closed; don't show it again.
     HideToolsHint,
+    /// Top bar: open the side panel on this tool, or close it if it is already open on it.
+    TogglePanel { tool: PanelTool },
+    /// Top bar: open a tool page (draw, PDF) in a new tab.
+    OpenTool { tool: Tool },
+    /// Side panel: loaded and ready for `PanelState` and `ActivePage`.
+    PanelReady,
+    /// Side panel: open a link in a new tab after the active one (http, https and file only).
+    OpenUrl { url: String },
+}
+
+/// Tools shown in the side panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PanelTool {
+    Notes,
+    Reminders,
+}
+
+/// Tools that open in their own tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tool {
+    Draw,
+    Pdf,
+}
+
+/// Whether the side panel may open `url` in a tab: http, https and file only.
+pub fn open_url_allowed(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https" | "file"))
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -127,6 +156,10 @@ pub enum RustMessage {
     PinRejected { retry_at_ms: Option<u64> },
     PinSet,
     DomainAllowed,
+    /// To the top bar and the panel: which panel tool is open, if any.
+    PanelState { open: Option<PanelTool> },
+    /// To the panel: the active tab's URL and title (`url` is `None` with no tab).
+    ActivePage { url: Option<String>, title: String },
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -218,6 +251,36 @@ mod tests {
         let sug = serde_json::to_value(RustMessage::Suggestions { text: "a".into(), items: vec![] }).unwrap();
         assert_eq!(sug["type"], "suggestions");
         assert_eq!(sug["text"], "a");
+    }
+
+    #[test]
+    fn parse_toggle_panel() {
+        assert_eq!(
+            parse_ui_message(r#"{"type":"togglePanel","tool":"reminders"}"#),
+            Some(UiMessage::TogglePanel { tool: PanelTool::Reminders })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"openTool","tool":"pdf"}"#), Some(UiMessage::OpenTool { tool: Tool::Pdf }));
+        assert_eq!(parse_ui_message(r#"{"type":"panelReady"}"#), Some(UiMessage::PanelReady));
+        assert_eq!(parse_ui_message(r#"{"type":"togglePanel","tool":"draw"}"#), None);
+        let state = serde_json::to_string(&RustMessage::PanelState { open: Some(PanelTool::Notes) }).unwrap();
+        assert_eq!(state, r#"{"type":"panelState","open":"notes"}"#);
+        let page = serde_json::to_string(&RustMessage::ActivePage { url: None, title: "New tab".into() }).unwrap();
+        assert_eq!(page, r#"{"type":"activePage","url":null,"title":"New tab"}"#);
+    }
+
+    #[test]
+    fn parse_open_url() {
+        assert_eq!(
+            parse_ui_message(r#"{"type":"openUrl","url":"https://a.test/x"}"#),
+            Some(UiMessage::OpenUrl { url: "https://a.test/x".into() })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"openUrl"}"#), None);
+        assert!(open_url_allowed("https://a.test/"));
+        assert!(open_url_allowed("http://a.test/"));
+        assert!(open_url_allowed("file:///C:/x.pdf"));
+        for bad in ["brisk://family/", "javascript:alert(1)", "chrome://settings", "brisk-app:reminder/1", "not a url", "data:text/html,x"] {
+            assert!(!open_url_allowed(bad), "{bad}");
+        }
     }
 
     #[test]

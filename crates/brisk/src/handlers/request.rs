@@ -30,6 +30,7 @@ fn same_url(a: &str, b: &str) -> bool {
 pub fn navigation_allowed(role: Role, url: &str, pending: &PendingLoad, history: bool) -> bool {
     match role {
         Role::Ui => bridge_page(url) == Some(Page::TopBar),
+        Role::Panel => bridge_page(url) == Some(Page::Panel),
         Role::Content => {
             let app_initiated = pending.borrow_mut().take_if(|p| same_url(p, url)).is_some() || history;
             content_navigation_allowed(url, app_initiated, cfg!(debug_assertions))
@@ -127,6 +128,16 @@ mod tests {
         assert!(navigation_allowed(Role::Ui, "brisk://ui/", &p, false));
         assert!(!navigation_allowed(Role::Ui, "https://example.com/", &p, false));
         assert!(!navigation_allowed(Role::Ui, "brisk://newtab/", &p, false));
+    }
+
+    #[test]
+    fn panel_stays_on_its_page() {
+        let p = pending(None);
+        assert!(navigation_allowed(Role::Panel, "brisk://panel/", &p, false));
+        for url in ["https://example.com/", "brisk://newtab/", "brisk://ui/", "brisk://family/", "file:///C:/x.html"] {
+            assert!(!navigation_allowed(Role::Panel, url, &p, false), "{url}");
+        }
+        assert!(!navigation_allowed(Role::Content, "brisk://panel/", &pending(Some("brisk://panel/")), false));
     }
 
     #[test]

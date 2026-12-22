@@ -1,0 +1,39 @@
+import { setupTools } from "../topbar/tools";
+import type { UiMessage } from "../shared/protocol";
+
+function tools() {
+  const sent: UiMessage[] = [];
+  const root = document.createElement("div");
+  const t = setupTools(root, (m) => sent.push(m));
+  const button = (label: string) => root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  return { root, t, sent, button };
+}
+
+test("tool buttons send TogglePanel and OpenTool", () => {
+  const { sent, button } = tools();
+  for (const label of ["Notes", "Reminders", "Draw", "PDF"]) {
+    expect(button(label).title).toBe(label);
+    expect(button(label).querySelector("svg")).not.toBeNull();
+    button(label).click();
+  }
+  expect(sent).toEqual([
+    { type: "togglePanel", tool: "notes" },
+    { type: "togglePanel", tool: "reminders" },
+    { type: "openTool", tool: "draw" },
+    { type: "openTool", tool: "pdf" },
+  ]);
+});
+
+test("selected state follows PanelState", () => {
+  const { t, button } = tools();
+  const pressed = (label: string) => button(label).getAttribute("aria-pressed");
+  expect([pressed("Notes"), pressed("Reminders")]).toEqual(["false", "false"]);
+  t.panelState("notes");
+  expect(button("Notes").classList.contains("selected")).toBe(true);
+  expect([pressed("Notes"), pressed("Reminders")]).toEqual(["true", "false"]);
+  t.panelState("reminders");
+  expect([pressed("Notes"), pressed("Reminders")]).toEqual(["false", "true"]);
+  t.panelState(null);
+  expect([pressed("Notes"), pressed("Reminders")]).toEqual(["false", "false"]);
+  expect(button("Draw").hasAttribute("aria-pressed")).toBe(false);
+});

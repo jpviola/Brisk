@@ -119,6 +119,21 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | Family page: switch Instagram on for a child | instagram.com loads without a restart; TikTok stays blocked | Not checked by eye yet (covered by `social_switch_rebuilds_filter`) |
 | Delete `family.json` | Setup runs again; the family page shows "Last reset" | Not checked by eye yet |
 
+## Side panel and tools (Lite)
+
+| Check | Expected | Result |
+|---|---|---|
+| Top bar tool buttons | Notes, Reminders, Draw and PDF icons right of the address bar; hovering shows each name | Not checked by eye yet |
+| Click Notes | A 360 px panel opens on the right; the page narrows beside it (nothing covered); the Notes button has the light teal selected background; the panel header shows "Notes" and the page title and site | Not checked by eye yet |
+| Click Notes again | The panel closes and the page takes the full width again | Not checked by eye yet (covered by `open_tools_button_closes_the_panel`) |
+| Notes open, click Reminders | The panel stays open and switches to "Reminders"; the selected state moves | Not checked by eye yet |
+| Switch tabs with the panel open | The panel stays open; its header follows the active tab's title | Not checked by eye yet |
+| Dark mode (Windows dark theme) | Panel and selected button readable in dark colors | Not checked by eye yet |
+| F12, Ctrl+U with focus in the panel | Nothing opens | Not checked by eye yet (same `DevTools` shortcut path as tabs) |
+| Ctrl+T, Ctrl+W with focus in the panel | New tab / close tab, as from the top bar | Not checked by eye yet |
+| Click Draw / PDF | A new tab opens on `brisk://draw/` / `brisk://pdf/` (blank until Tasks 10 and 13 build those pages) | Not checked by eye yet |
+| During first-run setup | The tool buttons do nothing | Not checked by eye yet |
+
 ## Family filter: DNS
 
 Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.

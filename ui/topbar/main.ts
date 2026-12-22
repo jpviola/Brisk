@@ -5,6 +5,7 @@ import { setupFindBar } from "./findbar";
 import { renderTabs } from "./tabstrip";
 import { speedB } from "../shared/logo";
 import { setupMenu } from "./menu";
+import { setupTools } from "./tools";
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -93,6 +94,7 @@ function render() {
 }
 
 const find = setupFindBar(send);
+const tools = setupTools($("tools"), send);
 
 onMessage((msg: RustMessage) => {
   switch (msg.type) {
@@ -117,6 +119,9 @@ onMessage((msg: RustMessage) => {
       break;
     case "findResult":
       find.result(msg.count, msg.activeIndex);
+      break;
+    case "panelState":
+      tools.panelState(msg.open);
       break;
     case "mostVisited":
       break;

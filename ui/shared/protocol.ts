@@ -65,6 +65,10 @@ export interface FamilyView {
 }
 
 /** Interface → Rust. */
+/** Tools shown in the side panel, and tools that open in their own tab. */
+export type PanelTool = "notes" | "reminders";
+export type Tool = "draw" | "pdf";
+
 export type UiMessage =
   | { type: "ready" }
   | { type: "navigate"; input: string }
@@ -87,7 +91,11 @@ export type UiMessage =
   | { type: "changePin"; token: string; newPin: string }
   | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor }
   | { type: "openFamily" }
-  | { type: "hideToolsHint" };
+  | { type: "hideToolsHint" }
+  | { type: "togglePanel"; tool: PanelTool }
+  | { type: "openTool"; tool: Tool }
+  | { type: "panelReady" }
+  | { type: "openUrl"; url: string };
 
 /** Rust → interface. */
 export type RustMessage =
@@ -101,4 +109,6 @@ export type RustMessage =
   | { type: "familyUnlocked"; token: string; view: FamilyView }
   | { type: "pinRejected"; retryAtMs: number | null }
   | { type: "pinSet" }
-  | { type: "domainAllowed" };
+  | { type: "domainAllowed" }
+  | { type: "panelState"; open: PanelTool | null }
+  | { type: "activePage"; url: string | null; title: string };

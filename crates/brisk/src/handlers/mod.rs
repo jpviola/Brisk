@@ -24,6 +24,8 @@ pub enum Role {
     Ui,
     /// A tab.
     Content,
+    /// The side panel (brisk://panel/ only).
+    Panel,
 }
 
 /// A URL the app itself asked a content browser to load; consumed by the next

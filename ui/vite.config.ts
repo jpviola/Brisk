@@ -14,6 +14,7 @@ export default defineConfig({
         blocked: resolve(__dirname, "blocked/index.html"),
         setup: resolve(__dirname, "setup/index.html"),
         family: resolve(__dirname, "family/index.html"),
+        panel: resolve(__dirname, "panel/index.html"),
       },
     },
   },

@@ -24,6 +24,7 @@ wrap_load_handler! {
             crate::log(&format!("load end {status} after {ms} ms: {}", url.chars().take(80).collect::<String>()));
             if let (Some(tab), Some(c)) = (self.tab, controller::current()) {
                 c.record_visit(tab, &url);
+                c.on_main_load_end(tab);
             }
         }
     }

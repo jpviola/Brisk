@@ -8,7 +8,7 @@ use crate::window::{self, BriskWindow};
 use crate::family_runtime::with_runtime;
 use brisk_core::family::matcher::BlockReason;
 use brisk_core::input::resolve;
-use brisk_core::protocol::{RustMessage, UiMessage};
+use brisk_core::protocol::{open_url_allowed, RustMessage, Tool, UiMessage};
 use brisk_core::settings::Settings;
 use brisk_core::debounce::Debouncer;
 use brisk_core::storage::{Session, SessionTab, Store};
@@ -22,6 +22,8 @@ use std::rc::Rc;
 pub const NEW_TAB_URL: &str = "brisk://newtab/";
 pub const SETUP_URL: &str = "brisk://setup/";
 pub const FAMILY_URL: &str = "brisk://family/";
+pub const DRAW_URL: &str = "brisk://draw/";
+pub const PDF_URL: &str = "brisk://pdf/";
 
 thread_local! {
     static CONTROLLER: RefCell<Option<Rc<Controller>>> = const { RefCell::new(None) };
@@ -205,8 +207,45 @@ impl Controller {
                 let ms = crate::START.get().map(|s| s.elapsed().as_millis()).unwrap_or(0);
                 crate::log(&format!("ui ready after {ms} ms"));
                 self.push_state();
+                self.push_panel_state();
             }
-            UiMessage::NewTab | UiMessage::Navigate { .. } | UiMessage::OpenFamily if self.setup.get() => {}
+            UiMessage::NewTab
+            | UiMessage::Navigate { .. }
+            | UiMessage::OpenFamily
+            | UiMessage::TogglePanel { .. }
+            | UiMessage::OpenTool { .. }
+            | UiMessage::OpenUrl { .. }
+                if self.setup.get() => {}
+            UiMessage::TogglePanel { tool } => {
+                let Some(w) = self.window() else { return };
+                if w.toggle_panel(tool).is_none() {
+                    // The panel may have had keyboard focus.
+                    if let Some(id) = self.model.borrow().active() {
+                        w.focus_content(id);
+                    }
+                }
+                self.push_panel_state();
+                self.send_active_page();
+            }
+            UiMessage::OpenTool { tool } => self.new_tab(Some(match tool {
+                Tool::Draw => DRAW_URL,
+                Tool::Pdf => PDF_URL,
+            })),
+            UiMessage::PanelReady => {
+                self.push_panel_state();
+                self.send_active_page();
+            }
+            UiMessage::OpenUrl { url } => {
+                if !open_url_allowed(&url) {
+                    crate::log("panel: openUrl ignored (not http, https or file)");
+                    return;
+                }
+                let active = self.model.borrow().active();
+                match active {
+                    Some(id) => self.open_after(id, &url, true),
+                    None => self.new_tab(Some(&url)),
+                }
+            }
             UiMessage::NewTab => self.new_tab(None),
             UiMessage::OpenFamily => self.new_tab(Some(FAMILY_URL)),
             UiMessage::HideToolsHint => {
@@ -387,7 +426,7 @@ impl Controller {
                 // Esc belongs to the top bar (closing suggestions) and to pages,
                 // unless the page is still loading.
                 let loading = active.and_then(|id| self.model.borrow().get(id).map(|t| t.loading)).unwrap_or(false);
-                if from == Role::Ui || !loading {
+                if from != Role::Content || !loading {
                     return false;
                 }
                 self.with_active_browser(|b| b.stop_load());
@@ -548,7 +587,7 @@ impl Controller {
         }
     }
 
-    /// Sends the whole tab list to the top bar.
+    /// Sends the whole tab list to the top bar (and the active page to the panel).
     pub fn push_state(&self) {
         let (tabs, active_tab_id) = {
             let m = self.model.borrow();
@@ -556,6 +595,37 @@ impl Controller {
         };
         self.send(&RustMessage::State { tabs, active_tab_id });
         self.saver.borrow_mut().mark_dirty();
+        self.send_active_page();
+    }
+
+    /// Tells the top bar and the panel which panel tool is open.
+    fn push_panel_state(&self) {
+        let Some(w) = self.window() else { return };
+        let msg = RustMessage::PanelState { open: w.panel_open() };
+        self.send(&msg);
+        if let Some(panel) = w.panel_browser() {
+            send_to_ui(&panel, &msg);
+        }
+    }
+
+    /// Tells the panel (once it exists) the active tab's URL and title.
+    fn send_active_page(&self) {
+        let Some(panel) = self.window().and_then(|w| w.panel_browser()) else { return };
+        let msg = {
+            let m = self.model.borrow();
+            match m.active().and_then(|id| m.get(id)) {
+                Some(t) => RustMessage::ActivePage { url: Some(t.url.clone()), title: t.title.clone() },
+                None => RustMessage::ActivePage { url: None, title: String::new() },
+            }
+        };
+        send_to_ui(&panel, &msg);
+    }
+
+    /// A tab finished loading its main frame: the panel follows the active tab's page.
+    pub fn on_main_load_end(&self, id: TabId) {
+        if self.model.borrow().active() == Some(id) {
+            self.send_active_page();
+        }
     }
 
     /// Changes one tab and tells the top bar.

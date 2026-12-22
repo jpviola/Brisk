@@ -11,6 +11,9 @@ pub enum Page {
     Blocked,
     Family,
     Setup,
+    Panel,
+    Draw,
+    Pdf,
 }
 
 /// brisk:// host → (page, folder in ui/dist).
@@ -20,6 +23,9 @@ const PAGES: &[(&str, Page, &str)] = &[
     ("blocked", Page::Blocked, "blocked"),
     ("family", Page::Family, "family"),
     ("setup", Page::Setup, "setup"),
+    ("panel", Page::Panel, "panel"),
+    ("draw", Page::Draw, "draw"),
+    ("pdf", Page::Pdf, "pdf"),
 ];
 
 fn brisk_host(url: &str) -> Option<(Url, &'static (&'static str, Page, &'static str))> {
@@ -40,8 +46,13 @@ pub fn bridge_page(url: &str) -> Option<Page> {
 /// Whether `page` may send `msg`.
 pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
     match page {
-        Page::TopBar => !is_family_message(msg) && !matches!(msg, UiMessage::HideToolsHint),
-        _ if matches!(msg, UiMessage::OpenFamily) => false,
+        Page::TopBar => {
+            !is_family_message(msg) && !matches!(msg, UiMessage::HideToolsHint | UiMessage::PanelReady | UiMessage::OpenUrl { .. })
+        }
+        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. }) => false,
+        Page::Panel => matches!(msg, UiMessage::PanelReady | UiMessage::OpenUrl { .. }),
+        // Tasks 10 and 13 give these pages their messages.
+        Page::Draw | Page::Pdf => false,
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. } | UiMessage::HideToolsHint),
         Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
@@ -99,7 +110,7 @@ pub fn content_navigation_allowed(to_url: &str, app_initiated: bool, debug_build
     }
     if lower.starts_with("brisk:") {
         return match bridge_page(to_url) {
-            Some(Page::TopBar) => false,
+            Some(Page::TopBar | Page::Panel) => false,
             Some(_) => app_initiated,
             None => false,
         };
@@ -227,6 +238,54 @@ mod tests {
     #[test]
     fn devtools_never() {
         assert!(!content_navigation_allowed("devtools://devtools/inspector.html", true, true));
+    }
+
+    #[test]
+    fn panel_never_in_tab() {
+        assert!(!content_navigation_allowed("brisk://panel/", true, false));
+        assert!(!content_navigation_allowed("brisk://panel/", false, false));
+        assert_eq!(bridge_page("brisk://panel/"), Some(Page::Panel));
+    }
+
+    #[test]
+    fn draw_and_pdf_app_initiated_only() {
+        for url in ["brisk://draw/", "brisk://pdf/?file=1"] {
+            assert!(content_navigation_allowed(url, true, false), "{url}");
+            assert!(!content_navigation_allowed(url, false, false), "{url}");
+        }
+        assert_eq!(bridge_page("brisk://draw/"), Some(Page::Draw));
+        assert_eq!(bridge_page("brisk://pdf/"), Some(Page::Pdf));
+    }
+
+    #[test]
+    fn panel_messages_only_from_panel() {
+        use crate::protocol::{PanelTool, Tool};
+        let open_url = UiMessage::OpenUrl { url: "https://a.test/".into() };
+        let toggle = UiMessage::TogglePanel { tool: PanelTool::Notes };
+        let open_tool = UiMessage::OpenTool { tool: Tool::Draw };
+        assert!(message_allowed(Page::Panel, &open_url));
+        assert!(message_allowed(Page::Panel, &UiMessage::PanelReady));
+        for p in [Page::TopBar, Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Draw, Page::Pdf] {
+            assert!(!message_allowed(p, &open_url), "{p:?}");
+            assert!(!message_allowed(p, &UiMessage::PanelReady), "{p:?}");
+        }
+        assert!(message_allowed(Page::TopBar, &toggle));
+        assert!(message_allowed(Page::TopBar, &open_tool));
+        for p in [Page::Panel, Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Draw, Page::Pdf] {
+            assert!(!message_allowed(p, &toggle), "{p:?}");
+            assert!(!message_allowed(p, &open_tool), "{p:?}");
+        }
+        for m in [UiMessage::NewTab, UiMessage::Navigate { input: "x".into() }, UiMessage::OpenFamily] {
+            assert!(!message_allowed(Page::Panel, &m), "{m:?}");
+        }
+    }
+
+    #[test]
+    fn asset_path_never_serves_api() {
+        assert_eq!(asset_path("brisk://draw/api/scene?id=1"), None);
+        assert_eq!(asset_path("brisk://pdf/api/render"), None);
+        assert_eq!(asset_path("brisk://panel/"), Some(("panel/index.html".into(), "text/html")));
+        assert_eq!(asset_path("brisk://draw/"), Some(("draw/index.html".into(), "text/html")));
     }
 
     #[test]
