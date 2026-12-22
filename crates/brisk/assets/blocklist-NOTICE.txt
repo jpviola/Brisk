@@ -1,0 +1,7 @@
+blocklist-snapshot.txt is the HaGeZi "NSFW" DNS blocklist (domains only):
+https://github.com/hagezi/dns-blocklists
+Copyright (c) HaGeZi and contributors. Licensed under the GNU General Public License v3.0:
+https://www.gnu.org/licenses/gpl-3.0.html
+
+Brisk loads this file at runtime as data; it is distributed unmodified as a separate file.
+Brisk downloads a fresh copy of the same list weekly into %LOCALAPPDATA%\Brisk\blocklist.txt.

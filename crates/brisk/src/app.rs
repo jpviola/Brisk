@@ -10,6 +10,12 @@ use cef::*;
 wrap_app! {
     pub struct BriskApp;
     impl App {
+        fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
+            let is_browser = process_type.map_or(true, |t| t.to_string().is_empty());
+            if let (true, Some(cmd)) = (is_browser, command_line) {
+                crate::family_runtime::harden_command_line(cmd);
+            }
+        }
         fn on_register_custom_schemes(&self, registrar: Option<&mut SchemeRegistrar>) {
             if let Some(registrar) = registrar {
                 scheme::register_scheme(registrar);
@@ -28,6 +34,8 @@ wrap_browser_process_handler! {
     struct BriskBrowserProcessHandler;
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
+            // The family filter and forced DoH come before any browser exists.
+            crate::family_runtime::start(&crate::data_dir());
             scheme::register_factory();
             window::BriskWindow::create();
         }

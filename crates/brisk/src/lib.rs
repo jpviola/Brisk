@@ -6,6 +6,7 @@ mod app;
 mod bridge_browser;
 mod bridge_renderer;
 mod controller;
+mod family_runtime;
 mod handlers;
 mod media;
 mod scheme;

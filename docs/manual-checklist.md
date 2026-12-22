@@ -88,3 +88,15 @@ Set up: open example.com, then a DuckDuckGo search, then a new tab (history from
 | Click a tile | Opens that site in the same tab | Pass |
 | Click the page's search box, type `cats`, Enter | DuckDuckGo search with `kp=1` (Safe search: strict) | Pass |
 | No history | Only the search box | Covered by `empty history shows only the search box` |
+
+## Family filter: DNS
+
+Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.
+
+| Check | Expected | Result (2026-12-22) |
+|---|---|---|
+| Start with default settings; log | `DoH mode secure https://doh.cleanbrowsing.org/doh/family-filter/`, `family: 315199 listed domains` | Pass |
+| Open a domain CleanBrowsing blocks (pornhub.com) | Doesn't load: `DNS_PROBE_FINISHED_NXDOMAIN` | Pass |
+| Start with `--proxy-server=127.0.0.1:9 --remote-debugging-port=9222 --enable-features=DnsOverHttps<Off,Foo` | Log shows each removed; example.com still loads; nothing listens on 9222 | Pass |
+| First run with no `blocklist.txt` | Updater downloads it in the background, log `blocklist updated: N domains`; `family.json` written (encrypted) | Pass |
+| Block outbound access to `doh.cleanbrowsing.org` in Windows Firewall | Pages fail to load (no fallback to system DNS) | Not checked by hand (needs an admin firewall rule); the Task 1 spike showed no fallback with a template that doesn't answer |

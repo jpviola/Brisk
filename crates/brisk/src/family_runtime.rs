@@ -1,0 +1,481 @@
+//! The family filter at run time: encrypted settings (DPAPI), forced DNS over HTTPS,
+//! the blocklist (built-in snapshot or the weekly download), PIN unlock tokens, and
+//! command-line hardening.
+
+use brisk_core::family::blocklist::{accept_update, update_due};
+use brisk_core::family::config::{seal, unseal, FamilyConfig, Protector};
+use brisk_core::family::matcher::{DomainSet, Filter};
+use brisk_core::family::pin::{new_salt, verify_pin};
+use brisk_core::protocol::FamilyChange;
+use cef::*;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+
+pub const LIST_URL: &str = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt";
+const SNAPSHOT_FILE: &str = "blocklist-snapshot.txt";
+const TOKEN_MS: u64 = 600_000;
+const UPDATE_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const DOWNLOAD_CAP: u64 = 50 * 1024 * 1024;
+
+/// DPAPI, current-user scope, with a fixed Brisk entropy value.
+pub struct DpapiProtector;
+
+#[cfg(windows)]
+mod dpapi {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    const ENTROPY: &[u8] = b"Brisk family settings v1";
+
+    fn blob(data: &[u8]) -> CRYPT_INTEGER_BLOB {
+        CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 }
+    }
+
+    fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+        // SAFETY: on success DPAPI returns a LocalAlloc'ed buffer of cbData bytes.
+        unsafe {
+            let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+            LocalFree(out.pbData as _);
+            v
+        }
+    }
+
+    pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
+        let input = blob(data);
+        let entropy = blob(ENTROPY);
+        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        // SAFETY: all pointers are valid for the call; out is freed in take().
+        let ok = unsafe {
+            CryptProtectData(&input, std::ptr::null(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        };
+        (ok != 0).then(|| take(out))
+    }
+
+    pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
+        let input = blob(data);
+        let entropy = blob(ENTROPY);
+        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        // SAFETY: as above.
+        let ok = unsafe {
+            CryptUnprotectData(&input, std::ptr::null_mut(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        };
+        (ok != 0).then(|| take(out))
+    }
+}
+
+#[cfg(windows)]
+impl Protector for DpapiProtector {
+    fn protect(&self, data: &[u8]) -> Vec<u8> {
+        // An empty result can't be unprotected, so a failure here reads back as
+        // "tampered" and the strictest defaults apply.
+        dpapi::protect(data).unwrap_or_default()
+    }
+    fn unprotect(&self, data: &[u8]) -> Option<Vec<u8>> {
+        dpapi::unprotect(data)
+    }
+}
+
+pub struct FamilyRuntime {
+    data_dir: PathBuf,
+    /// Shared with the updater thread (it sets `list_updated_ms`).
+    config: Arc<Mutex<FamilyConfig>>,
+    /// Shared with the IO-thread request handler.
+    filter: Arc<RwLock<Filter>>,
+    /// token → (browser id, expires ms)
+    tokens: HashMap<String, (i32, u64)>,
+}
+
+impl FamilyRuntime {
+    /// Unseals family.json and loads the blocklist: the downloaded blocklist.txt if it
+    /// is acceptable against the snapshot, else the snapshot shipped next to brisk.exe.
+    pub fn load(data_dir: &Path, now_ms: u64) -> FamilyRuntime {
+        let snapshot = snapshot_paths()
+            .into_iter()
+            .find_map(|p| std::fs::read_to_string(&p).ok())
+            .unwrap_or_else(|| {
+                crate::log("no blocklist snapshot found; only DNS filtering until the list downloads");
+                String::new()
+            });
+        Self::load_with_snapshot(data_dir, now_ms, &snapshot)
+    }
+
+    pub fn load_with_snapshot(data_dir: &Path, now_ms: u64, snapshot: &str) -> FamilyRuntime {
+        let path = data_dir.join("family.json");
+        let config = match std::fs::read(&path) {
+            Ok(bytes) => unseal(&bytes, &DpapiProtector, now_ms),
+            // No file yet: a first run, not tampering.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => FamilyConfig::default(),
+            Err(_) => unseal(&[], &DpapiProtector, now_ms),
+        };
+        let snapshot = DomainSet::parse(snapshot);
+        let blocklist = match std::fs::read_to_string(data_dir.join("blocklist.txt")) {
+            Ok(text) => {
+                let downloaded = DomainSet::parse(&text);
+                if accept_update(snapshot.len(), &downloaded) { downloaded } else { snapshot }
+            }
+            Err(_) => snapshot,
+        };
+        let filter = config.to_filter(blocklist);
+        let rt = FamilyRuntime {
+            data_dir: data_dir.to_path_buf(),
+            config: Arc::new(Mutex::new(config)),
+            filter: Arc::new(RwLock::new(filter)),
+            tokens: HashMap::new(),
+        };
+        if !path.exists() {
+            rt.save();
+        }
+        rt
+    }
+
+    pub fn filter(&self) -> Arc<RwLock<Filter>> {
+        self.filter.clone()
+    }
+
+    #[allow(dead_code)] // used by the family pages (Task 16)
+    pub fn config(&self) -> FamilyConfig {
+        self.config.lock().unwrap().clone()
+    }
+
+    /// Forces Chromium's DNS to the family DoH service (no fallback), or turns DoH off
+    /// when the parent chose "Off". Must run before any browser is created.
+    pub fn apply_doh(&self) {
+        let dns = self.config.lock().unwrap().dns;
+        let (mode, template) = match dns.doh_template() {
+            Some(t) => ("secure", t),
+            None => ("off", ""),
+        };
+        let Some(prefs) = preference_manager_get_global() else {
+            crate::log("no global preference manager: DoH not applied");
+            return;
+        };
+        for (name, value) in [("dns_over_https.mode", mode), ("dns_over_https.templates", template)] {
+            let Some(mut v) = value_create() else { return };
+            v.set_string(Some(&CefString::from(value)));
+            // A non-empty error string: the crate passes null for an empty one and the call fails.
+            let mut err = CefString::from("-");
+            let ok = prefs.set_preference(Some(&CefString::from(name)), Some(&mut v), Some(&mut err));
+            if ok != 1 {
+                crate::log(&format!("set_preference {name} failed: {err}"));
+            }
+        }
+        crate::log(&format!("DoH mode {mode} {template}"));
+    }
+
+    /// Writes the sealed settings atomically (temp file, then rename).
+    pub fn save(&self) {
+        let bytes = seal(&self.config.lock().unwrap(), &DpapiProtector);
+        save_sealed(&self.data_dir, &bytes);
+    }
+
+    /// Checks the PIN. `Ok(token)` (valid 10 minutes for that browser), `Err(Some(retry_at))`
+    /// while locked out, `Err(None)` for a wrong PIN or none set.
+    pub fn unlock(&mut self, pin: &str, browser_id: i32, now_ms: u64) -> Result<String, Option<u64>> {
+        let ok = {
+            let mut cfg = self.config.lock().unwrap();
+            cfg.pin_guard.check(now_ms).map_err(Some)?;
+            let Some(hash) = cfg.pin.clone() else { return Err(None) };
+            let ok = verify_pin(pin, &hash);
+            cfg.pin_guard.record(ok, now_ms);
+            ok
+        };
+        self.save();
+        if !ok {
+            return Err(self.config.lock().unwrap().pin_guard.check(now_ms).err());
+        }
+        self.tokens.retain(|_, (_, exp)| *exp > now_ms);
+        let token: String = [new_salt(), new_salt()].concat().iter().map(|b| format!("{b:02x}")).collect();
+        self.tokens.insert(token.clone(), (browser_id, now_ms + TOKEN_MS));
+        Ok(token)
+    }
+
+    pub fn token_valid(&self, token: &str, browser_id: i32, now_ms: u64) -> bool {
+        self.tokens.get(token).is_some_and(|&(b, exp)| b == browser_id && now_ms < exp)
+    }
+
+    /// Applies one change from the family page, saves, and rebuilds the filter.
+    pub fn apply_change(&mut self, change: FamilyChange) {
+        {
+            let mut cfg = self.config.lock().unwrap();
+            match change {
+                FamilyChange::SetDns { dns } => cfg.dns = dns,
+                FamilyChange::SetLocalBlocking { on } => cfg.local_blocking = on,
+                FamilyChange::Allow { domain } => {
+                    cfg.add_allowed(&domain);
+                }
+                FamilyChange::Block { domain } => {
+                    cfg.add_blocked(&domain);
+                }
+                FamilyChange::Remove { domain } => cfg.remove(&domain),
+            }
+        }
+        self.save();
+        self.rebuild_filter();
+    }
+
+    /// Rebuilds the filter from the settings, keeping the loaded blocklist.
+    pub fn rebuild_filter(&self) {
+        let cfg = self.config.lock().unwrap();
+        let mut f = self.filter.write().unwrap();
+        let list = std::mem::take(&mut f.blocklist);
+        *f = cfg.to_filter(list);
+    }
+
+    /// Background thread: at start and every 6 hours, downloads the list if a week old.
+    pub fn start_updater(&self) {
+        let config = self.config.clone();
+        let filter = self.filter.clone();
+        let dir = self.data_dir.clone();
+        let spawned = std::thread::Builder::new().name("brisk-blocklist".into()).spawn(move || loop {
+            let last = config.lock().unwrap().list_updated_ms;
+            if update_due(last, crate::controller::now_ms()) {
+                match download_list() {
+                    Ok(text) => {
+                        let list = DomainSet::parse(&text);
+                        let current = filter.read().unwrap().blocklist.len();
+                        if accept_update(current, &list) {
+                            write_atomic(&dir.join("blocklist.txt"), text.as_bytes());
+                            let n = list.len();
+                            filter.write().unwrap().blocklist = list;
+                            let bytes = {
+                                let mut cfg = config.lock().unwrap();
+                                cfg.list_updated_ms = Some(crate::controller::now_ms());
+                                seal(&cfg, &DpapiProtector)
+                            };
+                            save_sealed(&dir, &bytes);
+                            crate::log(&format!("blocklist updated: {n} domains"));
+                        } else {
+                            crate::log(&format!("blocklist download rejected: {} domains (have {current})", list.len()));
+                        }
+                    }
+                    Err(e) => crate::log(&format!("blocklist download failed: {e}")),
+                }
+            }
+            std::thread::sleep(UPDATE_CHECK_EVERY);
+        });
+        if let Err(e) = spawned {
+            crate::log(&format!("can't start the blocklist updater: {e}"));
+        }
+    }
+}
+
+fn snapshot_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        paths.push(dir.join(SNAPSHOT_FILE));
+    }
+    if cfg!(debug_assertions) {
+        paths.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join(SNAPSHOT_FILE));
+    }
+    paths
+}
+
+fn download_list() -> Result<String, ureq::Error> {
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(DOWNLOAD_TIMEOUT)).build().into();
+    agent.get(LIST_URL).call()?.body_mut().with_config().limit(DOWNLOAD_CAP).read_to_string()
+}
+
+fn save_sealed(dir: &Path, bytes: &[u8]) {
+    if bytes.is_empty() {
+        crate::log("DPAPI protect failed: family settings not saved");
+        return;
+    }
+    write_atomic(&dir.join("family.json"), bytes);
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) {
+    let tmp = path.with_extension("tmp");
+    let result = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path));
+    if let Err(e) = result {
+        crate::log(&format!("can't write {}: {e}", path.display()));
+    }
+}
+
+/// Switches that could route around the filter or expose the browser; removed at startup.
+const FORBIDDEN_SWITCHES: &[&str] = &[
+    "remote-debugging-port",
+    "remote-debugging-pipe",
+    "remote-debugging-address",
+    "remote-allow-origins",
+    "proxy-server",
+    "proxy-pac-url",
+    "proxy-bypass-list",
+    "proxy-auto-detect",
+    "host-resolver-rules",
+    "host-rules",
+    "disable-web-security",
+    "user-data-dir",
+    "dns-over-https-templates",
+    "allow-running-insecure-content",
+    "ignore-certificate-errors",
+];
+
+pub fn forbidden_switch(name: &str) -> bool {
+    FORBIDDEN_SWITCHES.contains(&name)
+}
+
+/// Drops feature entries that touch DNS over HTTPS from an enable/disable-features list.
+pub fn strip_doh_features(list: &str) -> String {
+    list.split(',')
+        .filter(|f| !f.is_empty() && !f.to_ascii_lowercase().contains("dnsoverhttps"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Browser process only: removes dangerous switches and forces direct connections, so
+/// neither a shortcut's arguments nor Windows' proxy setting can bypass the family DNS.
+pub fn harden_command_line(cmd: &mut CommandLine) {
+    let mut map = CefStringMap::new();
+    cmd.switches(Some(&mut map));
+    let names: Vec<String> = map.into_iter().map(|(k, _)| k).collect();
+    for name in names {
+        if forbidden_switch(&name) {
+            cmd.remove_switch(Some(&CefString::from(name.as_str())));
+            crate::log(&format!("removed --{name}"));
+        } else if name == "enable-features" || name == "disable-features" {
+            let key = CefString::from(name.as_str());
+            let value = CefString::from(&cmd.switch_value(Some(&key))).to_string();
+            let kept = strip_doh_features(&value);
+            if kept != value {
+                cmd.remove_switch(Some(&key));
+                if !kept.is_empty() {
+                    cmd.append_switch_with_value(Some(&key), Some(&CefString::from(kept.as_str())));
+                }
+                crate::log(&format!("removed DoH entries from --{name}"));
+            }
+        }
+    }
+    cmd.append_switch(Some(&CefString::from("no-proxy-server")));
+}
+
+impl std::fmt::Debug for FamilyRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FamilyRuntime")
+    }
+}
+
+thread_local! {
+    /// The runtime, owned by the browser UI thread.
+    static RUNTIME: std::cell::RefCell<Option<FamilyRuntime>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The filter, for request handlers on any thread (set once at startup).
+pub static FILTER: std::sync::OnceLock<Arc<RwLock<Filter>>> = std::sync::OnceLock::new();
+
+/// Loads the runtime, forces DoH and starts the updater. Call on the UI thread before
+/// any browser exists.
+pub fn start(data_dir: &Path) {
+    let rt = FamilyRuntime::load(data_dir, crate::controller::now_ms());
+    crate::log(&format!("family: {} listed domains, local blocking {}", rt.filter.read().unwrap().blocklist.len(), rt.config.lock().unwrap().local_blocking));
+    rt.apply_doh();
+    rt.start_updater();
+    let _ = FILTER.set(rt.filter());
+    RUNTIME.with(|r| *r.borrow_mut() = Some(rt));
+}
+
+/// Runs `f` with the runtime (UI thread only); `None` before `start`.
+#[allow(dead_code)] // used by the family pages (Task 16)
+pub fn with_runtime<T>(f: impl FnOnce(&mut FamilyRuntime) -> T) -> Option<T> {
+    RUNTIME.with(|r| r.borrow_mut().as_mut().map(f))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brisk_core::family::config::Protector;
+    use brisk_core::family::pin::hash_pin;
+
+    #[cfg(windows)]
+    #[test]
+    fn dpapi_round_trip() {
+        let p = DpapiProtector;
+        let sealed = p.protect(b"x");
+        assert_ne!(sealed, b"x");
+        assert_eq!(p.unprotect(&sealed), Some(b"x".to_vec()));
+        let mut bad = sealed.clone();
+        let mid = bad.len() / 2;
+        bad[mid] ^= 0x01;
+        assert_eq!(p.unprotect(&bad), None);
+    }
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("brisk-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn token_expires_and_is_bound() {
+        let dir = temp_dir("token");
+        let mut rt = FamilyRuntime::load_with_snapshot(&dir, 0, "");
+        rt.config.lock().unwrap().pin = Some(hash_pin("1234", [3; 16]));
+        assert_eq!(rt.unlock("9999", 7, 1_000), Err(None));
+        let token = rt.unlock("1234", 7, 1_000).unwrap();
+        assert_eq!(token.len(), 64);
+        assert!(rt.token_valid(&token, 7, 1_000 + 599_999));
+        assert!(!rt.token_valid(&token, 8, 2_000));
+        assert!(!rt.token_valid(&token, 7, 1_000 + 600_000));
+        assert!(!rt.token_valid("nope", 7, 2_000));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lockout_reported_and_saved() {
+        let dir = temp_dir("lock");
+        let mut rt = FamilyRuntime::load_with_snapshot(&dir, 0, "");
+        rt.config.lock().unwrap().pin = Some(hash_pin("1234", [3; 16]));
+        for _ in 0..4 {
+            assert_eq!(rt.unlock("0000", 1, 0), Err(None));
+        }
+        assert_eq!(rt.unlock("0000", 1, 0), Err(Some(300_000)), "the failure that locks reports when to retry");
+        assert_eq!(rt.unlock("1234", 1, 10), Err(Some(300_000)));
+        let again = FamilyRuntime::load_with_snapshot(&dir, 20, "");
+        assert_eq!(again.config.lock().unwrap().pin_guard.locked_until_ms, 300_000, "lockout persists across restarts");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn change_rebuilds_filter_and_keeps_list() {
+        use brisk_core::family::matcher::Verdict;
+        use brisk_core::protocol::FamilyChange;
+        let dir = temp_dir("change");
+        let mut rt = FamilyRuntime::load_with_snapshot(&dir, 0, "adult.example\n");
+        let blocked = |rt: &FamilyRuntime, u: &str| matches!(rt.filter().read().unwrap().check(u, true, 0), Verdict::Block { .. });
+        assert!(blocked(&rt, "https://adult.example/"));
+        rt.apply_change(FamilyChange::Block { domain: "games.example".into() });
+        assert!(blocked(&rt, "https://games.example/"));
+        assert!(blocked(&rt, "https://adult.example/"), "the blocklist survives a rebuild");
+        rt.apply_change(FamilyChange::SetLocalBlocking { on: false });
+        assert!(!blocked(&rt, "https://adult.example/"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn downloaded_list_used_only_if_acceptable() {
+        let dir = temp_dir("list");
+        let snapshot: String = (0..1500).map(|i| format!("s{i}.example\n")).collect();
+        std::fs::write(dir.join("blocklist.txt"), "tiny.example\n").unwrap();
+        let rt = FamilyRuntime::load_with_snapshot(&dir, 0, &snapshot);
+        assert_eq!(rt.filter().read().unwrap().blocklist.len(), 1500);
+        let bigger: String = (0..2000).map(|i| format!("d{i}.example\n")).collect();
+        std::fs::write(dir.join("blocklist.txt"), bigger).unwrap();
+        let rt = FamilyRuntime::load_with_snapshot(&dir, 0, &snapshot);
+        assert_eq!(rt.filter().read().unwrap().blocklist.len(), 2000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hardening_drops_dangerous_switches() {
+        assert!(forbidden_switch("remote-debugging-port"));
+        assert!(forbidden_switch("proxy-server"));
+        assert!(forbidden_switch("host-resolver-rules"));
+        assert!(!forbidden_switch("start-url"));
+        assert_eq!(strip_doh_features("Foo,DnsOverHttps,Bar<Trial"), "Foo,Bar<Trial");
+        assert_eq!(strip_doh_features("DnsOverHttpsUpgrade"), "");
+    }
+}
