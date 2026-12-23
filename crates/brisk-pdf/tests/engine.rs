@@ -643,3 +643,31 @@ fn edits_on_rotated_pages_land_where_shown() {
         assert!(r > 240 && g > 230 && b < 230, "turns {turns}: highlight where shown, got {:?}", [r, g, b]);
     }
 }
+
+// ---- Task 14: timing (run with `cargo test -p brisk-pdf --release -- --ignored`) ----
+
+/// The PDF page's first screen for a 300-page file: open it and render the first 24
+/// thumbnails at 400 px (the grid's 200 CSS px at 2x). Target under 2 s.
+#[test]
+#[ignore = "timing; run in release"]
+fn first_screen_of_300_pages_under_2_s() {
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    let made = engine.open_bytes("made.pdf", pdf_bytes(&vec![(612.0, 792.0); 300]), None).unwrap();
+    engine.apply(made.id, PdfCommand::Watermark { text: "Chapter one, page text".into(), opacity: 0.5 }).unwrap();
+    let numbers = PdfCommand::PageNumbers { start_at: 1, skip_first: false, position: NumberPosition::BottomCenter };
+    engine.apply(made.id, numbers).unwrap();
+    let path = dir.path().join("300.pdf");
+    engine.save(made.id, &path).unwrap();
+    engine.close(made.id);
+
+    let start = std::time::Instant::now();
+    let info = engine.open(&path, None).unwrap();
+    assert_eq!(info.pages.len(), 300);
+    for page in 0..24 {
+        assert_eq!(png_width(&engine.render(info.id, page, 400).unwrap()), 400);
+    }
+    let took = start.elapsed();
+    eprintln!("300-page file: open + 24 thumbnails in {} ms", took.as_millis());
+    assert!(took < std::time::Duration::from_secs(2), "took {took:?}");
+}

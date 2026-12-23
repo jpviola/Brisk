@@ -131,7 +131,7 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | Dark mode (Windows dark theme) | Panel and selected button readable in dark colors | Not checked by eye yet |
 | F12, Ctrl+U with focus in the panel | Nothing opens | Not checked by eye yet (same `DevTools` shortcut path as tabs) |
 | Ctrl+T, Ctrl+W with focus in the panel | New tab / close tab, as from the top bar | Not checked by eye yet |
-| Click Draw / PDF | A new tab opens on `brisk://draw/` / `brisk://pdf/` (blank until Tasks 10 and 13 build those pages) | Not checked by eye yet |
+| Click Draw / PDF | A new tab opens on `brisk://draw/` / `brisk://pdf/` | Not checked by eye yet |
 | During first-run setup | The tool buttons do nothing | Not checked by eye yet |
 
 ## Notes (Lite)
@@ -177,6 +177,32 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | Rename (Enter saves, Esc cancels), Delete (asks first) | The list updates; a deleted drawing is gone after reopening Draw | Not checked by eye yet (covered by `draw-list.test.ts`) |
 | Startup time with Draw never opened | Unchanged: the draw page and Excalidraw load only when used | Not checked by eye yet |
 
+## PDF tools (Lite)
+
+Use a few real PDFs: a long one (300+ pages), one with a form, a password-protected one, and a
+picture-heavy scan. Saved files go to Downloads.
+
+| Check | Expected | Result |
+|---|---|---|
+| Toolbar PDF button | A new tab on `brisk://pdf/` with Open PDF, Merge PDFs and Pictures to PDF | Not checked by eye yet |
+| Open a 300-page PDF | Thumbnails fill the first screen within 2 s; scrolling loads the rest | Not checked by eye yet (engine side timed below) |
+| Click, drag to reorder, rotate, delete pages; Undo | The grid follows each change; Undo steps back one change at a time | Not checked by eye yet (covered by `rotate_delete_move`, `undo_restores_previous`) |
+| Save / Save as | "Saved as <name> (edited).pdf" in Downloads; a second save adds " (2)" | Not checked by eye yet (covered by `output_names`, `save_is_atomic`) |
+| Merge two PDFs; merge with a locked one | One file with both; the locked one is refused with a message | Not checked by eye yet |
+| Split "1-3, 5" | Two files named "(pages 1-3)" and "(page 5)", each keeping the password if the source had one | Not checked by eye yet (covered by `saving_never_removes_a_password`) |
+| Pictures to PDF (PNG, JPG, WebP); PDF to pictures | One page per picture, turned to fit; a "<name> (images)" folder of PNGs | Not checked by eye yet |
+| Edit a page: add text, a picture, a highlight, ink | Each lands where it was placed, also on a rotated page | Not checked by eye yet (covered by `edits_on_rotated_pages_land_where_shown`) |
+| Signature: draw, or type a name | The signature (Segoe Script when typed) is placed where clicked | Not checked by eye yet |
+| Fill a form's text fields and checkboxes, save | The saved file opens with the values filled | Not checked by eye yet (covered by `fill_text_and_checkbox_fields`) |
+| Page numbers, watermark | Numbers at the chosen place (first page skipped if asked); the watermark light on every page | Not checked by eye yet |
+| Protect with a password; open the result | Asks for the password; the wrong one says so and asks again | Not checked by eye yet |
+| Compress the scan | "From X MB to Y MB" or "Already as small as it gets"; the original stays unchanged | Not checked by eye yet |
+| Open a PDF with an unknown password, a broken file, an image renamed `.pdf` | A clear message each time, no crash | Not checked by eye yet (covered by `password_needed_then_ok`, `not_pdf_and_damaged`) |
+| Close the tab with unsaved changes | "Close without saving?" first; a second click closes | Not checked by eye yet |
+| A web page showing a PDF (e.g. a PDF link) | An "Edit PDF" button shows in the top bar; clicking it opens the same file in a new PDF tab | Not checked by eye yet |
+| A tab that isn't a PDF | No Edit PDF button | Not checked by eye yet (covered by `edit pdf button shows only for pdf tabs`) |
+| No tool removes a password | There's no unlock or remove-password action anywhere | Not checked by eye yet |
+
 ## Internal API requests (Lite)
 
 Test page `C:/brisk-build/manual/api-check.html`: a `fetch` GET of `brisk://draw/api/scene?id=1`, a
@@ -188,7 +214,7 @@ no-cors `fetch` POST and a `navigator.sendBeacon` to `brisk://draw/api/save?id=1
 |---|---|---|
 | Open the test page | `brisk.log` has an "api: refused" line for each request (403); the image shows as refused; nothing is stored | Not checked by eye yet (covered by `frame_check_wants_the_same_page`, `api_routes_stay_on_their_page`) |
 | Click the `brisk-app:` link | Nothing happens | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
-| The draw and PDF pages' own requests | Answered (the drawing board rows above; PDF with Task 13, until then its routes answer 404) | Not checked yet |
+| The draw and PDF pages' own requests | Answered (the drawing board and PDF tools rows above) | Not checked yet |
 
 ## Family filter: DNS
 
@@ -228,6 +254,21 @@ Request filtering (Task 15) isn't wired yet here, so these checks see only the D
 | Same: domain check with 500,000 listed domains | < 50 µs | 0.85 µs average | Pass |
 | `chrome://sandbox` (debug bundle, same sandbox feature) | renderers sandboxed | Renderers: Lockdown, Untrusted integrity; GPU: Limited, Low; Storage: Lockdown; Network service: not sandboxed (Chromium's Windows default) | Pass |
 | Cold start (after reboot) | < 1 s | Not measured (needs a reboot) | Not checked |
+
+## Performance (Lite release bundle, 2026-12-22)
+
+`scripts/bundle.ps1` output in `C:/brisk-build/bundle/Brisk/`: `brisk.exe`, `pdfium.dll`, `lists/*.txt`,
+`blocklist-snapshot.txt`, `blocklist-NOTICE.txt`, `THIRD-PARTY-NOTICES.txt` and Chromium's `CREDITS.html`.
+
+| Check | Target | Measured | Result |
+|---|---|---|---|
+| Warm start to the top bar's `ready`, with the Lite tools present, full blocklist loaded | < 1 s | 595, 460, 408 ms (3 runs; the first just after the build) | Pass |
+| Blocklist load at startup (315,199 domains) | part of the above | 147–201 ms | Pass |
+| Panel open time after the first open (click to the panel painted) | < 150 ms | Not measured: needs clicks in the app | Not checked yet |
+| Draw page first paint | recorded | Not measured: needs clicks in the app | Not checked yet |
+| PDF grid, 300-page file, first screen | < 2 s | Engine side: open + 24 thumbnails at 400 px in 57 ms (`first_screen_of_300_pages_under_2_s`, release, simple text pages); on screen not measured | Engine Pass; on screen not checked yet |
+| `cargo test -p brisk-core --release -- --ignored` | passes | 2 passed | Pass |
+| `npm audit --omit=dev` | no high findings | 4 low (KaTeX, reached only through Excalidraw's Mermaid-to-diagram import); lodash-es and nanoid raised by `overrides` in `ui/package.json` | Pass |
 
 ## Release bundle smoke run (2026-12-22)
 

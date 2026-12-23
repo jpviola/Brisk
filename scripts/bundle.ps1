@@ -33,4 +33,6 @@ New-Item -ItemType Directory -Force $lists | Out-Null
 Copy-Item -Force (Join-Path $root 'crates/brisk/assets/lists/*.txt') $lists
 # PDFium (the PDF tools' engine, BSD-3-Clause) loads from next to brisk.exe.
 Copy-Item -Force $env:PDFIUM_DYNAMIC_LIB_PATH $out
+# The licences of every bundled part (bundle-cef-app already copies Chromium's CREDITS.html).
+Copy-Item -Force (Join-Path $root 'THIRD-PARTY-NOTICES.txt') $out
 Write-Output "Bundle ready: $out/brisk.exe"
