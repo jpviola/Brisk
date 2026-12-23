@@ -11,4 +11,5 @@ pub mod suggest;
 pub mod family;
 pub mod tools;
 pub mod files;
+pub mod activation;
 mod migrate;

@@ -44,6 +44,11 @@ export function setupTools(root: HTMLElement, send: (m: UiMessage) => void) {
     notes: button("Notes", "notes", { type: "togglePanel", tool: "notes" }),
     reminders: button("Reminders", "reminders", { type: "togglePanel", tool: "reminders" }),
   };
+  const badge = document.createElement("span");
+  badge.className = "badge";
+  badge.setAttribute("aria-hidden", "true");
+  badge.hidden = true;
+  panelButtons.reminders.append(badge);
   button("Draw", "draw", { type: "openTool", tool: "draw" });
   button("PDF", "pdf", { type: "openTool", tool: "pdf" });
 
@@ -53,6 +58,12 @@ export function setupTools(root: HTMLElement, send: (m: UiMessage) => void) {
       b.setAttribute("aria-pressed", String(tool === open));
     }
   };
+  /** The count of missed or due reminders on the Reminders button; 0 hides it. */
+  const reminderBadge = (count: number) => {
+    badge.hidden = count <= 0;
+    badge.textContent = count > 99 ? "99+" : String(count);
+    panelButtons.reminders.setAttribute("aria-label", count > 0 ? `Reminders, ${count} missed or due` : "Reminders");
+  };
   panelState(null);
-  return { panelState };
+  return { panelState, reminderBadge };
 }

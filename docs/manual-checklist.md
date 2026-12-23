@@ -148,6 +148,22 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | Export as .md / .txt | `Brisk notes YYYY-MM-DD.md` lands in Downloads; a second export gets ` (2)` | Not checked by eye yet |
 | Paste over 20,000 characters | "This note is too long…" and nothing is saved | Not checked by eye yet |
 
+## Reminders (Lite)
+
+| Check | Expected | Result |
+|---|---|---|
+| Add a reminder 2 minutes ahead, then close Brisk | The toast fires on time; clicking it (or Open) starts Brisk with the Reminders panel open and that reminder highlighted | Not checked by eye yet |
+| The same with Brisk open, also minimized | The window comes to the front with the panel on the reminder; no second window | Not checked by eye yet |
+| Delete a reminder before it's due | No toast | Not checked by eye yet |
+| Mark a reminder done before it's due; then Not done | No toast while done; Not done brings the toast back | Not checked by eye yet |
+| Edit a reminder's time | One toast, at the new time | Not checked by eye yet |
+| A time in the past | "Pick a time later than now." and nothing is saved | Not checked by eye yet (covered by `past_time_refused`, `refused shows reason`) |
+| Leave a reminder unfinished past its time | It moves to "Missed or due" (within 30 s) and the Reminders button shows a count | Not checked by eye yet |
+| "Link this page" | The reminder shows the page title; clicking it opens the page in a new tab; the toast names the page | Not checked by eye yet |
+| Move the bundle folder, start Brisk from there | The Start menu shortcut and the `brisk-app:` protocol point at the new place; toasts still open Brisk | Not checked by eye yet |
+| A web page with `<a href="brisk-app:reminder/1">` | Clicking does nothing | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
+| Start menu | A "Brisk" entry exists (made on first start) | Not checked by eye yet |
+
 ## Family filter: DNS
 
 Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.

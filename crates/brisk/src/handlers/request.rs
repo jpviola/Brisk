@@ -4,7 +4,7 @@
 use super::resource::{decide_now, BriskResourceHandler, RequestDecision};
 use super::{PendingLoad, Role};
 use brisk_core::tabs::TabId;
-use brisk_core::pages::{bridge_page, content_navigation_allowed, Page};
+use brisk_core::pages::{blocked_external_scheme, bridge_page, content_navigation_allowed, Page};
 use cef::*;
 
 /// Whether two URLs are the same after parsing (CEF normalizes, e.g. adds a trailing slash).
@@ -28,6 +28,10 @@ fn same_url(a: &str, b: &str) -> bool {
 /// for back/forward and reload, which only revisit entries this tab already
 /// passed this check for (e.g. Back to the new-tab page).
 pub fn navigation_allowed(role: Role, url: &str, pending: &PendingLoad, history: bool) -> bool {
+    // brisk-app: links are for Windows (reminder toasts), never for pages.
+    if blocked_external_scheme(url) {
+        return false;
+    }
     match role {
         Role::Ui => bridge_page(url) == Some(Page::TopBar),
         Role::Panel => bridge_page(url) == Some(Page::Panel),
@@ -155,6 +159,15 @@ mod tests {
         assert!(!navigation_allowed(Role::Content, "brisk://newtab/", &p, false));
         let p = pending(Some("brisk://ui/"));
         assert!(!navigation_allowed(Role::Content, "brisk://ui/", &p, false), "top bar never loads in a tab");
+    }
+
+    #[test]
+    fn brisk_app_links_cancelled() {
+        for role in [Role::Content, Role::Ui, Role::Panel] {
+            let p = pending(Some("brisk-app:reminder/1"));
+            assert!(!navigation_allowed(role, "brisk-app:reminder/1", &p, false), "{role:?}");
+            assert!(!navigation_allowed(role, "BRISK-APP:reminder/1", &p, true), "{role:?}");
+        }
     }
 
     #[test]

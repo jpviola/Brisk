@@ -27,3 +27,12 @@ dirs = "6"
 url = "2"
 ureq = "3"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+# Reminder toasts, the Start menu shortcut and the brisk-app: protocol (docs/cef-notes.md section 3).
+windows = { version = "0.62", features = [
+  "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections",
+  "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage", "Win32_Storage_EnhancedStorage",
+  "Win32_System_Registry", "Win32_Security", "Win32_Foundation", "Win32_System_Variant",
+  "Win32_Storage_FileSystem",
+] }
+windows-core = "0.62"

@@ -8,7 +8,9 @@ mod bridge_renderer;
 mod controller;
 mod family_runtime;
 mod handlers;
+mod identity;
 mod media;
+mod notify;
 mod panel;
 mod scheme;
 mod window;
@@ -74,7 +76,9 @@ unsafe extern "C" fn RunWinMain(
         ..Default::default()
     };
     if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox_info) != 1 {
-        log("initialize failed");
+        // Also how a second start ends: CEF hands it to the running Brisk
+        // (on_already_running_app_relaunch) and returns false here.
+        log("initialize returned false (or Brisk was already running and got this start)");
         return 1;
     }
     run_message_loop();

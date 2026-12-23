@@ -6,6 +6,7 @@ use crate::storage::HistoryEntry;
 use crate::suggest::Suggestion;
 use crate::tabs::{Tab, TabId};
 use crate::tools::notes::{ExportFormat, Note};
+use crate::tools::reminders::Reminder;
 use crate::tools::PageRef;
 use serde::{Deserialize, Serialize};
 
@@ -72,6 +73,22 @@ pub enum UiMessage {
     SearchNotes { text: String },
     /// Writes every note to Downloads as one file.
     ExportNotes { format: ExportFormat },
+    /// Side panel: a new reminder at `due_ms` (UTC). With `attach`, it links the page `url`
+    /// (the page the panel showed), or without `url`, the active tab's page.
+    AddReminder {
+        title: String,
+        due_ms: u64,
+        attach: bool,
+        #[serde(default)]
+        url: Option<String>,
+        #[serde(default)]
+        page_title: String,
+    },
+    UpdateReminder { id: i64, title: String, due_ms: u64 },
+    SetReminderDone { id: i64, done: bool },
+    DeleteReminder { id: i64 },
+    /// Side panel: the reminders view is loaded and wants its lists.
+    RemindersReady,
 }
 
 /// Tools shown in the side panel.
@@ -189,6 +206,12 @@ pub enum RustMessage {
     NoteResults { text: String, items: Vec<Note> },
     /// The notes export was written to Downloads under this name.
     Exported { file_name: String },
+    /// To the panel: the reminder lists; `focus` is the reminder to scroll to and highlight.
+    Reminders { due: Vec<Reminder>, upcoming: Vec<Reminder>, done: Vec<Reminder>, focus: Option<i64> },
+    /// To the panel: why an add or edit was refused.
+    ReminderRefused { reason: String },
+    /// To the top bar: how many reminders are missed or due.
+    ReminderBadge { count: u32 },
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -341,6 +364,32 @@ mod tests {
         assert_eq!(notes, serde_json::json!({"type":"pageNotes","page":null,"thisPage":[],"thisSite":[],"unattached":[]}));
         let exported = serde_json::to_value(RustMessage::Exported { file_name: "a.md".into() }).unwrap();
         assert_eq!(exported, serde_json::json!({"type":"exported","fileName":"a.md"}));
+    }
+
+    #[test]
+    fn parse_reminder_messages() {
+        assert_eq!(
+            parse_ui_message(r#"{"type":"addReminder","title":"Quiz","dueMs":5000,"attach":true,"url":"https://a.test/","pageTitle":"A"}"#),
+            Some(UiMessage::AddReminder { title: "Quiz".into(), due_ms: 5000, attach: true, url: Some("https://a.test/".into()), page_title: "A".into() })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"addReminder","title":"Quiz","dueMs":5000,"attach":false}"#),
+            Some(UiMessage::AddReminder { title: "Quiz".into(), due_ms: 5000, attach: false, url: None, page_title: String::new() })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateReminder","id":3,"title":"Q","dueMs":7}"#),
+            Some(UiMessage::UpdateReminder { id: 3, title: "Q".into(), due_ms: 7 })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"setReminderDone","id":3,"done":true}"#), Some(UiMessage::SetReminderDone { id: 3, done: true }));
+        assert_eq!(parse_ui_message(r#"{"type":"deleteReminder","id":3}"#), Some(UiMessage::DeleteReminder { id: 3 }));
+        assert_eq!(parse_ui_message(r#"{"type":"remindersReady"}"#), Some(UiMessage::RemindersReady));
+        assert_eq!(parse_ui_message(r#"{"type":"addReminder","title":"Q","dueMs":-5,"attach":false}"#), None);
+        let json = serde_json::to_value(RustMessage::Reminders { due: vec![], upcoming: vec![], done: vec![], focus: Some(4) }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"reminders","due":[],"upcoming":[],"done":[],"focus":4}));
+        let json = serde_json::to_value(RustMessage::ReminderBadge { count: 2 }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"reminderBadge","count":2}));
+        let json = serde_json::to_value(RustMessage::ReminderRefused { reason: "x".into() }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"reminderRefused","reason":"x"}));
     }
 
     #[test]

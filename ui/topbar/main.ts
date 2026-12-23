@@ -120,6 +120,9 @@ onMessage((msg: RustMessage) => {
     case "findResult":
       find.result(msg.count, msg.activeIndex);
       break;
+    case "reminderBadge":
+      tools.reminderBadge(msg.count);
+      break;
     case "panelState":
       tools.panelState(msg.open);
       break;

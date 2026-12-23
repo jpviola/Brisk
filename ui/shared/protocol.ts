@@ -88,6 +88,17 @@ export interface Note {
 
 export type ExportFormat = "txt" | "md";
 
+/** A reminder; `dueMs` is UTC. */
+export interface Reminder {
+  id: number;
+  title: string;
+  dueMs: number;
+  pageUrl: string | null;
+  pageTitle: string;
+  done: boolean;
+  createdMs: number;
+}
+
 export type UiMessage =
   | { type: "ready" }
   | { type: "navigate"; input: string }
@@ -119,7 +130,12 @@ export type UiMessage =
   | { type: "deleteNote"; id: number }
   | { type: "undeleteNote"; id: number }
   | { type: "searchNotes"; text: string }
-  | { type: "exportNotes"; format: ExportFormat };
+  | { type: "exportNotes"; format: ExportFormat }
+  | { type: "addReminder"; title: string; dueMs: number; attach: boolean; url?: string | null; pageTitle?: string }
+  | { type: "updateReminder"; id: number; title: string; dueMs: number }
+  | { type: "setReminderDone"; id: number; done: boolean }
+  | { type: "deleteReminder"; id: number }
+  | { type: "remindersReady" };
 
 /** Rust → interface. */
 export type RustMessage =
@@ -139,4 +155,7 @@ export type RustMessage =
   | { type: "pageNotes"; page: PageRef | null; thisPage: Note[]; thisSite: Note[]; unattached: Note[] }
   | { type: "noteSaved"; key: string; note: Note | null }
   | { type: "noteResults"; text: string; items: Note[] }
-  | { type: "exported"; fileName: string };
+  | { type: "exported"; fileName: string }
+  | { type: "reminders"; due: Reminder[]; upcoming: Reminder[]; done: Reminder[]; focus: number | null }
+  | { type: "reminderRefused"; reason: string }
+  | { type: "reminderBadge"; count: number };

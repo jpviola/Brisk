@@ -31,6 +31,17 @@ const STEPS: &[&str] = &[
         INSERT INTO notes_fts(notes_fts, rowid, text, page_title) VALUES ('delete', old.id, old.text, old.page_title);
         INSERT INTO notes_fts(rowid, text, page_title) VALUES (new.id, new.text, new.page_title);
     END;",
+    // 2: reminders.
+    "CREATE TABLE reminders (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        due_ms INTEGER NOT NULL,
+        page_url TEXT,
+        page_title TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0,
+        created_ms INTEGER NOT NULL
+    );
+    CREATE INDEX reminders_due ON reminders (done, due_ms);",
 ];
 
 /// Runs every step above the database's `user_version`, each in one transaction.
@@ -70,8 +81,26 @@ mod tests {
         }
         let store = crate::storage::Store::open(&path).unwrap();
         assert_eq!(store.most_visited(5).unwrap()[0].url, "https://kept.test/");
-        assert_eq!(version(&store.conn), 1);
+        assert_eq!(version(&store.conn), STEPS.len() as i64);
         assert!(store.save_note(None, None, "works", 1).unwrap().is_some());
+    }
+
+    #[test]
+    fn migration_v2_keeps_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("brisk.db");
+        {
+            // A version 1 database: notes, no reminders.
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(STEPS[0]).unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+            conn.execute("INSERT INTO notes (page_url, page_title, host, text, created_ms, updated_ms) VALUES (NULL, '', '', 'kept note', 1, 1)", []).unwrap();
+        }
+        let store = crate::storage::Store::open(&path).unwrap();
+        assert_eq!(version(&store.conn), 2);
+        assert_eq!(store.all_notes()[0].text, "kept note");
+        assert_eq!(store.search_notes("kept", 5).len(), 1, "the notes index still works");
+        assert!(store.add_reminder("works", 10, None, 1).is_ok());
     }
 
     #[test]
@@ -80,7 +109,7 @@ mod tests {
         migrate(&conn).unwrap();
         conn.execute("INSERT INTO notes (page_url, page_title, host, text, created_ms, updated_ms) VALUES (NULL, '', '', 'x', 1, 1)", []).unwrap();
         migrate(&conn).unwrap();
-        assert_eq!(version(&conn), 1);
+        assert_eq!(version(&conn), STEPS.len() as i64);
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0)).unwrap();
         assert_eq!(count, 1);
     }

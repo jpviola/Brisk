@@ -11,7 +11,7 @@ function panel() {
 
 test("announces itself when ready", () => {
   const { sent } = panel();
-  expect(sent).toEqual([{ type: "panelReady" }]);
+  expect(sent).toEqual([{ type: "remindersReady" }, { type: "panelReady" }]);
 });
 
 test("shows notes or reminders per PanelState", () => {

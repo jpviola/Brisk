@@ -68,6 +68,11 @@ fn is_panel_message(msg: &UiMessage) -> bool {
             | UiMessage::UndeleteNote { .. }
             | UiMessage::SearchNotes { .. }
             | UiMessage::ExportNotes { .. }
+            | UiMessage::AddReminder { .. }
+            | UiMessage::UpdateReminder { .. }
+            | UiMessage::SetReminderDone { .. }
+            | UiMessage::DeleteReminder { .. }
+            | UiMessage::RemindersReady
     )
 }
 
@@ -76,6 +81,13 @@ fn is_family_message(msg: &UiMessage) -> bool {
         msg,
         UiMessage::SetPin { .. } | UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. } | UiMessage::AllowDomain { .. }
     )
+}
+
+/// `brisk-app:` links belong to Windows (reminder toasts); a page that links to one gets nothing.
+pub fn blocked_external_scheme(url: &str) -> bool {
+    url.trim_start()
+        .split_once(':')
+        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("brisk-app"))
 }
 
 /// While first-run setup is pending, content may show only the setup page.
@@ -300,6 +312,33 @@ mod tests {
             UiMessage::UndeleteNote { id: 1 },
             UiMessage::SearchNotes { text: "x".into() },
             UiMessage::ExportNotes { format: ExportFormat::Txt },
+        ];
+        for m in &msgs {
+            assert!(message_allowed(Page::Panel, m), "{m:?}");
+            for p in [Page::TopBar, Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Draw, Page::Pdf] {
+                assert!(!message_allowed(p, m), "{p:?} {m:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn brisk_app_links_cancelled() {
+        for url in ["brisk-app:reminder/1", "BRISK-APP:reminder/1", " brisk-app:x", "brisk-app://reminder/1"] {
+            assert!(blocked_external_scheme(url), "{url}");
+        }
+        for url in ["https://brisk-app.test/", "brisk://newtab/", "mailto:a@b.test", "https://x/?brisk-app:1"] {
+            assert!(!blocked_external_scheme(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn reminder_messages_only_from_panel() {
+        let msgs = [
+            UiMessage::AddReminder { title: "x".into(), due_ms: 1, attach: false, url: None, page_title: String::new() },
+            UiMessage::UpdateReminder { id: 1, title: "x".into(), due_ms: 1 },
+            UiMessage::SetReminderDone { id: 1, done: true },
+            UiMessage::DeleteReminder { id: 1 },
+            UiMessage::RemindersReady,
         ];
         for m in &msgs {
             assert!(message_allowed(Page::Panel, m), "{m:?}");

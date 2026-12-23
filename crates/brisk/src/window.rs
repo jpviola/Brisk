@@ -191,6 +191,19 @@ impl BriskWindow {
         self.panel.toggle(tool)
     }
 
+    /// Opens the side panel on `tool`, whatever it showed before.
+    pub fn show_panel(&self, tool: PanelTool) {
+        self.panel.open(tool);
+    }
+
+    /// Restores the window if minimized and brings it to the front.
+    pub fn bring_to_front(&self) {
+        if self.window.is_minimized() == 1 {
+            self.window.restore();
+        }
+        self.window.activate();
+    }
+
     pub fn panel_open(&self) -> Option<PanelTool> {
         self.panel.is_open()
     }

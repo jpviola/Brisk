@@ -8,13 +8,14 @@ use crate::window::{self, BriskWindow};
 use crate::family_runtime::with_runtime;
 use brisk_core::family::matcher::BlockReason;
 use brisk_core::input::resolve;
-use brisk_core::protocol::{open_url_allowed, RustMessage, Tool, UiMessage};
+use brisk_core::protocol::{open_url_allowed, PanelTool, RustMessage, Tool, UiMessage};
 use brisk_core::settings::Settings;
 use brisk_core::debounce::Debouncer;
 use brisk_core::storage::{Session, SessionTab, Store};
 use brisk_core::suggest::suggest;
 use brisk_core::tabs::{CloseResult, Tab, TabId, TabModel};
 use brisk_core::tools::notes::{export_file_name, export_notes};
+use brisk_core::tools::reminders::ReminderError;
 use brisk_core::tools::{page_key, PageRef};
 use cef::*;
 use std::cell::{Cell, RefCell};
@@ -72,12 +73,22 @@ pub struct Controller {
     setup: Cell<bool>,
     /// The URL each tab's block screen stands in for, reloaded after "Ask a parent".
     blocked_urls: RefCell<HashMap<TabId, String>>,
+    /// The panel's reminders view has loaded (it stays loaded once it has).
+    reminders_ready: Cell<bool>,
+    /// A reminder to highlight once the reminders view is ready (opened from a toast).
+    reminder_focus: Cell<Option<i64>>,
+    /// The badge count last sent to the top bar.
+    badge: Cell<Option<u32>>,
 }
 
 /// How often the session-save check runs.
 const SAVE_TICK_MS: i64 = 1_000;
 /// How often background tabs are checked for sleep.
 const SLEEP_TICK_MS: i64 = 60_000;
+/// How often reminders that became due move to "Missed or due" and the badge updates.
+const REMINDER_TICK_MS: i64 = 30_000;
+/// Most reminders in the panel's Done list.
+const DONE_REMINDERS: usize = 50;
 
 /// History rows fetched per suggestion request (the list shows at most 8 items).
 const MOST_VISITED: usize = 8;
@@ -106,8 +117,9 @@ impl Controller {
     /// Creates the controller and restores the last session (or opens a new tab).
     /// `first_url` (debug --start-url) skips the restore. Call once the window exists.
     /// While setup is pending (see `FamilyRuntime::needs_setup`) the session isn't restored
-    /// and the only tab shows the setup page.
-    pub fn start(store: Store, settings: Settings, first_url: Option<&str>) {
+    /// and the only tab shows the setup page. `reminder` (from a toast click) opens the
+    /// reminders panel on that reminder.
+    pub fn start(store: Store, settings: Settings, first_url: Option<&str>, reminder: Option<i64>) {
         // Fail closed: no runtime means setup can't finish, so nothing else opens either.
         let setup = with_runtime(|rt| rt.needs_setup()).unwrap_or(true);
         let first_url = if setup { Some(SETUP_URL) } else { first_url };
@@ -124,6 +136,9 @@ impl Controller {
             sleep_probes: RefCell::new(HashSet::new()),
             setup: Cell::new(setup),
             blocked_urls: RefCell::new(HashMap::new()),
+            reminders_ready: Cell::new(false),
+            reminder_focus: Cell::new(None),
+            badge: Cell::new(None),
         });
         CONTROLLER.with(|slot| *slot.borrow_mut() = Some(c.clone()));
         set_sink(Rc::new(Sink));
@@ -140,8 +155,78 @@ impl Controller {
             }
             None => c.new_tab(first_url),
         }
+        if let Some(id) = reminder {
+            c.open_reminder(id);
+        }
         post_tick(Tick::Save, SAVE_TICK_MS);
         post_tick(Tick::Sleep, SLEEP_TICK_MS);
+        post_tick(Tick::Reminders, REMINDER_TICK_MS);
+    }
+
+    /// Brisk was started again while running: come to the front, and open a reminder if
+    /// the start came from a toast. A repeated activation shows the same thing again.
+    pub fn on_relaunch(&self, reminder: Option<i64>) {
+        if let Some(w) = self.window() {
+            w.bring_to_front();
+        }
+        if let Some(id) = reminder {
+            self.open_reminder(id);
+        }
+    }
+
+    /// Opens the reminders panel with reminder `id` highlighted. Not while setup is pending.
+    pub fn open_reminder(&self, id: i64) {
+        if self.setup.get() {
+            return;
+        }
+        let Some(w) = self.window() else { return };
+        w.show_panel(PanelTool::Reminders);
+        self.push_panel_state();
+        self.send_active_page();
+        if self.reminders_ready.get() {
+            self.send_reminders(Some(id));
+        } else {
+            self.reminder_focus.set(Some(id));
+        }
+    }
+
+    /// Sends the three reminder lists to the panel, once its reminders view is ready.
+    fn send_reminders(&self, focus: Option<i64>) {
+        if !self.reminders_ready.get() {
+            return;
+        }
+        let Some(panel) = self.window().and_then(|w| w.panel_browser()) else { return };
+        let now = now_ms();
+        let msg = RustMessage::Reminders {
+            due: self.store.due_unfinished(now),
+            upcoming: self.store.upcoming(now),
+            done: self.store.done_reminders(DONE_REMINDERS),
+            focus,
+        };
+        send_to_ui(&panel, &msg);
+    }
+
+    /// Sends the missed-or-due count to the top bar if it changed (or `force`).
+    fn send_badge(&self, force: bool) {
+        let count = self.store.due_unfinished(now_ms()).len().min(u32::MAX as usize) as u32;
+        if force || self.badge.get() != Some(count) {
+            self.badge.set(Some(count));
+            self.send(&RustMessage::ReminderBadge { count });
+        }
+    }
+
+    /// After any reminder change: the panel's lists and the badge.
+    fn reminders_changed(&self) {
+        self.send_reminders(None);
+        self.send_badge(false);
+    }
+
+    /// Tells the panel why an add or edit was refused (and logs database errors).
+    fn refuse_reminder(&self, from: &Browser, e: ReminderError) {
+        if let ReminderError::Db(detail) = &e {
+            crate::log(&format!("reminder not saved: {detail}"));
+        }
+        send_to_ui(from, &RustMessage::ReminderRefused { reason: e.message().to_string() });
     }
 
     /// Writes the session now (window closing).
@@ -165,6 +250,14 @@ impl Controller {
                 }
             }
             Tick::Sleep => self.check_sleep(),
+            Tick::Reminders => {
+                // A reminder that just became due moves lists and changes the count.
+                let before = self.badge.get();
+                self.send_badge(false);
+                if self.badge.get() != before {
+                    self.send_reminders(None);
+                }
+            }
         }
     }
 
@@ -218,6 +311,7 @@ impl Controller {
                 crate::log(&format!("ui ready after {ms} ms"));
                 self.push_state();
                 self.push_panel_state();
+                self.send_badge(true);
             }
             UiMessage::NewTab
             | UiMessage::Navigate { .. }
@@ -293,6 +387,55 @@ impl Controller {
                     }
                     Err(e) => crate::log(&format!("export failed: {e}")),
                 }
+            }
+            UiMessage::RemindersReady => {
+                self.reminders_ready.set(true);
+                self.send_reminders(self.reminder_focus.take());
+            }
+            UiMessage::AddReminder { title, due_ms, attach, url, page_title } => {
+                let page = if !attach {
+                    None
+                } else if let Some(url) = url {
+                    page_key(&url).map(|p| PageRef { title: page_title, ..p })
+                } else {
+                    self.active_page_ref()
+                };
+                match self.store.add_reminder(&title, due_ms, page.as_ref(), now_ms()) {
+                    Ok(r) => {
+                        crate::notify::schedule(&r);
+                        self.reminders_changed();
+                    }
+                    Err(e) => self.refuse_reminder(from, e),
+                }
+            }
+            UiMessage::UpdateReminder { id, title, due_ms } => match self.store.update_reminder(id, &title, due_ms, now_ms()) {
+                // Rescheduling replaces the old toast (same tag).
+                Ok(r) => {
+                    crate::notify::schedule(&r);
+                    self.reminders_changed();
+                }
+                Err(e) => {
+                    self.refuse_reminder(from, e);
+                    self.reminders_changed();
+                }
+            },
+            UiMessage::SetReminderDone { id, done } => {
+                if let Err(e) = self.store.set_done(id, done) {
+                    crate::log(&format!("set_done failed: {e}"));
+                }
+                match self.store.reminder(id) {
+                    // Not done again and still ahead: it gets its toast back.
+                    Some(r) if !r.done && r.due_ms > now_ms() => crate::notify::schedule(&r),
+                    _ => crate::notify::unschedule(id),
+                }
+                self.reminders_changed();
+            }
+            UiMessage::DeleteReminder { id } => {
+                if let Err(e) = self.store.delete_reminder(id) {
+                    crate::log(&format!("delete_reminder failed: {e}"));
+                }
+                crate::notify::unschedule(id);
+                self.reminders_changed();
             }
             UiMessage::OpenUrl { url } => {
                 if !open_url_allowed(&url) {
@@ -761,6 +904,7 @@ impl Controller {
 enum Tick {
     Save,
     Sleep,
+    Reminders,
 }
 
 fn post_tick(tick: Tick, delay_ms: i64) {

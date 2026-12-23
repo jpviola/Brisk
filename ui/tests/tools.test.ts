@@ -37,3 +37,19 @@ test("selected state follows PanelState", () => {
   expect([pressed("Notes"), pressed("Reminders")]).toEqual(["false", "false"]);
   expect(button("Draw").hasAttribute("aria-pressed")).toBe(false);
 });
+
+test("reminders badge shows the missed or due count", () => {
+  const { t, button } = tools();
+  const reminders = button("Reminders");
+  const badge = () => reminders.querySelector<HTMLElement>(".badge")!;
+  expect(badge().hidden).toBe(true);
+  t.reminderBadge(3);
+  expect(badge().hidden).toBe(false);
+  expect(badge().textContent).toBe("3");
+  expect(reminders.getAttribute("aria-label")).toBe("Reminders, 3 missed or due");
+  t.reminderBadge(120);
+  expect(badge().textContent).toBe("99+");
+  t.reminderBadge(0);
+  expect(badge().hidden).toBe(true);
+  expect(reminders.getAttribute("aria-label")).toBe("Reminders");
+});

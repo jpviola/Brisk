@@ -46,6 +46,12 @@ impl SidePanel {
         self.open.get()
     }
 
+    /// Opens the panel on `tool` (keeps it open if it already shows `tool`).
+    pub fn open(&self, tool: PanelTool) {
+        self.show();
+        self.open.set(Some(tool));
+    }
+
     /// Hides the panel (its page stays loaded).
     pub fn close(&self) {
         self.open.set(None);
