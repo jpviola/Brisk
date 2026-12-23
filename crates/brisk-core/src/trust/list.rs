@@ -1,0 +1,174 @@
+//! The ratings list: parsing and lookup.
+
+use super::tags::Tag;
+use crate::family::matcher::{domain_candidates, normalize_domain};
+use std::collections::HashMap;
+
+/// The first non-blank line of every ratings list.
+pub const FORMAT_LINE: &str = "# brisk-ratings 1";
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Rating {
+    Rated(Vec<Tag>),
+    Caution(Vec<Tag>),
+    Mixed,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ListStatus {
+    Draft,
+    Approved(String),
+    Unmarked,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ListError {
+    NoFormatLine,
+}
+
+#[derive(Debug, Clone)]
+pub struct Ratings {
+    pub updated: Option<String>,
+    pub status: ListStatus,
+    /// Entry lines that were not understood.
+    pub skipped: usize,
+    /// Non-comment, non-blank lines.
+    pub lines: usize,
+    map: HashMap<String, Vec<Tag>>,
+}
+
+impl Ratings {
+    pub fn parse(text: &str) -> Result<Ratings, ListError> {
+        let mut rows = text.lines().map(str::trim).filter(|l| !l.is_empty());
+        if rows.next() != Some(FORMAT_LINE) {
+            return Err(ListError::NoFormatLine);
+        }
+        let mut r = Ratings { updated: None, status: ListStatus::Unmarked, skipped: 0, lines: 0, map: HashMap::new() };
+        for line in rows {
+            if let Some(comment) = line.strip_prefix('#') {
+                r.read_header(comment.trim());
+                continue;
+            }
+            r.lines += 1;
+            match parse_entry(line) {
+                Some((domain, tags)) => {
+                    r.map.insert(domain, tags);
+                }
+                None => r.skipped += 1,
+            }
+        }
+        Ok(r)
+    }
+
+    fn read_header(&mut self, c: &str) {
+        if let Some(date) = c.strip_prefix("updated ") {
+            self.updated = Some(date.trim().to_string());
+        } else if let Some(status) = c.strip_prefix("status:") {
+            let status = status.trim();
+            if status == "draft" {
+                self.status = ListStatus::Draft;
+            } else if let Some(date) = status.strip_prefix("approved ") {
+                self.status = ListStatus::Approved(date.trim().to_string());
+            }
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    /// The rating of `host`, or of its closest listed parent domain.
+    pub fn lookup(&self, host: &str) -> Rating {
+        let Some(host) = normalize_domain(host) else { return Rating::Unknown };
+        let Some(tags) = domain_candidates(&host).find_map(|d| self.map.get(d)) else { return Rating::Unknown };
+        if tags.iter().any(Tag::is_caution) {
+            Rating::Caution(tags.clone())
+        } else if tags == &[Tag::Mixed] {
+            Rating::Mixed
+        } else {
+            Rating::Rated(tags.clone())
+        }
+    }
+}
+
+fn parse_entry(line: &str) -> Option<(String, Vec<Tag>)> {
+    let mut parts = line.split_whitespace();
+    let domain = normalize_domain(parts.next()?)?;
+    let tags = parts.map(Tag::parse).collect::<Option<Vec<_>>>()?;
+    let mixed_with_others = tags.contains(&Tag::Mixed) && tags.len() > 1;
+    (!tags.is_empty() && !mixed_with_others).then_some((domain, tags))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::trust::tags::Tradition;
+
+    const LIST: &str = "# brisk-ratings 1\n# updated 2026-12-23\n# status: draft\n\
+khanacademy.org educational family-friendly\nnasa.gov educational\nkids.example.com family-friendly\n\
+example.com ad-heavy\nyoutube.com mixed\nscam.test untrusted educational\nchurch.test faith:christian\n";
+
+    #[test]
+    fn needs_the_format_line_first() {
+        assert_eq!(Ratings::parse("nasa.gov educational\n").unwrap_err(), ListError::NoFormatLine);
+        assert_eq!(Ratings::parse("# brisk-ratings 2\nnasa.gov educational\n").unwrap_err(), ListError::NoFormatLine);
+    }
+
+    #[test]
+    fn reads_header_lines() {
+        let r = Ratings::parse(LIST).unwrap();
+        assert_eq!(r.updated.as_deref(), Some("2026-12-23"));
+        assert_eq!(r.status, ListStatus::Draft);
+        assert_eq!(r.len(), 7);
+        assert_eq!(Ratings::parse("# brisk-ratings 1\n# status: approved 2027-01-05\n").unwrap().status, ListStatus::Approved("2027-01-05".into()));
+    }
+
+    #[test]
+    fn ratings_by_kind() {
+        let r = Ratings::parse(LIST).unwrap();
+        assert_eq!(r.lookup("khanacademy.org"), Rating::Rated(vec![Tag::Educational, Tag::FamilyFriendly]));
+        assert_eq!(r.lookup("example.com"), Rating::Caution(vec![Tag::AdHeavy]));
+        assert_eq!(r.lookup("scam.test"), Rating::Caution(vec![Tag::Untrusted, Tag::Educational]), "untrusted wins");
+        assert_eq!(r.lookup("youtube.com"), Rating::Mixed);
+        assert_eq!(r.lookup("church.test"), Rating::Rated(vec![Tag::Faith(Tradition::Christian)]));
+        assert_eq!(r.lookup("unlisted.org"), Rating::Unknown);
+    }
+
+    #[test]
+    fn subdomains_and_most_specific_wins() {
+        let r = Ratings::parse(LIST).unwrap();
+        assert_eq!(r.lookup("www.nasa.gov"), Rating::Rated(vec![Tag::Educational]));
+        assert_eq!(r.lookup("a.b.nasa.gov"), Rating::Rated(vec![Tag::Educational]));
+        assert_eq!(r.lookup("kids.example.com"), Rating::Rated(vec![Tag::FamilyFriendly]));
+        assert_eq!(r.lookup("shop.example.com"), Rating::Caution(vec![Tag::AdHeavy]));
+        assert_eq!(r.lookup("gov"), Rating::Unknown);
+    }
+
+    #[test]
+    fn lookup_normalises_the_host() {
+        let r = Ratings::parse(LIST).unwrap();
+        for host in ["KhanAcademy.org", "khanacademy.org.", "WWW.KHANACADEMY.ORG"] {
+            assert!(matches!(r.lookup(host), Rating::Rated(_)), "{host}");
+        }
+        let idn = Ratings::parse("# brisk-ratings 1\nmünchen.de educational\n").unwrap();
+        assert!(matches!(idn.lookup("xn--mnchen-3ya.de"), Rating::Rated(_)));
+        assert!(matches!(idn.lookup("münchen.de"), Rating::Rated(_)));
+        assert_eq!(r.lookup("192.168.1.1"), Rating::Unknown);
+    }
+
+    #[test]
+    fn bad_lines_are_skipped_and_counted() {
+        let text = "# brisk-ratings 1\nnasa.gov educational\nbad..domain educational\nok.org unknown-tag\n\
+both.org mixed educational\nnotags.org\nnasa.gov positive\n";
+        let r = Ratings::parse(text).unwrap();
+        assert_eq!(r.skipped, 4);
+        assert_eq!(r.lines, 6, "non-comment, non-blank lines");
+        assert_eq!(r.lookup("nasa.gov"), Rating::Rated(vec![Tag::Positive]), "a later line replaces an earlier one");
+        assert_eq!(r.lookup("both.org"), Rating::Unknown);
+    }
+}

@@ -79,7 +79,7 @@ pub fn normalize_domain(s: &str) -> Option<String> {
 }
 
 /// `host` and each parent domain with at least two labels.
-fn domain_candidates(host: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn domain_candidates(host: &str) -> impl Iterator<Item = &str> {
     let mut rest = Some(host);
     std::iter::from_fn(move || {
         let cur = rest?;
