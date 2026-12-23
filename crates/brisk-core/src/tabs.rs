@@ -23,6 +23,8 @@ pub struct Tab {
     pub last_viewed_ms: u64,
     /// The page is a PDF shown by the browser's viewer: the top bar offers Edit PDF.
     pub is_pdf: bool,
+    /// The Lens badge for the page, from the ratings list.
+    pub lens: crate::trust::Lens,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,6 +232,7 @@ impl TabModel {
             audible: false,
             last_viewed_ms: now_ms,
             is_pdf: false,
+            lens: Default::default(),
         };
         self.tabs.insert(index.min(self.tabs.len()), tab);
         id
@@ -432,5 +435,15 @@ mod tests {
         assert!(!m.tabs()[1].asleep);
         assert_eq!(m.active(), Some(m.tabs()[1].id));
         assert_eq!(m.tabs()[0].title, "A");
+    }
+
+    #[test]
+    fn lens_defaults_to_none_and_serializes() {
+        let mut m = TabModel::new();
+        let id = m.open("https://a.test/", true, 0);
+        let t = m.tabs().iter().find(|t| t.id == id).unwrap();
+        assert_eq!(t.lens, crate::trust::Lens::default());
+        let json = serde_json::to_value(t).unwrap();
+        assert_eq!(json["lens"], serde_json::json!({"state":"none","tags":[],"listDate":null,"canSuggest":false}));
     }
 }

@@ -13,6 +13,7 @@ export function tab(overrides: Partial<Tab> = {}): Tab {
     audible: false,
     lastViewedMs: 0,
     isPdf: false,
+    lens: { state: "none", tags: [], listDate: null, canSuggest: false },
     ...overrides,
   };
 }

@@ -15,6 +15,16 @@ export interface Tab {
   lastViewedMs: number;
   /** The tab shows a PDF in the browser's viewer: the top bar offers Edit PDF. */
   isPdf: boolean;
+  /** The Lens badge for the page, from the ratings list. */
+  lens: Lens;
+}
+
+/** What the Lens badge shows. `none`: not a web page, no badge. */
+export interface Lens {
+  state: "none" | "rated" | "caution" | "mixed" | "unknown";
+  tags: string[];
+  listDate: string | null;
+  canSuggest: boolean;
 }
 
 export type SuggestionKind = "tab" | "history" | "search";
@@ -167,6 +177,7 @@ export type UiMessage =
   | { type: "changePin"; token: string; newPin: string }
   | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor }
   | { type: "openFamily" }
+  | { type: "suggestRating"; domain: string }
   | { type: "hideToolsHint" }
   | { type: "togglePanel"; tool: PanelTool }
   | { type: "openTool"; tool: Tool }
