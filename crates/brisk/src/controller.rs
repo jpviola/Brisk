@@ -328,6 +328,7 @@ impl Controller {
             | UiMessage::OpenUrl { .. }
             | UiMessage::EditPdf
             | UiMessage::UpdateDownload
+            | UiMessage::AllowAdsWithPin { .. }
                 if self.setup.get() => {}
             UiMessage::TogglePanel { tool } => {
                 let Some(w) = self.window() else { return };
@@ -606,6 +607,9 @@ impl Controller {
             }
             UiMessage::UpdateFamily { token, change } => {
                 let view = with_runtime(|rt| rt.apply_with_token(&token, from.identifier(), change, now_ms()).then(|| rt.view())).flatten();
+                if view.is_some() {
+                    self.refresh_shield();
+                }
                 send_to_ui(from, &match view {
                     Some(view) => RustMessage::FamilyUnlocked { token, view },
                     // Expired or unknown token: the page goes back to the PIN pad.
@@ -629,6 +633,27 @@ impl Controller {
                     }
                     Err(retry_at_ms) => send_to_ui(from, &RustMessage::PinRejected { retry_at_ms }),
                 }
+            }
+            UiMessage::AllowAdsWithPin { pin, domain } => {
+                match with_runtime(|rt| rt.allow_ads_with_pin(&pin, &domain, now_ms())).unwrap_or(Err(None)) {
+                    Ok(()) => {
+                        send_to_ui(from, &RustMessage::AdsAllowed);
+                        self.refresh_shield();
+                        self.with_active_browser(|b| b.reload());
+                    }
+                    Err(retry_at_ms) => send_to_ui(from, &RustMessage::PinRejected { retry_at_ms }),
+                }
+            }
+        }
+    }
+
+    /// Recomputes every tab's Shield state after the Shield settings changed.
+    fn refresh_shield(&self) {
+        let ids: Vec<(TabId, String)> = self.model.borrow().tabs().iter().map(|t| (t.id, t.url.clone())).collect();
+        for (id, url) in ids {
+            let state = crate::shield_runtime::tab_state(&url);
+            if self.model.borrow().get(id).is_some_and(|t| t.shield != state) {
+                self.update_tab(id, |t| t.shield = state);
             }
         }
     }

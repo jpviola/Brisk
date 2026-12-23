@@ -28,6 +28,7 @@ wrap_display_handler! {
                             t.favicon_url = None;
                         }
                         t.lens = crate::trust_runtime::lens_for(&url);
+                        t.shield = crate::shield_runtime::tab_state(&url);
                         t.url = url;
                     });
                 }

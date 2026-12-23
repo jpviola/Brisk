@@ -115,6 +115,21 @@ impl ShieldEngine {
     }
 }
 
+/// A site as stored in the ads-allowed list: normalised, without a leading `www.`.
+pub fn ads_domain(s: &str) -> Option<String> {
+    let d = crate::family::matcher::normalize_domain(s)?;
+    match d.strip_prefix("www.") {
+        Some(rest) if rest.contains('.') => Some(rest.to_string()),
+        _ => Some(d),
+    }
+}
+
+/// Whether `host` is an allowed site or a subdomain of one.
+pub fn ads_allowed_on(host: &str, allowed: &[String]) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    allowed.iter().any(|d| host == *d || host.strip_suffix(d.as_str()).is_some_and(|p| p.ends_with('.')))
+}
+
 /// Rules in a list: non-empty lines that are not comments (`!`) or the `[Adblock ...]` header.
 pub fn rule_count(list: &str) -> usize {
     list.lines()
@@ -331,5 +346,15 @@ news.example#@#.ad-banner
         assert!(e.blocks("https://1bliq.io/t.gif", page, RequestKind::Image));
         // EasyList Spanish: ||adzonestatic.com^
         assert!(e.blocks("https://adzonestatic.com/b.js", page, RequestKind::Script));
+    }
+
+    #[test]
+    fn ads_allowed_on_covers_subdomains() {
+        let allowed = vec!["elpais.com".to_string()];
+        assert!(ads_allowed_on("www.elpais.com", &allowed));
+        assert!(ads_allowed_on("elpais.com", &allowed));
+        assert!(!ads_allowed_on("notelpais.com", &allowed));
+        assert!(!ads_allowed_on("elpais.com.evil.example", &allowed));
+        assert!(!ads_allowed_on("elpais.com", &[]));
     }
 }
