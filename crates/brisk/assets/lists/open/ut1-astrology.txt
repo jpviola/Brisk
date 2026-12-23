@@ -1,0 +1,30 @@
+# UT1 blacklists, category astrology, Universite Toulouse Capitole (Fabrice Prigent), CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+# fetched 2026-12-23 from http://dsi.ut-capitole.fr/blacklists/download/astrology.tar.gz
+abastrologie.com
+alainb-voyance.com
+asiaflash.com
+astro.femmeactuelle.fr
+astro.qc.ca
+astroannonce.com
+astrocenter.orange.fr
+astrolog.co.uk
+astrology.com
+astroo.com
+astrosonia.com
+astrotheme.fr
+belovedwitch.com
+coursdetarot.eu
+franceastro.com
+goracash.com
+horoscope-du-jour-gratuit.com
+horoscopes.rambler.ru
+kkkii.com
+lovevoyance.com
+magie-voyance.com
+numerotarot.com
+oroskopos.gr
+sexcountry.host.sk
+team.astromanie.com
+voyance-mediumtelephone.com
+voyance-sexe.com
+voyance-web.fr

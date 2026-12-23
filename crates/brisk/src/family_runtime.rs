@@ -117,7 +117,7 @@ impl FamilyRuntime {
                 crate::log("no blocklist snapshot found; only DNS filtering until the list downloads");
                 String::new()
             });
-        Self::load_with(data_dir, now_ms, &snapshot, built_in_categories())
+        Self::load_with(data_dir, now_ms, &snapshot, built_in_categories(data_dir))
     }
 
     #[cfg(test)]
@@ -361,6 +361,7 @@ impl FamilyRuntime {
                 }
             }
             crate::trust_runtime::update_if_due(&dir, crate::controller::now_ms());
+            crate::kind_lists::update_if_due(&dir, crate::controller::now_ms());
             std::thread::sleep(UPDATE_CHECK_EVERY);
         });
         if let Err(e) = spawned {
@@ -378,8 +379,8 @@ fn count_entries(text: &str) -> usize {
 }
 
 /// The social sites, chat-with-strangers and dating lists built into Brisk.
-pub fn built_in_categories() -> CategoryLists {
-    CategoryLists::parse(SOCIAL_LIST, STRANGERS_LIST, DATING_LIST)
+pub fn built_in_categories(data_dir: &Path) -> CategoryLists {
+    crate::kind_lists::build(data_dir, SOCIAL_LIST, STRANGERS_LIST, DATING_LIST)
 }
 
 fn snapshot_paths() -> Vec<PathBuf> {
@@ -742,7 +743,8 @@ mod tests {
     #[test]
     fn category_lists_are_built_in() {
         // No loose files: deleting lists next to brisk.exe can't empty a category.
-        let c = built_in_categories();
+        let dir = temp_dir("builtin-cats");
+        let c = built_in_categories(&dir);
         assert!(c.social.len() >= 12, "social sites");
         use brisk_core::family::kinds::Kind;
         assert!(!c.kinds.get(Kind::Strangers).is_empty() && !c.kinds.get(Kind::Dating).is_empty());

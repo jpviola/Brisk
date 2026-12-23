@@ -33,6 +33,11 @@ impl DomainSet {
         self.domains.is_empty()
     }
 
+    /// The domains in the set, in no particular order.
+    pub fn domains(&self) -> impl Iterator<Item = &str> {
+        self.domains.iter().map(String::as_str)
+    }
+
     /// Adds every domain of `other`.
     pub fn extend(&mut self, other: &DomainSet) {
         self.domains.extend(other.domains.iter().cloned());

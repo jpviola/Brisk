@@ -40,7 +40,8 @@ try {
 foreach ($f in 'blocklist-snapshot.txt', 'blocklist-NOTICE.txt') {
     Copy-Item -Force (Join-Path $root "crates/brisk/assets/$f") $out
 }
-# The category lists (social sites, chat with strangers, dating) are built into brisk.dll;
+# The category lists (social sites, chat with strangers, dating), the open blocklists and the
+# Brisk blocked-sites list are built into brisk.dll;
 # remove a lists/ folder left by an earlier bundle.
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $out 'lists')
 # PDFium (the PDF tools' engine, BSD-3-Clause) loads from next to brisk.exe.

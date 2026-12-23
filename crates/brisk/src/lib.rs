@@ -11,6 +11,7 @@ mod draw_api;
 mod family_runtime;
 mod handlers;
 mod identity;
+mod kind_lists;
 mod media;
 mod net;
 mod notify;
