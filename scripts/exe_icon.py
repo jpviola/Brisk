@@ -6,6 +6,7 @@ with the brand PNGs in crates/brisk/assets/icon (PNG-compressed icon entries, Vi
 
     python scripts/exe_icon.py C:/brisk-build/bundle/brisk.exe            # replace the icon
     python scripts/exe_icon.py C:/brisk-build/bundle/brisk.exe --check    # exit 1 unless it's Brisk's
+    python scripts/exe_icon.py --ico release/tmp/brisk.ico                # an .ico for the installer
 
 Run it after every bundle-cef-app run: that tool copies a fresh bootstrap.exe each time.
 """
@@ -132,8 +133,24 @@ def is_brisk_icon(exe):
     return sorted(data for _, data in icons) == sorted(png for _, png in brand_pngs())
 
 
+def ico_bytes():
+    """An .ico file holding the brand PNGs (PNG-compressed entries, Vista and later)."""
+    pngs = brand_pngs()
+    header = struct.pack("<HHH", 0, 1, len(pngs))
+    offset = len(header) + 16 * len(pngs)
+    entries, data = b"", b""
+    for size, png in pngs:
+        entries += struct.pack("<BBBBHHII", size, size, 0, 0, 1, 32, len(png), offset + len(data))
+        data += png
+    return header + entries + data
+
+
 def main():
     args = sys.argv[1:]
+    if len(args) == 2 and args[0] == "--ico":
+        Path(args[1]).write_bytes(ico_bytes())
+        print(f"{args[1]}: Brisk icon file written ({', '.join(str(s) for s in SIZES)} px)")
+        return
     if not args or args[0].startswith("-"):
         raise SystemExit(__doc__)
     exe = Path(args[0])

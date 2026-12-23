@@ -37,3 +37,17 @@ test("mismatched pins show error and send nothing", () => {
   enterPin(root, "3333");
   expect(sent).toEqual([{ type: "setPin", pin: "3333", ageGroup: "child" }]);
 });
+
+const PORTABLE_NOTE = "Portable copy: for adults and teachers. For a child, install Brisk and use Microsoft Family Safety.";
+
+test("portable setup shows the note", () => {
+  const root = document.createElement("div");
+  setupSetup(root, () => {}, true);
+  expect(root.querySelector(".portable-note")?.textContent).toBe(PORTABLE_NOTE);
+});
+
+test("installed setup has no note", () => {
+  const { root } = page();
+  expect(root.querySelector(".portable-note")).toBeNull();
+  expect(root.textContent).not.toContain("Portable copy");
+});

@@ -33,7 +33,9 @@ pub fn open_command(exe: &Path) -> String {
 /// Writes the shortcut and the registry entries that are missing or point elsewhere
 /// (a moved bundle). Runs on a thread with COM initialized; failures are logged.
 pub fn ensure_identity(exe: &Path) {
-    match ensure_shortcut(exe) {
+    // An installed copy has the installer's all-users Start menu entry; one is enough.
+    let installed = exe.parent().is_some_and(crate::portable::installed);
+    match if installed { Ok(false) } else { ensure_shortcut(exe) } {
         Ok(true) => crate::log("identity: Start menu shortcut written"),
         Ok(false) => {}
         Err(e) => crate::log(&format!("identity: shortcut failed: {e}")),

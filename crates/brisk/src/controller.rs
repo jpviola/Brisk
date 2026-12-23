@@ -122,7 +122,7 @@ impl Controller {
     pub fn start(store: Store, settings: Settings, first_url: Option<&str>, reminder: Option<i64>) {
         // Fail closed: no runtime means setup can't finish, so nothing else opens either.
         let setup = with_runtime(|rt| rt.needs_setup()).unwrap_or(true);
-        let first_url = if setup { Some(SETUP_URL) } else { first_url };
+        let first_url = if setup { Some(crate::portable::setup_url()) } else { first_url };
         let session = if first_url.is_none() { store.load_session().unwrap_or(None) } else { None };
         if let Err(e) = store.purge_deleted(now_ms().saturating_sub(NOTE_UNDO_MS)) {
             crate::log(&format!("purge_deleted failed: {e}"));
