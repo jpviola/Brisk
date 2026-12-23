@@ -140,6 +140,87 @@ pub fn with_search_region(template: &str, default_template: &str, region: &str) 
     }
 }
 
+const EN_FTL: &str = include_str!("../../../ui/shared/l10n/en.ftl");
+const ES_FTL: &str = include_str!("../../../ui/shared/l10n/es.ftl");
+const ES_AR_FTL: &str = include_str!("../../../ui/shared/l10n/es-AR.ftl");
+const ES_ES_FTL: &str = include_str!("../../../ui/shared/l10n/es-ES.ftl");
+
+fn built_in(code: &str) -> &'static str {
+    match code {
+        "es" => ES_FTL,
+        "es-AR" => ES_AR_FTL,
+        "es-ES" => ES_ES_FTL,
+        _ => EN_FTL,
+    }
+}
+
+/// A message argument.
+#[derive(Debug, Clone, Copy)]
+pub enum Arg<'a> {
+    Str(&'a str),
+    Num(f64),
+}
+
+type Bundle = fluent_bundle::concurrent::FluentBundle<fluent_bundle::FluentResource>;
+
+/// Brisk's words in one language, with its fallback chain. Shareable across threads.
+pub struct Catalog {
+    lang: Lang,
+    bundles: Vec<Bundle>,
+}
+
+impl Catalog {
+    /// The built-in catalogues for `lang`.
+    pub fn new(lang: Lang) -> Catalog {
+        let texts: Vec<&str> = lang.chain().iter().map(|c| built_in(c)).collect();
+        Catalog::from_texts(lang, &texts)
+    }
+
+    /// Fluent sources in fallback order (most specific first), one per code in
+    /// `lang.chain()`. A source with errors keeps the messages that parsed.
+    pub fn from_texts(lang: Lang, texts: &[&str]) -> Catalog {
+        let bundles = texts
+            .iter()
+            .enumerate()
+            .map(|(i, text)| {
+                let code = lang.chain().get(i).copied().unwrap_or("en");
+                let id: unic_langid::LanguageIdentifier = code.parse().unwrap_or_default();
+                let mut bundle = Bundle::new_concurrent(vec![id]);
+                bundle.set_use_isolating(false);
+                let resource = fluent_bundle::FluentResource::try_new(text.to_string()).unwrap_or_else(|(res, _)| res);
+                let _ = bundle.add_resource(resource);
+                bundle
+            })
+            .collect();
+        Catalog { lang, bundles }
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    /// The text of message `id`, following the fallback chain. Never empty: an
+    /// unknown id returns the id itself.
+    pub fn t(&self, id: &str, args: &[(&str, Arg)]) -> String {
+        let mut fluent_args = fluent_bundle::FluentArgs::new();
+        for (name, value) in args {
+            match value {
+                Arg::Str(s) => fluent_args.set(*name, *s),
+                Arg::Num(n) => fluent_args.set(*name, *n),
+            }
+        }
+        for bundle in &self.bundles {
+            let Some(pattern) = bundle.get_message(id).and_then(|m| m.value()) else { continue };
+            let mut errors = Vec::new();
+            let text = bundle.format_pattern(pattern, Some(&fluent_args), &mut errors);
+            if !text.is_empty() {
+                return text.into_owned();
+            }
+        }
+        id.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +308,155 @@ mod tests {
         assert_eq!(Lang::from_code("fr"), None);
         let names: Vec<_> = Lang::ALL.iter().map(|l| l.native_name()).collect();
         assert_eq!(names, ["English", "Español (Latinoamérica)", "Español (Argentina)", "Español (España)"]);
+    }
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+    use fluent_bundle::FluentResource;
+    use fluent_syntax::ast;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn messages(text: &str) -> BTreeMap<String, BTreeSet<String>> {
+        let res = FluentResource::try_new(text.to_string()).unwrap_or_else(|(_, e)| panic!("{e:?}"));
+        let mut out = BTreeMap::new();
+        for entry in res.entries() {
+            if let ast::Entry::Message(m) = entry {
+                let mut vars = BTreeSet::new();
+                let mut texts = Vec::new();
+                if let Some(v) = &m.value {
+                    walk_pattern(v, &mut vars, &mut texts);
+                }
+                for a in &m.attributes {
+                    walk_pattern(&a.value, &mut vars, &mut texts);
+                }
+                for t in texts {
+                    assert!(!t.contains("(s)") && !t.contains("(es)"), "{}: parenthesised plural in {t:?}", m.id.name);
+                }
+                out.insert(m.id.name.to_string(), vars);
+            }
+        }
+        out
+    }
+
+    fn walk_pattern(p: &ast::Pattern<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+        for el in &p.elements {
+            match el {
+                ast::PatternElement::TextElement { value } => texts.push(value.to_string()),
+                ast::PatternElement::Placeable { expression } => walk_expr(expression, vars, texts),
+            }
+        }
+    }
+
+    fn walk_expr(e: &ast::Expression<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+        match e {
+            ast::Expression::Inline(i) => walk_inline(i, vars, texts),
+            ast::Expression::Select { selector, variants } => {
+                walk_inline(selector, vars, texts);
+                for v in variants {
+                    walk_pattern(&v.value, vars, texts);
+                }
+            }
+        }
+    }
+
+    fn walk_inline(i: &ast::InlineExpression<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+        match i {
+            ast::InlineExpression::VariableReference { id } => {
+                vars.insert(id.name.to_string());
+            }
+            ast::InlineExpression::FunctionReference { arguments, .. } => {
+                for a in &arguments.positional {
+                    walk_inline(a, vars, texts);
+                }
+                for n in &arguments.named {
+                    walk_inline(&n.value, vars, texts);
+                }
+            }
+            ast::InlineExpression::Placeable { expression } => walk_expr(expression, vars, texts),
+            _ => {}
+        }
+    }
+
+    fn files() -> [(&'static str, &'static str); 4] {
+        [("en", EN_FTL), ("es", ES_FTL), ("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)]
+    }
+
+    #[test]
+    fn every_file_parses() {
+        for (code, text) in files() {
+            assert!(FluentResource::try_new(text.to_string()).is_ok(), "{code}.ftl has Fluent errors");
+        }
+    }
+
+    #[test]
+    fn base_spanish_has_every_english_message() {
+        let en = messages(EN_FTL);
+        let es = messages(ES_FTL);
+        let missing: Vec<_> = en.keys().filter(|k| !es.contains_key(*k)).collect();
+        assert!(missing.is_empty(), "es.ftl lacks {missing:?}");
+        assert!(en.contains_key("lang-menu") && en.contains_key("restart-chromium"));
+    }
+
+    #[test]
+    fn variants_only_override_base_messages() {
+        let es = messages(ES_FTL);
+        for (code, text) in [("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)] {
+            for id in messages(text).keys() {
+                assert!(es.contains_key(id), "{code}.ftl has {id}, which es.ftl lacks");
+            }
+        }
+    }
+
+    #[test]
+    fn translations_use_the_english_variables() {
+        let en = messages(EN_FTL);
+        for (code, text) in files() {
+            for (id, vars) in messages(text) {
+                if let Some(en_vars) = en.get(&id) {
+                    assert_eq!(&vars, en_vars, "{code}.ftl {id} variables");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_parenthesised_plurals() {
+        for (_, text) in files() {
+            messages(text); // asserts inside
+        }
+        let r = std::panic::catch_unwind(|| messages("x = file(s)"));
+        assert!(r.is_err(), "the check itself catches (s)");
+    }
+
+    #[test]
+    fn catalog_falls_back_along_the_chain() {
+        let c = Catalog::from_texts(Lang::EsAr, &["a = Vos", "a = Tú\nb = Base", "a = You\nb = Base en\nc = Only English"]);
+        assert_eq!(c.lang(), Lang::EsAr);
+        assert_eq!(c.t("a", &[]), "Vos");
+        assert_eq!(c.t("b", &[]), "Base");
+        assert_eq!(c.t("c", &[]), "Only English");
+    }
+
+    #[test]
+    fn t_formats_arguments() {
+        let c = Catalog::from_texts(Lang::Es, &["hi = Hola { $name }, { $n }", "hi = Hi { $name }"]);
+        assert_eq!(c.t("hi", &[("name", Arg::Str("Ana")), ("n", Arg::Num(3.0))]), "Hola Ana, 3");
+    }
+
+    #[test]
+    fn t_falls_back_when_a_variable_is_missing() {
+        let c = Catalog::from_texts(Lang::Es, &["hi = Hola { $name }", "hi = Hi { $name }"]);
+        let out = c.t("hi", &[]);
+        assert!(!out.is_empty());
+        assert!(out.starts_with("Hola"), "{out}");
+    }
+
+    #[test]
+    fn unknown_id_returns_the_id() {
+        assert_eq!(Catalog::new(Lang::EsAr).t("no-such-message", &[]), "no-such-message");
+        assert_eq!(Catalog::new(Lang::EsAr).t("lang-menu", &[]), "Idioma…");
+        assert_eq!(Catalog::new(Lang::En).t("lang-menu", &[]), "Language…");
     }
 }
