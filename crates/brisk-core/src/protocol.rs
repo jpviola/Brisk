@@ -46,6 +46,8 @@ pub enum UiMessage {
     AllowDomain { pin: String, domain: String, duration: AllowFor },
     /// Top bar: open the family page in a new tab.
     OpenFamily,
+    /// Top bar: "Suggest a change" for the rating of this site.
+    SuggestRating { domain: String },
     /// New-tab page: the tools hint was closed; don't show it again.
     HideToolsHint,
     /// Top bar: open the side panel on this tool, or close it if it is already open on it.
@@ -523,5 +525,10 @@ mod tests {
         assert_eq!(json, serde_json::json!({"type":"pdfCompressed","before":10,"after":5,"fileName":"a (compressed).pdf"}));
         let json = serde_json::to_value(RustMessage::PdfPasswordNeeded { name: "a.pdf".into(), retry: true }).unwrap();
         assert_eq!(json, serde_json::json!({"type":"pdfPasswordNeeded","name":"a.pdf","retry":true}));
+    }
+
+    #[test]
+    fn parse_suggest_rating() {
+        assert_eq!(parse_ui_message(r#"{"type":"suggestRating","domain":"nasa.gov"}"#), Some(UiMessage::SuggestRating { domain: "nasa.gov".into() }));
     }
 }

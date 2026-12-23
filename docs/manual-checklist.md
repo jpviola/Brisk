@@ -216,6 +216,28 @@ no-cors `fetch` POST and a `navigator.sendBeacon` to `brisk://draw/api/save?id=1
 | Click the `brisk-app:` link | Nothing happens | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
 | The draw and PDF pages' own requests | Answered (the drawing board and PDF tools rows above) | Not checked yet |
 
+## Lens (Trust Layer Phase 1)
+
+Debug bundle, 2026-12-23. The list is still the owner's draft; the weekly download can't
+succeed until `data/ratings.txt` is on `main`.
+
+| Check | Expected | Result |
+|---|---|---|
+| nasa.gov | Green check badge; popover "Rated by Brisk", "Educational", the note line and "Brisk's list, updated 2026-12-23" | Not checked by eye yet |
+| A caution site (dailymail.co.uk) | Amber triangle; popover "Be careful on this site", "Lots of ads" | Not checked by eye yet |
+| youtube.com | Grey half ring; "Content varies on this site" | Not checked by eye yet |
+| An unlisted site (example.org) | Grey ring; "Not rated by Brisk yet", "That doesn't mean it's good or bad." | Not checked by eye yet |
+| A blocked site that is also rated | The block screen, no badge | Not checked by eye yet |
+| `brisk://newtab/` | No badge | Not checked by eye yet |
+| Typing in the address bar | Badge hidden while the field has focus; back on blur | Not checked by eye yet |
+| Keyboard: Tab to the badge, Enter, Esc | Tab reaches the badge before the address field; Enter opens the popover; Esc closes it | Not checked by eye yet |
+| Switching tabs, clicking elsewhere in the top bar | The popover closes | Not checked by eye yet |
+| Dark mode | Badge colours readable on the dark bar; popover in the dark card style | Not checked by eye yet |
+| "Suggest a change" | Absent (no form address yet) | Not checked by eye yet |
+| Startup log | `ratings: using the built-in list`, then `ratings: N sites, loaded in M ms` | Pass: `ratings: 446 sites, loaded in 2 ms` (debug); then `ratings download failed: http status: 404`, as expected until the list is on `main` |
+| No network | Badges still show | Not checked by eye yet |
+| Delete `%LOCALAPPDATA%\Brisk\ratings.txt` | Badges keep working (built-in list) | Not checked by eye yet |
+
 ## Family filter: DNS
 
 Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.
@@ -269,6 +291,18 @@ Request filtering (Task 15) isn't wired yet here, so these checks see only the D
 | PDF grid, 300-page file, first screen | < 2 s | Engine side: open + 24 thumbnails at 400 px in 57 ms (`first_screen_of_300_pages_under_2_s`, release, simple text pages); on screen not measured | Engine Pass; on screen not checked yet |
 | `cargo test -p brisk-core --release -- --ignored` | passes | 2 passed | Pass |
 | `npm audit --omit=dev` | no high findings | 4 low (KaTeX, reached only through Excalidraw's Mermaid-to-diagram import); lodash-es and nanoid raised by `overrides` in `ui/package.json` | Pass |
+
+## Performance (Trust Layer Phase 1, 2026-12-23)
+
+The release script refuses a draft list, so this was measured on an optimised build made by
+hand (`cargo build --release -p brisk`, `bundle-cef-app brisk --release` into a scratch folder,
+with the blocklist files and PDFium copied beside it; deleted afterwards).
+
+| Check | Target | Measured | Result |
+|---|---|---|---|
+| Warm start to the top bar's `ready`, optimised build, full blocklist and built-in ratings list | < 1 s | 503, 431, 424 ms (3 runs) | Pass |
+| Ratings list load at startup (446 sites) | part of the above | 0 ms optimised, 2 ms debug | Pass |
+| Same, debug bundle (for comparison: debug startup is dominated by the blocklist parse, 1.3 s) | recorded | 1716, 1566, 1615 ms (an earlier Lite debug start: 1648 ms) | Recorded |
 
 ## Release bundle smoke run (2026-12-22)
 

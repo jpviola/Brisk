@@ -328,7 +328,8 @@ impl FamilyRuntime {
         *f = cfg.to_filter(list, &self.categories);
     }
 
-    /// Background thread: at start and every 6 hours, downloads the list if a week old.
+    /// Background thread: at start and every 6 hours, downloads the blocklist and the
+    /// ratings list when each is a week old.
     pub fn start_updater(&self) {
         let config = self.config.clone();
         let filter = self.filter.clone();
@@ -358,6 +359,7 @@ impl FamilyRuntime {
                     Err(e) => crate::log(&format!("blocklist download failed: {e}")),
                 }
             }
+            crate::trust_runtime::update_if_due(&dir, crate::controller::now_ms());
             std::thread::sleep(UPDATE_CHECK_EVERY);
         });
         if let Err(e) = spawned {
@@ -391,8 +393,7 @@ fn snapshot_paths() -> Vec<PathBuf> {
 }
 
 fn download_list() -> Result<String, ureq::Error> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(DOWNLOAD_TIMEOUT)).build().into();
-    agent.get(LIST_URL).call()?.body_mut().with_config().limit(DOWNLOAD_CAP).read_to_string()
+    crate::net::agent(DOWNLOAD_TIMEOUT).get(LIST_URL).call()?.body_mut().with_config().limit(DOWNLOAD_CAP).read_to_string()
 }
 
 fn save_sealed(dir: &Path, bytes: &[u8]) {
@@ -403,7 +404,7 @@ fn save_sealed(dir: &Path, bytes: &[u8]) {
     write_atomic(&dir.join("family.json"), bytes);
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) {
     let tmp = path.with_extension("tmp");
     let result = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path));
     if let Err(e) = result {
@@ -499,6 +500,7 @@ pub fn start(data_dir: &Path) {
         t.elapsed().as_millis()
     ));
     rt.apply_doh();
+    crate::trust_runtime::start(data_dir);
     rt.start_updater();
     let _ = FILTER.set(rt.filter());
     RUNTIME.with(|r| *r.borrow_mut() = Some(rt));

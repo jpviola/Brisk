@@ -53,7 +53,7 @@ pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
                 && !is_pdf_message(msg)
                 && !matches!(msg, UiMessage::HideToolsHint)
         }
-        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf) => false,
+        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::SuggestRating { .. } | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf) => false,
         Page::Panel => is_panel_message(msg),
         Page::Draw => is_draw_message(msg),
         Page::Pdf => is_pdf_message(msg),
@@ -703,6 +703,15 @@ mod tests {
         let m = crate::protocol::parse_ui_message(r#"{"type":"editPdf"}"#).unwrap();
         assert!(message_allowed(Page::TopBar, &m));
         for p in [Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Panel, Page::Draw, Page::Pdf] {
+            assert!(!message_allowed(p, &m), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn suggest_rating_only_from_topbar() {
+        let m = crate::protocol::parse_ui_message(r#"{"type":"suggestRating","domain":"nasa.gov"}"#).unwrap();
+        assert!(message_allowed(Page::TopBar, &m));
+        for p in [Page::Panel, Page::NewTab, Page::Pdf, Page::Blocked, Page::Family, Page::Setup, Page::Draw] {
             assert!(!message_allowed(p, &m), "{p:?}");
         }
     }

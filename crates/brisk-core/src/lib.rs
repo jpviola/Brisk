@@ -12,4 +12,5 @@ pub mod family;
 pub mod tools;
 pub mod files;
 pub mod activation;
+pub mod trust;
 mod migrate;
