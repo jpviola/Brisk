@@ -92,7 +92,7 @@ A rated site has one or more tags:
 | `educational` | Teaches: reference, courses, museums, science, libraries | Good |
 | `positive` | Uplifting or constructive news and stories | Good |
 | `family-friendly` | Fine for all ages, no ads aimed at children | Good |
-| `faith:<tradition>` | A religious organisation or faith content, e.g. `faith:christian`, `faith:jewish`, `faith:muslim` | Neutral: boosted only if the user chooses that tradition |
+| `faith:<tradition>` | A religious organisation or faith content. Traditions: `faith:christian`, `faith:catholic`, `faith:jewish`, `faith:muslim`, `faith:hindu`, `faith:buddhist`, `faith:sikh`, `faith:bahai`, `faith:shinto`, `faith:taoist`, `faith:confucian`, `faith:jain` | Neutral: boosted only if the user chooses that tradition |
 | `ad-heavy` | Pages dominated by ads or pop-ups | Caution |
 | `untrusted` | Known for scams, misinformation or malware | Caution |
 | `mixed` | Content varies too much to rate (big video, blog or forum hosts) | Never shown as rated |
@@ -102,7 +102,7 @@ Rules:
 - Any caution tag (`untrusted` or `ad-heavy`) wins over every good tag: the site shows as Caution. An `educational ad-heavy` site is Caution, and the popover names both ("Educational, but lots of ads").
 - A site with only a faith tag shows as Rated, with neutral words ("Rated by Brisk · Faith: Christian"), never "good". Brisk-only keeps a faith-only site only when the user chose that tradition in Search settings.
 - `mixed` cannot be combined with other tags, and the site shows as Not rated, with the words "Content varies on this site".
-- Faith traditions are a short fixed list in code (the builder proposes it; the owner approves it). No tradition is boosted by default. Faith is never a "good" or "bad" rating.
+- Faith traditions are a fixed list in code, approved by the owner (2026-12-23): Christian, Catholic, Jewish, Muslim, Hindu, Buddhist, Sikh, Bahá'í, Shinto, Taoist, Confucian, Jain. A Catholic site carries both `faith:christian` and `faith:catholic`, so choosing Christian includes Catholic sites and choosing Catholic narrows to them. No tradition is boosted by default. Faith is never a "good" or "bad" rating.
 
 ### The list
 
@@ -292,6 +292,7 @@ They are saved in `settings.json`, in a new `search` object: `{ "engine": "duckd
 - The builder drafts the seed list; the owner approves it; Phase 1 ships with at least 300 approved sites, growing toward 1,000.
 - "Suggest a change" goes to a no-account web form the owner sets up; hidden until its address is supplied.
 - Search may send only the query (and fixed settings) to the search services (2026-12-22).
+- Faith traditions: Christian, Catholic, Jewish, Muslim, Hindu, Buddhist, Sikh, Bahá'í, Shinto, Taoist, Confucian, Jain (Catholic sites also carry `faith:christian`).
 
 ## Open decision (before Phase 2 is planned)
 

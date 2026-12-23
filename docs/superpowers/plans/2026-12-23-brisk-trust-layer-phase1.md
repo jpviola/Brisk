@@ -59,7 +59,7 @@ ui/topbar/lens.ts                      badge + popover
 **Interfaces:**
 - Consumes: `brisk_core::family::matcher::normalize_domain(&str) -> Option<String>`.
 - Produces:
-  - `pub enum Tradition { Christian, Jewish, Muslim, Hindu, Buddhist, Sikh, Bahai }` with `pub const TRADITIONS: [Tradition; 7]`, `fn as_str(&self) -> &'static str` (`"christian"`, …, `"bahai"`), `fn label(&self) -> &'static str` (`"Christian"`, …, `"Bahá'í"`).
+  - `pub enum Tradition { Christian, Catholic, Jewish, Muslim, Hindu, Buddhist, Sikh, Bahai, Shinto, Taoist, Confucian, Jain }` with `pub const TRADITIONS: [Tradition; 12]` in that order, `fn as_str(&self) -> &'static str` (`"christian"`, `"catholic"`, `"jewish"`, `"muslim"`, `"hindu"`, `"buddhist"`, `"sikh"`, `"bahai"`, `"shinto"`, `"taoist"`, `"confucian"`, `"jain"`), `fn label(&self) -> &'static str` (`"Christian"`, `"Catholic"`, `"Jewish"`, `"Muslim"`, `"Hindu"`, `"Buddhist"`, `"Sikh"`, `"Bahá'í"`, `"Shinto"`, `"Taoist"`, `"Confucian"`, `"Jain"`).
   - `pub enum Tag { Educational, Positive, FamilyFriendly, Faith(Tradition), AdHeavy, Untrusted, Mixed }` with `Tag::parse(&str) -> Option<Tag>`, `fn as_str(&self) -> String` (`"educational"`, `"positive"`, `"family-friendly"`, `"faith:christian"`, `"ad-heavy"`, `"untrusted"`, `"mixed"`), `fn is_caution(&self) -> bool` (AdHeavy, Untrusted); serde serializes a `Tag` as its `as_str()` string.
   - `pub const FORMAT_LINE: &str = "# brisk-ratings 1";`
   - `pub enum Rating { Rated(Vec<Tag>), Caution(Vec<Tag>), Mixed, Unknown }` (`Debug, Clone, PartialEq`).
@@ -72,7 +72,7 @@ ui/topbar/lens.ts                      badge + popover
 // tags.rs
 #[test]
 fn tags_round_trip() {
-    for s in ["educational", "positive", "family-friendly", "faith:christian", "faith:bahai", "ad-heavy", "untrusted", "mixed"] {
+    for s in ["educational", "positive", "family-friendly", "faith:christian", "faith:catholic", "faith:bahai", "faith:shinto", "faith:taoist", "faith:confucian", "faith:jain", "ad-heavy", "untrusted", "mixed"] {
         assert_eq!(Tag::parse(s).unwrap().as_str(), s);
     }
     assert_eq!(Tag::parse("faith:pastafarian"), None);
@@ -293,6 +293,9 @@ fn the_shipped_list_is_well_formed() {
     for t in TRADITIONS {
         assert!(text.contains(&format!("faith:{}", t.as_str())), "{} has sites", t.label());
     }
+    for l in text.lines().filter(|l| !l.starts_with('#') && l.contains("faith:catholic")) {
+        assert!(l.split_whitespace().any(|t| t == "faith:christian"), "catholic also christian: {l}");
+    }
     for host in ["youtube.com", "reddit.com", "medium.com", "tumblr.com", "x.com", "facebook.com", "wordpress.com", "blogspot.com"] {
         assert_eq!(r.lookup(host), Rating::Mixed, "{host} is mixed");
     }
@@ -314,10 +317,10 @@ LF line endings, UTF-8. Header, in this order:
 # status: draft
 # Brisk ratings list. License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Brisk.
 # One site per line: domain, then tags. Tags: educational positive family-friendly
-# faith:<christian|jewish|muslim|hindu|buddhist|sikh|bahai> ad-heavy untrusted mixed
+# faith:<christian|catholic|jewish|muslim|hindu|buddhist|sikh|bahai|shinto|taoist|confucian|jain> ad-heavy untrusted mixed
 ```
 
-Then sections with a `# source: ...` comment each. Every site is hand-picked (`# source: hand-picked by Brisk`); no outside list is merged in this plan. At least 300 sites: encyclopedias, museums, libraries, space and science agencies, course sites, children's educational publishers, constructive-news outlets, major faith organisations (at least three per tradition), the big hosts above as `mixed`, and well-known ad-heavy or scam domains. Conservative: when unsure, leave a site out. Never rate a domain that the shipped category lists or blocklist snapshot contain.
+Then sections with a `# source: ...` comment each. Every site is hand-picked (`# source: hand-picked by Brisk`); no outside list is merged in this plan. At least 300 sites: encyclopedias, museums, libraries, space and science agencies, course sites, children's educational publishers, constructive-news outlets, major faith organisations (at least three per tradition; every `faith:catholic` line also carries `faith:christian`), the big hosts above as `mixed`, and well-known ad-heavy or scam domains. Conservative: when unsure, leave a site out. Never rate a domain that the shipped category lists or blocklist snapshot contain.
 
 - [ ] **Step 4: Add the release gate to `scripts/bundle.ps1`**
 
@@ -557,6 +560,5 @@ git commit -m "Document Lens and the ratings list"
 ## Owner steps outside this plan
 
 - Review `data/ratings.txt` and change its status line to `# status: approved YYYY-MM-DD`; until then the release bundle refuses to build.
-- Approve the faith traditions list (christian, jewish, muslim, hindu, buddhist, sikh, bahai) or say what to change.
 - Publish `data/ratings.txt` on `main` (the weekly download reads it there).
 - Supply the "Suggest a change" form address, then set `SUGGEST_URL_TEMPLATE`.
