@@ -21,6 +21,8 @@ pub struct Tab {
     pub asleep: bool,
     pub audible: bool,
     pub last_viewed_ms: u64,
+    /// The page is a PDF shown by the browser's viewer: the top bar offers Edit PDF.
+    pub is_pdf: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,6 +189,12 @@ impl TabModel {
         }
     }
 
+    /// Every main-frame response says whether the tab now shows a PDF, so the next page
+    /// clears the mark.
+    pub fn main_frame_response(&mut self, id: TabId, mime: &str) {
+        self.update(id, |t| t.is_pdf = mime.trim().eq_ignore_ascii_case("application/pdf"));
+    }
+
     pub fn get(&self, id: TabId) -> Option<&Tab> {
         self.tabs.iter().find(|t| t.id == id)
     }
@@ -221,6 +229,7 @@ impl TabModel {
             asleep: false,
             audible: false,
             last_viewed_ms: now_ms,
+            is_pdf: false,
         };
         self.tabs.insert(index.min(self.tabs.len()), tab);
         id
@@ -395,6 +404,21 @@ mod tests {
         let now = MIN30 + 1;
         assert_eq!(m.tabs_to_sleep(now, MIN30), vec![old]);
         assert!(!m.tabs_to_sleep(now, MIN30).contains(&active));
+    }
+
+    #[test]
+    fn is_pdf_serialized_and_cleared() {
+        let mut m = TabModel::new();
+        let id = m.open("https://a.test/doc.pdf", true, 0);
+        assert!(!m.get(id).unwrap().is_pdf);
+        m.main_frame_response(id, "application/pdf");
+        assert!(m.get(id).unwrap().is_pdf);
+        let json = serde_json::to_value(m.get(id).unwrap()).unwrap();
+        assert_eq!(json["isPdf"], true);
+        m.main_frame_response(id, "text/html");
+        assert!(!m.get(id).unwrap().is_pdf, "the next page clears it");
+        m.main_frame_response(id, "Application/PDF");
+        assert!(m.get(id).unwrap().is_pdf);
     }
 
     #[test]

@@ -1,3 +1,5 @@
-import { blockedDomain } from "./domain";
+import { onMessage, send } from "../shared/bridge";
+import { setupBlocked } from "./blocked";
 
-document.getElementById("domain")!.textContent = blockedDomain(location.search);
+const page = setupBlocked(document.getElementById("root")!, send, location.search);
+onMessage((msg) => page.receive(msg));

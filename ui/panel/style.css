@@ -1,0 +1,116 @@
+@import "../shared/brand.css";
+
+:root { font: 15px/1.5 var(--font-ui); color: var(--text); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--surface); }
+/* A 1 px rule on the left separates the panel from the page. */
+body { border-left: 1px solid var(--border); }
+.panel { display: flex; flex-direction: column; height: 100%; }
+header { padding: var(--s-4) var(--s-4) var(--s-3); border-bottom: 1px solid var(--border); }
+h1 { font: 700 18px/1.3 var(--font-display); margin: 0 0 var(--s-2); }
+.page-title { margin: 0; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page-site { margin: 0; color: var(--text-muted); font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page-site:empty { display: none; }
+section { flex: 1; overflow: auto; padding: var(--s-3) var(--s-4); }
+section[hidden] { display: none; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+.switcher { display: flex; gap: var(--s-1); margin-bottom: var(--s-3); }
+.switcher button {
+  height: 32px; border: 1px solid var(--border); background: none; border-radius: var(--r-sm); padding: 0 var(--s-3);
+  font-weight: 500; transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.switcher button:active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+.switcher button[aria-pressed="true"] { background: var(--selected); border-color: transparent; }
+textarea, input.search {
+  width: 100%; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s-2) var(--s-3); outline: none;
+  font-size: 16px; transition: border-color var(--m-field) var(--ease), box-shadow var(--m-field) var(--ease);
+}
+input.search { height: 40px; }
+textarea { resize: vertical; min-height: 84px; }
+textarea:focus, input.search:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
+.box-row { display: flex; justify-content: flex-end; margin: var(--s-1) 0; }
+.box-row button, .note-meta button, .export-row button, .undo button {
+  min-height: 32px; border: 0; background: none; padding: 0 var(--s-2); border-radius: var(--r-sm); color: var(--action);
+  font-size: 13px; font-weight: 600;
+  transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.box-row button:active, .note-meta button:active, .export-row button:active, .undo button:active {
+  transform: translateY(1px) scale(.985); transition-duration: var(--m-press);
+}
+.box-row button:hover, .note-meta button:hover, .export-row button:hover, .undo button:hover { background: var(--hover); }
+.note-error { color: var(--danger); margin: var(--s-1) 0; font-size: 14px; }
+.note-error[hidden] { display: none; }
+h2 { font: 600 13px/1.3 var(--font-ui); color: var(--text-muted); margin: var(--s-4) 0 var(--s-1); }
+.note-list { list-style: none; margin: 0; padding: 0; }
+.note { padding: var(--s-2) 0; border-bottom: 1px solid var(--border); }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.5; }
+.note-text a, .page-link { color: var(--action); }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--text-muted); font-size: 13px; margin-top: var(--s-1); }
+.note-meta .edit { margin-left: auto; }
+.empty { color: var(--text-muted); }
+.all-view[hidden], .page-view[hidden] { display: none; }
+.results { margin: var(--s-2) 0; }
+.export-row { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+.export-status { color: var(--text-muted); font-size: 13px; margin: var(--s-1) 0; }
+.undo {
+  position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between;
+  margin-top: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); background: var(--ink); color: var(--cloud);
+}
+.undo button { color: var(--lime); }
+.undo[hidden] { display: none; }
+@media (prefers-color-scheme: dark) {
+  .note-text a, .page-link, .box-row button, .note-meta button, .export-row button { color: var(--lime); }
+  .undo { background: var(--slate); }
+}
+
+/* Reminders */
+.reminder-form { display: grid; gap: var(--s-2); padding-bottom: var(--s-3); border-bottom: 1px solid var(--border); }
+.field-label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.reminder-form input[type=text], .reminder-form input[type=datetime-local] {
+  height: 40px; width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 var(--s-3); outline: none;
+  transition: border-color var(--m-field) var(--ease), box-shadow var(--m-field) var(--ease);
+}
+.reminder-form input:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
+.check { display: flex; align-items: center; gap: var(--s-2); font-size: 14px; }
+.check[hidden] { display: none; }
+.check input { width: 18px; height: 18px; accent-color: var(--action); }
+.reminder-error { color: var(--danger); margin: 0; font-size: 14px; }
+.reminder-error[hidden] { display: none; }
+.form-actions { display: flex; gap: var(--s-2); }
+.form-actions .primary {
+  height: 40px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: var(--action); color: var(--white); font-weight: 600;
+  transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.form-actions .primary:hover { background: var(--pressed); }
+.form-actions .cancel { height: 40px; padding: 0 var(--s-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: none; }
+.form-actions .cancel[hidden] { display: none; }
+.form-actions button:active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+.group[hidden] { display: none; }
+.reminder-list { list-style: none; margin: 0; padding: 0; }
+.reminder { padding: var(--s-2) var(--s-2); margin: 0 calc(-1 * var(--s-2)); border-bottom: 1px solid var(--border); border-radius: var(--r-sm); }
+.reminder-text { font-size: 16px; overflow-wrap: anywhere; }
+.reminder-meta { color: var(--text-muted); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+.reminder-buttons { display: flex; gap: 2px; margin-top: var(--s-1); }
+.reminder-buttons button {
+  min-height: 32px; border: 0; background: none; padding: 0 var(--s-2); border-radius: var(--r-sm); color: var(--action);
+  font-size: 13px; font-weight: 600; transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.reminder-buttons button:hover { background: var(--hover); }
+.reminder-buttons button:active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+.reminder-buttons .delete { margin-left: auto; color: var(--danger); }
+/* Missed or due: a Warning bar on the left. */
+.group-due .reminder { border-left: 3px solid var(--warning); padding-left: calc(var(--s-2) - 3px); }
+.group-due h2 { color: var(--warning); }
+.group-done .reminder-text { color: var(--text-muted); text-decoration: line-through; }
+.reminder.focused { background: var(--selected); }
+@media (prefers-color-scheme: dark) {
+  .reminder-buttons button:not(.delete) { color: var(--lime); }
+  .form-actions .primary { background: var(--lime); color: var(--ink); }
+  .form-actions .primary:hover { background: color-mix(in srgb, var(--lime) 85%, var(--white)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .form-actions button:active, .reminder-buttons button:active { transform: none; }
+}

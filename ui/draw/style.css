@@ -1,0 +1,76 @@
+@import "../shared/brand.css";
+
+:root { font: 15px/1.5 var(--font-ui); color: var(--text); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* The list of drawings */
+.list-view { max-width: 1120px; margin: 0 auto; padding: var(--s-6) var(--s-5); }
+.list-header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-5); }
+.list-header h1 { font: 700 28px/1.2 var(--font-display); margin: 0; }
+.drawings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.drawing {
+  position: relative; display: flex; flex-direction: column; padding: var(--s-3);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.drawing .open { display: block; padding: 0; border: 0; background: none; border-radius: var(--r-sm); }
+.drawing .open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.thumb {
+  display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
+  background: var(--cloud); border-radius: var(--r-sm); border: 1px solid var(--border);
+}
+.thumb img { width: 100%; height: 100%; object-fit: contain; }
+/* No thumbnail yet (an empty drawing): a quiet pencil mark. */
+.thumb.no-thumb img { display: none; }
+.thumb.no-thumb::after { content: "✎"; font-size: 32px; color: var(--text-muted); }
+.drawing-name { margin: var(--s-3) 0 0; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
+.drawing-meta { margin: 2px 0 0; color: var(--text-muted); font-size: 13px; }
+.drawing-actions { display: flex; gap: 2px; margin-top: var(--s-2); }
+.drawing-actions button, .confirm button {
+  min-height: 32px; border: 0; background: none; padding: 0 var(--s-2); border-radius: var(--r-sm);
+  color: var(--action); font-size: 13px; font-weight: 600;
+  transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.drawing-actions button:hover, .confirm button:hover { background: var(--hover); }
+.drawing-actions button:active, .confirm button:active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+.drawing-actions .delete, .confirm .confirm-delete { color: var(--danger); }
+.drawing-actions .delete { margin-left: auto; }
+.rename-input {
+  margin-top: var(--s-3); height: 36px; width: 100%; font: inherit; font-size: 16px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--focus); border-radius: var(--r-sm); padding: 0 var(--s-2);
+  outline: none; box-shadow: 0 0 0 3px var(--ring);
+}
+.confirm { margin-top: var(--s-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
+.confirm p { margin: 0 0 var(--s-1); width: 100%; font-size: 14px; }
+.empty { color: var(--text-muted); grid-column: 1 / -1; }
+@media (prefers-color-scheme: dark) {
+  .thumb { background: var(--ink); }
+  .drawing-actions button:not(.delete), .confirm .cancel { color: var(--lime); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawing-actions button:active, .confirm button:active { transform: none; }
+}
+
+/* The editor: Excalidraw fills the tab. */
+#editor, .editor-shell { position: fixed; inset: 0; }
+.editor-actions { display: flex; gap: var(--s-1); }
+.tool-btn {
+  height: 36px; padding: 0 var(--s-3); border-radius: var(--r-sm); border: 1px solid var(--border);
+  background: var(--surface); font-size: 14px; font-weight: 600;
+}
+.tool-btn.back { background: var(--action); border-color: var(--action); color: var(--white); }
+.tool-btn:active { transform: translateY(1px) scale(.985); }
+.editor-status {
+  position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); margin: 0; z-index: 10;
+  padding: var(--s-1) var(--s-3); border-radius: var(--r-sm); background: var(--ink); color: var(--cloud); font-size: 13px;
+  pointer-events: none;
+}
+.editor-status:empty { display: none; }
+/* No online library: Excalidraw's "Browse libraries" goes to the web. */
+.library-menu-browse-button { display: none !important; }
+@media (prefers-color-scheme: dark) {
+  .tool-btn { background: var(--graphite); }
+  .tool-btn.back { background: var(--lime); border-color: var(--lime); color: var(--ink); }
+}

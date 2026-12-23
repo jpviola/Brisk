@@ -1,0 +1,88 @@
+import { setupFamily } from "../family/family";
+import type { FamilyView, UiMessage } from "../shared/protocol";
+import { enterPin } from "./pin-helpers";
+
+function view(over: Partial<FamilyView> = {}): FamilyView {
+  return {
+    dns: "cleanBrowsing",
+    localBlocking: true,
+    allowed: ["school.example"],
+    blocked: [],
+    blocksPerDay: [["2026-12-21", 3]],
+    lastResetMs: null,
+    listUpdatedMs: null,
+    ageGroup: "child",
+    social: [
+      { id: "tiktok.com", label: "TikTok", on: false },
+      { id: "instagram.com", label: "Instagram", on: false },
+    ],
+    ...over,
+  };
+}
+
+function unlocked(v = view()) {
+  const sent: UiMessage[] = [];
+  const root = document.createElement("div");
+  document.body.append(root);
+  const p = setupFamily(root, (m) => sent.push(m));
+  enterPin(root, "1234");
+  expect(sent).toEqual([{ type: "unlockFamily", pin: "1234" }]);
+  sent.length = 0;
+  p.receive({ type: "familyUnlocked", token: "tok", view: v });
+  return { root, sent, p };
+}
+
+test("renders social switches from view", () => {
+  const { root } = unlocked();
+  const switches = root.querySelectorAll<HTMLInputElement>("input.social");
+  expect(switches.length).toBe(2);
+  expect(switches[0].closest("label")!.textContent).toContain("TikTok");
+  expect(switches[0].checked).toBe(false);
+});
+
+test("switch sends setSocial with token", () => {
+  const { root, sent } = unlocked();
+  const sw = root.querySelector<HTMLInputElement>('input.social[data-id="instagram.com"]')!;
+  sw.checked = true;
+  sw.dispatchEvent(new Event("change"));
+  expect(sent).toEqual([{ type: "updateFamily", token: "tok", change: { type: "setSocial", siteId: "instagram.com", on: true } }]);
+});
+
+test("age change asks before sending", () => {
+  const { root, sent } = unlocked();
+  const teen = root.querySelector<HTMLInputElement>('input[name="age"][value="teen"]')!;
+  teen.checked = true;
+  teen.dispatchEvent(new Event("change"));
+  expect(sent).toEqual([]);
+  expect(root.querySelector(".confirm")!.textContent).toContain("This resets the social site switches. Continue?");
+  root.querySelector<HTMLButtonElement>(".confirm button.cancel")!.click();
+  expect(sent).toEqual([]);
+  expect(root.querySelector<HTMLInputElement>('input[name="age"][value="child"]')!.checked).toBe(true);
+  teen.checked = true;
+  teen.dispatchEvent(new Event("change"));
+  root.querySelector<HTMLButtonElement>(".confirm button.ok")!.click();
+  expect(sent).toEqual([{ type: "updateFamily", token: "tok", change: { type: "setAgeGroup", ageGroup: "teen" } }]);
+});
+
+test("pinRejected with retryAtMs shows wait message", () => {
+  const { root, p } = unlocked();
+  p.receive({ type: "pinRejected", retryAtMs: Date.now() + 4.5 * 60_000 });
+  expect(root.querySelector("input.pin")).not.toBeNull();
+  expect(root.textContent).toContain("Try again in 5 minutes");
+  p.receive({ type: "pinRejected", retryAtMs: null });
+  expect(root.textContent).toContain("Wrong PIN");
+});
+
+test("reset date shown when present", () => {
+  const { root, p } = unlocked();
+  expect(root.textContent).not.toContain("Settings set up");
+  p.receive({ type: "familyUnlocked", token: "tok", view: view({ lastResetMs: Date.UTC(2026, 11, 20, 12) }) });
+  expect(root.textContent).toContain("Settings set up: ");
+  expect(root.textContent).toContain("2026");
+});
+
+test("shows the limits and data-folder note", () => {
+  const { root } = unlocked();
+  expect(root.textContent).toContain("Deleting Brisk's data folder resets these settings and deletes notes, reminders and drawings.");
+  expect(root.textContent).toContain("Microsoft Family Safety");
+});

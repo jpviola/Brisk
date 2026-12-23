@@ -3,6 +3,9 @@ import type { RustMessage, Tab, TabId, UiMessage } from "../shared/protocol";
 import { initialState, reduce, type AbEvent } from "./addressbar";
 import { setupFindBar } from "./findbar";
 import { renderTabs } from "./tabstrip";
+import { speedB } from "../shared/logo";
+import { setupMenu } from "./menu";
+import { setupTools } from "./tools";
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -12,6 +15,8 @@ const tabsRoot = $<HTMLDivElement>("tabs");
 const back = $<HTMLButtonElement>("back");
 const forward = $<HTMLButtonElement>("forward");
 const reload = $<HTMLButtonElement>("reload");
+
+$("logo").append(speedB(20));
 
 let tabs: Tab[] = [];
 let activeId: TabId | null = null;
@@ -58,7 +63,14 @@ function renderAddressBar() {
       return li;
     }),
   );
-  const height = show ? BAR_HEIGHT + list.offsetHeight : BAR_HEIGHT;
+  updateHeight();
+}
+
+const menu = $<HTMLUListElement>("menu");
+
+/** The overlay grows to fit the open suggestion list or menu. */
+function updateHeight() {
+  const height = BAR_HEIGHT + (list.hidden ? 0 : list.offsetHeight) + (menu.hidden ? 0 : menu.offsetHeight);
   if (height !== lastHeight) {
     lastHeight = height;
     send({ type: "setUiHeight", px: height });
@@ -79,9 +91,11 @@ function render() {
   renderNav();
   const t = tabs.find((x) => x.id === activeId);
   dispatch({ kind: "urlChanged", url: shownUrl(t?.url ?? "") });
+  tools.editPdf(t?.isPdf ?? false);
 }
 
 const find = setupFindBar(send);
+const tools = setupTools($("tools"), send);
 
 onMessage((msg: RustMessage) => {
   switch (msg.type) {
@@ -106,6 +120,12 @@ onMessage((msg: RustMessage) => {
       break;
     case "findResult":
       find.result(msg.count, msg.activeIndex);
+      break;
+    case "reminderBadge":
+      tools.reminderBadge(msg.count);
+      break;
+    case "panelState":
+      tools.panelState(msg.open);
       break;
     case "mostVisited":
       break;
@@ -133,5 +153,6 @@ click(back, () => ({ type: "back" }));
 click(forward, () => ({ type: "forward" }));
 click(reload, () => (tabs.find((t) => t.id === activeId)?.loading ? { type: "stop" } : { type: "reload" }));
 click($("newtab"), () => ({ type: "newTab" }));
+setupMenu($("menubutton"), menu, send, updateHeight);
 
 send({ type: "ready" });

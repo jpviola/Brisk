@@ -11,11 +11,13 @@ const DEFAULT_SLEEP_MINUTES: u64 = 30;
 pub struct Settings {
     pub search_template: String,
     pub sleep_timeout_minutes: u64,
+    /// The one-time "your tools are here" hint has been shown.
+    pub tools_hint_shown: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { search_template: DEFAULT_TEMPLATE.into(), sleep_timeout_minutes: DEFAULT_SLEEP_MINUTES }
+        Self { search_template: DEFAULT_TEMPLATE.into(), sleep_timeout_minutes: DEFAULT_SLEEP_MINUTES, tools_hint_shown: false }
     }
 }
 
@@ -49,6 +51,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tools_hint_defaults_off_and_old_files_load() {
+        assert!(!Settings::default().tools_hint_shown);
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        std::fs::write(&p, r#"{"searchTemplate":"https://duckduckgo.com/?q={query}","sleepTimeoutMinutes":30}"#).unwrap();
+        let s = Settings::load(&p);
+        assert!(!s.tools_hint_shown);
+        assert_eq!(s.sleep_timeout_minutes, 30, "an old file keeps its values");
+    }
+
+    #[test]
     fn settings_missing_file_is_default() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Settings::load(&dir.path().join("settings.json")), Settings::default());
@@ -80,7 +93,7 @@ mod tests {
     fn settings_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        let s = Settings { search_template: "https://s.test/?q={query}".into(), sleep_timeout_minutes: 5 };
+        let s = Settings { search_template: "https://s.test/?q={query}".into(), sleep_timeout_minutes: 5, tools_hint_shown: true };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
     }

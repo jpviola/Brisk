@@ -1,5 +1,6 @@
 //! The family settings, stored encrypted (DPAPI on Windows) in family.json.
 
+use crate::family::ages::{social_default_on, AgeGroup, CategoryLists, SocialSite};
 use crate::family::matcher::{normalize_domain, DomainSet, Filter};
 use crate::family::pin::{PinGuard, PinHash};
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,12 @@ pub struct FamilyConfig {
     pub blocks_per_day: Vec<(String, u32)>,
     pub last_reset_ms: Option<u64>,
     pub list_updated_ms: Option<u64>,
+    /// Chosen at first run; `None` (settings from before age groups) means setup runs again,
+    /// and the filter treats it as `Child` meanwhile.
+    pub age_group: Option<AgeGroup>,
+    /// A parent's explicit social switches: (site id, on). Sites without one follow the
+    /// age group's default.
+    pub social_choices: Vec<(String, bool)>,
 }
 
 impl Default for FamilyConfig {
@@ -53,6 +60,8 @@ impl Default for FamilyConfig {
             blocks_per_day: Vec::new(),
             last_reset_ms: None,
             list_updated_ms: None,
+            age_group: None,
+            social_choices: Vec::new(),
         }
     }
 }
@@ -111,9 +120,52 @@ impl FamilyConfig {
         self.blocks_per_day.drain(..excess);
     }
 
-    pub fn to_filter(&self, blocklist: DomainSet) -> Filter {
+    /// First run (or settings from before age groups): no PIN or no age group yet.
+    pub fn needs_setup(&self) -> bool {
+        self.pin.is_none() || self.age_group.is_none()
+    }
+
+    /// Sets the age group; every social switch goes back to that group's default.
+    pub fn set_age_group(&mut self, age: AgeGroup) {
+        self.age_group = Some(age);
+        self.social_choices.clear();
+    }
+
+    /// Records a parent's switch for one social site.
+    pub fn set_social(&mut self, site_id: &str, on: bool) {
+        self.social_choices.retain(|(id, _)| id != site_id);
+        self.social_choices.push((site_id.to_string(), on));
+    }
+
+    /// Whether a social site is allowed: the parent's switch, else the age group's default.
+    pub fn social_on(&self, site: &SocialSite) -> bool {
+        self.social_choices
+            .iter()
+            .find(|(id, _)| *id == site.id)
+            .map(|(_, on)| *on)
+            .unwrap_or_else(|| social_default_on(self.effective_age()))
+    }
+
+    fn effective_age(&self) -> AgeGroup {
+        self.age_group.unwrap_or(AgeGroup::Child)
+    }
+
+    pub fn to_filter(&self, blocklist: DomainSet, cats: &CategoryLists) -> Filter {
+        let off: Vec<&str> = cats
+            .social
+            .iter()
+            .filter(|site| !self.social_on(site))
+            .flat_map(|site| site.domains.iter().map(String::as_str))
+            .collect();
+        let mut category_blocked = DomainSet::default();
+        if self.effective_age() != AgeGroup::Adult {
+            category_blocked.extend(&cats.strangers);
+            category_blocked.extend(&cats.dating);
+        }
         Filter {
             blocklist,
+            social_blocked: DomainSet::parse(&off.join("\n")),
+            category_blocked,
             extra_blocked: DomainSet::parse(&self.blocked.join("\n")),
             allowed: DomainSet::parse(&self.allowed.join("\n")),
             temp_allowed: self.temp_allowed.iter().cloned().collect(),
@@ -242,13 +294,132 @@ mod tests {
         assert_eq!(day_string(1_797_984_000_000), "2026-12-23");
     }
 
+    use crate::family::ages::{AgeGroup, CategoryLists};
+    use crate::family::matcher::{BlockReason, DomainSet, Verdict};
+
+    fn cats() -> CategoryLists {
+        CategoryLists::parse(
+            "TikTok: tiktok.com tiktokcdn.com\nInstagram: instagram.com cdninstagram.com\n",
+            "strangers.example\n",
+            "dating.example\n",
+        )
+    }
+
+    fn reason(f: &crate::family::matcher::Filter, url: &str) -> Option<BlockReason> {
+        match f.check(url, true, 0) {
+            Verdict::Block { reason, .. } => Some(reason),
+            Verdict::Allow => None,
+        }
+    }
+
+    #[test]
+    fn old_file_needs_setup() {
+        let mut c = FamilyConfig::default();
+        assert!(c.needs_setup());
+        c.pin = Some(crate::family::pin::hash_pin("1234", [0; 16]));
+        let json = serde_json::to_string(&c).unwrap().replace(",\"ageGroup\":null", "");
+        assert!(!json.contains("ageGroup"));
+        let old: FamilyConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(old.age_group, None);
+        assert!(old.needs_setup());
+        let mut done = old.clone();
+        done.set_age_group(AgeGroup::Teen);
+        assert!(!done.needs_setup());
+    }
+
+    #[test]
+    fn child_defaults_block_social() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Child);
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://www.tiktok.com/"), Some(BlockReason::Social));
+        assert_eq!(reason(&f, "https://v16.tiktokcdn.com/x.mp4"), Some(BlockReason::Social));
+        assert_eq!(reason(&f, "https://instagram.com/"), Some(BlockReason::Social));
+        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://school.example/"), None);
+    }
+
+    #[test]
+    fn missing_age_is_treated_as_child() {
+        let c = FamilyConfig::default();
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://tiktok.com/"), Some(BlockReason::Social));
+    }
+
+    #[test]
+    fn teen_allows_social_blocks_dating() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Teen);
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://tiktok.com/"), None);
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Category));
+    }
+
+    #[test]
+    fn adult_blocks_only_adult_list() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Adult);
+        let f = c.to_filter(DomainSet::parse("adult.example"), &cats());
+        assert_eq!(reason(&f, "https://dating.example/"), None);
+        assert_eq!(reason(&f, "https://strangers.example/"), None);
+        assert_eq!(reason(&f, "https://tiktok.com/"), None);
+        assert_eq!(reason(&f, "https://adult.example/"), Some(BlockReason::Adult));
+    }
+
+    #[test]
+    fn switch_on_one_site_for_child() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Child);
+        c.set_social("instagram.com", true);
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://instagram.com/"), None);
+        assert_eq!(reason(&f, "https://scontent.cdninstagram.com/a.jpg"), None);
+        assert_eq!(reason(&f, "https://tiktok.com/"), Some(BlockReason::Social));
+        let cats = cats();
+        assert!(c.social_on(&cats.social[1]));
+        assert!(!c.social_on(&cats.social[0]));
+    }
+
+    #[test]
+    fn switch_off_one_site_for_teen() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Teen);
+        c.set_social("tiktok.com", false);
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://tiktok.com/"), Some(BlockReason::Social));
+        assert_eq!(reason(&f, "https://instagram.com/"), None);
+    }
+
+    #[test]
+    fn age_change_clears_choices() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Child);
+        c.set_social("instagram.com", true);
+        c.set_social("instagram.com", true);
+        assert_eq!(c.social_choices, vec![("instagram.com".to_string(), true)]);
+        c.set_age_group(AgeGroup::Teen);
+        assert!(c.social_choices.is_empty());
+        assert_eq!(c.age_group, Some(AgeGroup::Teen));
+    }
+
+    #[test]
+    fn categories_ignore_local_blocking() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Teen);
+        c.local_blocking = false;
+        let f = c.to_filter(DomainSet::parse("adult.example"), &cats());
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://adult.example/"), None);
+    }
+
     #[test]
     fn to_filter_carries_lists() {
         let mut c = FamilyConfig::default();
         c.add_blocked("games.example");
         c.temp_allowed.push(("adult.example".into(), 500));
-        let f = c.to_filter(crate::family::matcher::DomainSet::parse("adult.example"));
-        use crate::family::matcher::Verdict;
+        let f = c.to_filter(crate::family::matcher::DomainSet::parse("adult.example"), &CategoryLists::default());
         assert!(matches!(f.check("https://games.example/", true, 0), Verdict::Block { .. }));
         assert_eq!(f.check("https://adult.example/", true, 100), Verdict::Allow);
         assert!(matches!(f.check("https://adult.example/", true, 600), Verdict::Block { .. }));

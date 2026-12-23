@@ -81,6 +81,8 @@ pub enum Shortcut {
     ZoomReset,
     /// F12, Ctrl+Shift+I/J, Ctrl+U: swallowed (no DevTools or page source).
     DevTools,
+    /// Ctrl+Shift+F: the family page in a new tab.
+    Family,
 }
 
 /// The browser shortcut for a key press, if any (the spec's Goals list).
@@ -100,7 +102,8 @@ pub fn shortcut_for(key_code: i32, ctrl: bool, shift: bool, alt: bool) -> Option
             vk::TAB => Some(NextTab),
             vk::KEY_1..=vk::KEY_9 if !shift => Some(GoToTab((key_code - vk::KEY_0) as usize)),
             vk::R if !shift => Some(Reload),
-            vk::F if !shift => Some(Find),
+            vk::F if shift => Some(Family),
+            vk::F => Some(Find),
             vk::OEM_PLUS | vk::ADD => Some(ZoomIn),
             vk::OEM_MINUS | vk::SUBTRACT if !shift => Some(ZoomOut),
             vk::KEY_0 | vk::NUMPAD_0 if !shift => Some(ZoomReset),
@@ -149,6 +152,7 @@ mod tests {
         assert_eq!(ctrl(vk::R), Some(Reload));
         assert_eq!(shortcut_for(vk::ESCAPE, false, false, false), Some(StopOrEscape));
         assert_eq!(ctrl(vk::F), Some(Find));
+        assert_eq!(shortcut_for(vk::F, true, true, false), Some(Family));
         assert_eq!(ctrl(vk::OEM_PLUS), Some(ZoomIn));
         assert_eq!(shortcut_for(vk::OEM_PLUS, true, true, false), Some(ZoomIn), "Ctrl+Shift+= is Ctrl+Plus");
         assert_eq!(ctrl(vk::ADD), Some(ZoomIn));

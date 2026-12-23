@@ -1,0 +1,19 @@
+[package]
+name = "brisk-pdf"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Binds at run time to the prebuilt pdfium.dll (no V8, no XFA): see docs/cef-notes.md section 4.
+pdfium-render = "=0.9.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1", features = ["derive"] }
+# Forms, Protect (AES-256) and Compress work on PDFium's saved bytes: docs/cef-notes.md section 4.
+lopdf = { version = "0.48", default-features = false }
+ttf-parser = "0.25"
+rand = "0.9"
+
+[dev-dependencies]
+tempfile = "3"
+serde_json = "1"

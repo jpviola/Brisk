@@ -98,6 +98,8 @@ Approved by the owner on 2026-12-22.
 
 Rules: neutrals dominate (Cloud/White chrome in light mode, Ink/Graphite in dark); teal for the logo, active tab, progress, selected states and one primary action per screen; lime is a spice on dark surfaces only. Active tab = Teal Tint background + teal underline. Focus = a clear ring, not a glow. Light/dark follows Windows. The reference mockup is `.superpowers/brainstorm/1177-1797955366/content/lite-brand-teal.html` (git-ignored; the table above is authoritative).
 
+Typeface (owner's choice, 2026-12-22): **Allo** (Josh Puckett, SIL OFL 1.1, derived from Inter with every glyph redrawn), one bundled variable file with weight 100–900, roundness (`ROND` 0–100) and optical size (14–32). Optical size follows the font size (`font-optical-sizing: auto`). Roundness is a brand dial: about 10 in the browser's chrome (tabs, address bar, menus), about 40 for brand moments (wordmark, page headings). SS02 is on so I, l, 1 and O, 0 are told apart in addresses and tab titles. Weights stay at 450–600 in the chrome; 700 and up only for headings and the wordmark. Domains and URLs shown on their own (block screen, site lists) keep Windows' Cascadia Mono; no monospace is bundled. Inter, Cal Sans, Google Sans Flex and Mona Sans are ruled out as too tied to other brands.
+
 ## First run and parent controls
 
 ### First run (`brisk://setup/`)
@@ -169,6 +171,7 @@ As in the v1 spec item 7 (DNS choice, allowed and blocked sites, local blocking 
 - Excalidraw (`@excalidraw/excalidraw`, MIT) bundled into `brisk://draw/`, with all assets and fonts served locally; its collaboration, share-link and online library features removed or disabled.
 - A list of drawings (thumbnails, names, last edited); new, open, rename, delete. Drawings are saved in Brisk's database as Excalidraw scene JSON, autosaved by POSTing to `brisk://draw/` (scenes easily pass 64 KB). Pasted images are stored inside the scene.
 - Excalidraw's fonts (OFL) are bundled and listed in the notices file.
+- Allo (OFL 1.1, with its copyright lines for Josh Puckett and the Inter Project Authors) is listed in the notices file.
 - Export PNG or SVG to Downloads.
 
 ### PDF tools

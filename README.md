@@ -5,10 +5,24 @@ HTML/CSS interface. Adult content is blocked by default: family DNS over HTTPS
 (CleanBrowsing Family), a local blocklist (HaGeZi NSFW), forced SafeSearch and YouTube
 Restricted Mode, and blocked pop-ups.
 
+Brisk Lite adds tools that work offline, each loading only when opened:
+
+- **First run and family:** an age-group question, a parent PIN, per-site switches for social
+  sites, and an "Ask a parent" unlock on the block screen.
+- **Side panel (360 px, right):** notes per page with search, and reminders that show as
+  Windows notifications.
+- **Drawing board:** Excalidraw in its own tab, saved locally, with PNG and SVG export.
+- **PDF tools:** open, reorder, rotate, delete, merge, split, pictures to PDF, PDF to pictures,
+  fill forms, add text, pictures, highlights, ink and a signature, page numbers, watermark,
+  password protection and compression, all on the computer. An "Edit PDF" button appears
+  when a tab shows a PDF. There is no tool that removes a password.
+
 Design: [docs/superpowers/specs/2026-12-22-cef-browser-design.md](docs/superpowers/specs/2026-12-22-cef-browser-design.md) ·
 Plan: [docs/superpowers/plans/2026-12-22-brisk-browser.md](docs/superpowers/plans/2026-12-22-brisk-browser.md) ·
 CEF findings: [docs/cef-notes.md](docs/cef-notes.md) ·
-Manual checks: [docs/manual-checklist.md](docs/manual-checklist.md)
+Manual checks: [docs/manual-checklist.md](docs/manual-checklist.md) ·
+Lite design: [docs/superpowers/specs/2026-12-22-brisk-lite-design.md](docs/superpowers/specs/2026-12-22-brisk-lite-design.md) ·
+Lite plan: [docs/superpowers/plans/2026-12-22-brisk-lite.md](docs/superpowers/plans/2026-12-22-brisk-lite.md)
 
 ## Requirements
 
@@ -17,6 +31,9 @@ Manual checks: [docs/manual-checklist.md](docs/manual-checklist.md)
 - Rust (stable) and Node.js 20+
 - CEF binaries in `%USERPROFILE%\.local\share\cef`, and the `bundle-cef-app` tool in
   `C:\brisk-build\tools` (one-time setup: see [docs/cef-notes.md](docs/cef-notes.md))
+- PDFium for the PDF tools: `scripts/dev-env.ps1` downloads the prebuilt `pdfium.dll`
+  (pdfium-binaries, chromium/8218, no JavaScript or XFA) into `C:\brisk-build\pdfium` on
+  first use and sets `PDFIUM_DYNAMIC_LIB_PATH`; the bundle script copies it next to `brisk.exe`
 
 Build output goes to `C:\brisk-build` (kept out of OneDrive by `.cargo/config.toml`).
 
@@ -51,3 +68,10 @@ run all tests and the manual checklist, and commit the bump on its own.
 `crates/brisk/assets/blocklist-snapshot.txt` is the HaGeZi NSFW list (GPL-3.0, see
 `blocklist-NOTICE.txt`), shipped as a separate file next to `brisk.exe`. Refresh it with
 `pwsh -File scripts/update-snapshot.ps1`. Installed copies download a fresh list weekly.
+
+## Notices
+
+`THIRD-PARTY-NOTICES.txt` lists the licences of everything a release ships (CEF, PDFium, the
+blocklist, fonts, the npm packages in the interface and the Rust crates in `brisk.exe`); the
+bundle script copies it next to `brisk.exe`, beside Chromium's own `CREDITS.html`. After changing dependencies, regenerate it from the repo root with
+`python scripts/notices.py` (needs `CEF_PATH` set, as for cargo, and `npm ci` done in `ui/`).

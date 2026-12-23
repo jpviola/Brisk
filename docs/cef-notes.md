@@ -140,3 +140,120 @@ From entering `RunWinMain` to `on_load_end`: top view (data URL) 220–250 ms, a
   www.youtube-nocookie.com (Google Workspace admin docs).
 - Bing: `adlt=strict` / `strict.bing.com` not verified on an official page; CleanBrowsing's
   docs say it maps Bing to strict.bing.com. Keep `adlt=strict` as a best-effort layer.
+
+## Lite spikes (Lite plan, Task 1)
+
+Checked on 2026-12-22 with throwaway code; none of it is kept in the repo.
+
+### 1. Excalidraw offline under the strict CSP: works, no relaxation needed
+
+- `@excalidraw/excalidraw` 0.18.1 with `react`/`react-dom` 18.3.1, built with Vite, served from a
+  temporary `brisk://spike/` page under the normal CSP (`default-src 'self'; img-src 'self' https:
+  http: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`).
+- The canvas renders, Excalifont and the CJK font (Xiaolai) load, and `exportToSvg` and
+  `exportToBlob` (PNG) both work. No CSP violation and no request to the internet was logged.
+  Excalidraw's fallback font URL (esm.sh) is only tried if a local font fails, and the CSP blocks it.
+- **The draw page keeps the strict CSP.** No `unsafe-eval`, `wasm-unsafe-eval` or inline styles.
+- **Serving needs:** set `window.EXCALIDRAW_ASSET_PATH = "/"` before importing Excalidraw. Copy
+  `node_modules/@excalidraw/excalidraw/dist/prod/fonts/` into the build output. Fonts are fetched
+  as `/fonts/<Family>/<file>.woff2`, so the draw page's file rule must allow that one extra folder
+  level under `/fonts/`. Types used: `.js`, `.css`, `.woff2` (all already served).
+- **Size:** the built page is about 21 MB: 141 JS chunks, many of them Mermaid/KaTeX for
+  "text to diagram", plus 238 font files, mostly Chinese/Japanese subsets. Embedded with
+  `include_dir!`, brisk.dll grows by about 21 MB. That is mapped, not read at start, so startup
+  doesn't change.
+- **Worker:** Excalidraw's font-subsetting worker fails when rebundled by Vite ("document is not
+  defined") and Excalidraw falls back to the main thread. Export still works. Fixing the worker
+  build is optional (Task 10, builder's call).
+
+- **Built (Task 10):** the draw page gets its own CSP (`pages::DRAW_CSP`): the same as every
+  other page except `img-src 'self' data: blob:`. It adds `blob:` for pasted pictures and drops
+  `https:`/`http:` (the draw page never shows web images). Every other page keeps the strict
+  policy. The fonts are copied to `ui/dist/fonts/` by a small Vite plugin and served only on
+  `brisk://draw/fonts/<Family>/<file>.woff2`. Excalidraw itself loads only when a drawing opens
+  (dynamic import); the draw page's own script at start is about 4 KB.
+
+### 2. `fetch()` to `brisk://` needs `FETCH_ENABLED`
+
+- With the scheme registered as `STANDARD | SECURE | CORS_ENABLED`, `fetch("brisk://...")` fails:
+  "URL scheme "brisk" is not supported".
+- Adding `SchemeOptions::FETCH_ENABLED` fixes it. A GET returned the file (200), and a POST with a
+  200 KB body reached Brisk's scheme handler.
+- Consequence: once fetch is enabled, a web page could also send requests to `brisk://` (a no-cors
+  POST still reaches the handler). The frame check in Task 9 is therefore required, not optional.
+
+### 3. Reminders while Brisk is closed: work, no fallback needed
+
+Scratch exe: AppUserModelID + Start menu shortcut + HKCU protocol + `ScheduledToastNotification`
+(`windows` crate 0.62).
+
+- A scheduled toast appears with the exe closed. Clicking it (or its "Open" button) launches
+  `"<exe>" "<scheme>:reminder/<id>"`.
+- `scenario="reminder"` with two actions (Open = protocol, Dismiss = system) keeps the toast on
+  screen until handled. Use it for Brisk's reminders.
+- **The shortcut must exist and be indexed by the Start menu before Windows shows the app's
+  toasts.** That takes a few seconds; `Get-StartApps` lists the AppID once it's done. Toasts sent
+  before that are dropped silently: they leave the schedule but aren't shown or kept in the
+  notification centre, and `ToastNotifier.Setting` fails with "Element not found".
+  → Create the identity at first launch, long before any reminder is due.
+- **Rewriting the shortcut just before a scheduled toast fires also drops that toast.**
+  → Write the shortcut only when it's missing or points elsewhere (as the plan says).
+- Also registered `HKCU\Software\Classes\AppUserModelId\<id>` with `DisplayName`. It's harmless,
+  and it sets the name shown on the toast. Keep it.
+- One click produced two launches with the same argument → handling an activation must be
+  idempotent.
+- Windows features used: `UI_Notifications`, `Data_Xml_Dom`, `Foundation`,
+  `Foundation_Collections`, `Win32_UI_Shell`, `Win32_UI_Shell_PropertiesSystem`, `Win32_System_Com`,
+  `Win32_System_Com_StructuredStorage`, `Win32_Storage_EnhancedStorage`, `Win32_System_Registry`,
+  `Win32_Security`, `Win32_Foundation`, `Win32_System_Variant`. `PROPVARIANT::from(&str)` works for
+  `PKEY_AppUserModel_ID`.
+- `ToastNotifier.Setting` returns 0 (enabled) once the app is registered: a cheap check to log.
+
+### 4. PDF engine and password protection: PDFium + lopdf
+
+- PDFium: prebuilt from the pdfium-binaries project, `pdfium-win-x64.tgz` (chromium/8218,
+  161.0.8218.0), at `C:/brisk-build/pdfium/bin/pdfium.dll`. Built with `pdf_enable_v8 = false` and
+  `pdf_enable_xfa = false`, so PDF JavaScript can't run. `pdfium-render` 0.9.8 binds to it.
+- **Protect: lopdf 0.48** `Document::encrypt` with `EncryptionVersion::V5` (AES-256, one
+  `Aes256CryptFilter` named `StdCF` for streams and strings, a random 32-byte file key, the same
+  password as user and owner, printing and copying allowed). It works on bytes saved by PDFium.
+  Afterwards PDFium refuses the file without the password or with a wrong one (`PasswordError`)
+  and opens it with the right one; Edge shows its password prompt.
+- **Unlock: lopdf** `Document::load_with_password(path, pw)` (a wrong password gives
+  `InvalidPassword`), then `trailer.remove(b"Encrypt")`, `encryption_state = None`, and save.
+  PDFium then opens it without a password.
+  - Not PDFium: `pdfium-render` hard-codes the save flags to 0, so `FPDF_REMOVE_SECURITY` can't be
+    used, and a saved copy stays encrypted.
+  - Not `Document::load` + `decrypt`: on an encrypted file this produced a document with no objects.
+- A plain lopdf load/save round trip of a PDFium-made file opens fine in PDFium.
+- Brisk Lite ships **no Unlock** (the owner's decision, Task 12). A file written from a document
+  opened with a password is locked with that password again: PDFium keeps the original
+  encryption when it can, and Brisk re-locks with AES-256 after edits that rebuild the file
+  (moving pages, filling forms, Compress).
+- Form fields are read and set with lopdf (`/V`, `/AS`, `/NeedAppearances true`), since
+  pdfium-render can't set a choice field. PDFium redraws the filled fields from those values.
+- PDFium reports AES-256 files (security handler revision 6) as an unknown revision, not as
+  unprotected.
+- Pages taken out of a locked file (Split) are locked with the same password when saved.
+- Editing commands take points on the page **as shown** (rotation applied, origin bottom-left),
+  the same sizes `DocInfo.pages` reports; the engine turns them into the page's own coordinates
+  and turns text and pictures so they show upright on rotated pages (Task 13).
+
+### 5. The PDF page and Edit PDF (Task 13)
+
+- The engine starts on the first PDF call, not at startup. pdfium.dll loads from next to
+  `brisk.exe`; debug builds fall back to `C:/brisk-build/pdfium/bin/pdfium.dll`.
+  `scripts/bundle.ps1` copies it into the release bundle.
+- Engine calls run in order on one bridge thread; results go back to the UI thread with a posted
+  task. The page's busy note shows when a call takes over 300 ms.
+- Open, Merge and Images to PDF use `BrowserHost::run_file_dialog` (filters `PDF files|.pdf` and
+  `Pictures|.png;.jpg;.jpeg;.webp`); Save as uses its SAVE mode.
+- Each PDF page owns its documents; a message naming another page's document is ignored. A page
+  reload (`pdfReady`) or closing its tab closes them. PDF tabs never sleep, since their documents
+  live only in memory.
+- Edit PDF: `on_resource_response` marks a tab `isPdf` from its main-frame mime type, and every
+  later main-frame response clears it. `BrowserHost::start_download(url)` then fetches the file
+  with the tab's cookies; `on_before_download` recognises the URL and saves without a dialog to
+  `%LOCALAPPDATA%\Brisk\tmp\`, and `on_download_updated` opens a new PDF tab with it when it
+  completes. `tmp\` is emptied at start, and a handed-over file is deleted once read.
+- Merging protected files isn't offered: open the protected file on its own, then use Add PDFs.

@@ -1,0 +1,32 @@
+# Brisk list: dating sites and apps.
+# One domain per line; a domain also covers its subdomains.
+tinder.com
+gotinder.com
+bumble.com
+hinge.co
+match.com
+okcupid.com
+pof.com
+plentyoffish.com
+badoo.com
+grindr.com
+weareher.com
+happn.com
+zoosk.com
+eharmony.com
+coffeemeetsbagel.com
+meetic.com
+meetic.es
+meetic.fr
+lovoo.com
+feeld.co
+jdate.com
+christianmingle.com
+elitesingles.com
+parship.com
+tagged.com
+skout.com
+mocospace.com
+meetme.com
+taimi.com
+ourtime.com

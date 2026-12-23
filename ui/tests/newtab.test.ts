@@ -41,3 +41,17 @@ test("empty history shows only the search box", () => {
   expect(root.querySelector<HTMLElement>(".tiles")!.hidden).toBe(true);
   expect(root.querySelector("input.search")).not.toBeNull();
 });
+
+test("hint shown once and close sends hideToolsHint", () => {
+  const { root, sent, page } = setup();
+  page.mostVisited([], false);
+  expect(root.querySelector(".toolshint")).toBeNull();
+  page.mostVisited([], true);
+  const hint = root.querySelector<HTMLElement>(".toolshint")!;
+  expect(hint.textContent).toContain("Notes, Reminders, Draw and PDF are up in the top bar.");
+  hint.querySelector<HTMLButtonElement>("button")!.click();
+  expect(sent).toEqual([{ type: "hideToolsHint" }]);
+  expect(root.querySelector(".toolshint")).toBeNull();
+  page.mostVisited([], true);
+  expect(root.querySelector(".toolshint")).toBeNull();
+});

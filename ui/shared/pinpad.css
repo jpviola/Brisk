@@ -1,0 +1,17 @@
+.pinpad { display: grid; gap: var(--s-3); justify-items: center; margin: var(--s-2) auto 0; width: 208px; }
+.pinpad .pin {
+  width: 100%; height: var(--field-h); padding: 0 var(--s-3); text-align: center; letter-spacing: 0.4em;
+  font: 600 22px/1 var(--font-ui); color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--r-sm); outline: none;
+  transition: border-color var(--m-field) var(--ease), box-shadow var(--m-field) var(--ease);
+}
+.pinpad .pin:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
+.pinpad .keys { display: grid; grid-template-columns: repeat(3, 64px); gap: var(--s-2); }
+.pinpad .keys button {
+  height: var(--btn-h); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  color: var(--text); font: 500 18px/1 var(--font-ui); cursor: pointer;
+}
+.pinpad .digit[data-digit="0"] { grid-column: 2; }
+.pinpad .submit { width: 100%; }
+.error { color: var(--danger); min-height: 1.5em; margin: var(--s-2) 0 0; }
+@media (prefers-color-scheme: dark) { .error { color: #F08A7E; } }

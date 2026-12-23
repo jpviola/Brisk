@@ -2,7 +2,7 @@
 //! SafeSearch and the YouTube restricted-mode header. Runs on CEF's IO thread.
 
 use super::Role;
-use brisk_core::family::matcher::{Filter, Verdict};
+use brisk_core::family::matcher::{BlockReason, Filter, Verdict};
 use brisk_core::family::safesearch::{enforce_safe_search, youtube_restrict_header};
 use brisk_core::tabs::TabId;
 use cef::*;
@@ -26,15 +26,15 @@ const DEAD_END: &str = "https://blocked.invalid/";
 pub enum RequestDecision {
     Continue { header: Option<(&'static str, &'static str)> },
     Redirect(String),
-    BlockPage(String),
+    BlockPage(String, BlockReason),
     Cancel,
 }
 
 /// What to do with one request: blocked → block screen (main frame) or cancel;
 /// a search page that isn't strict → redirect; otherwise continue (YouTube gets its header).
 pub fn decide(filter: &Filter, url: &str, is_main_frame: bool, now_ms: u64) -> RequestDecision {
-    if let Verdict::Block { domain } = filter.check(url, is_main_frame, now_ms) {
-        return if is_main_frame { RequestDecision::BlockPage(domain) } else { RequestDecision::Cancel };
+    if let Verdict::Block { domain, reason } = filter.check(url, is_main_frame, now_ms) {
+        return if is_main_frame { RequestDecision::BlockPage(domain, reason) } else { RequestDecision::Cancel };
     }
     if let Some(strict) = enforce_safe_search(url) {
         return RequestDecision::Redirect(strict);
@@ -78,15 +78,28 @@ wrap_resource_request_handler! {
                     request.set_url(Some(&CefString::from(to.as_str())));
                     ReturnValue::CONTINUE
                 }
-                RequestDecision::BlockPage(domain) => {
+                RequestDecision::BlockPage(domain, reason) => {
                     // Normally caught earlier in on_before_browse; this covers anything else.
                     if let (Role::Content, Some(tab)) = (self.role, self.tab) {
-                        post_block_page(tab, domain);
+                        post_block_page(tab, url, domain, reason);
                     }
                     ReturnValue::CANCEL
                 }
                 RequestDecision::Cancel => ReturnValue::CANCEL,
             }
+        }
+        fn on_resource_response(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            response: Option<&mut Response>,
+        ) -> ::std::os::raw::c_int {
+            let main = request.is_some_and(|r| r.resource_type() == ResourceType::MAIN_FRAME);
+            if let (true, Role::Content, Some(tab), Some(response)) = (main, self.role, self.tab, response) {
+                post_main_frame_response(tab, CefString::from(&response.mime_type()).to_string());
+            }
+            0
         }
         fn on_resource_redirect(
             &self,
@@ -100,9 +113,9 @@ wrap_resource_request_handler! {
             let main = request.is_some_and(|r| r.resource_type() == ResourceType::MAIN_FRAME);
             match decide_now(&new_url.to_string(), main) {
                 RequestDecision::Redirect(to) => *new_url = CefString::from(to.as_str()),
-                RequestDecision::BlockPage(domain) => {
+                RequestDecision::BlockPage(domain, reason) => {
                     if let (Role::Content, Some(tab)) = (self.role, self.tab) {
-                        post_block_page(tab, domain);
+                        post_block_page(tab, new_url.to_string(), domain, reason);
                     }
                     *new_url = CefString::from(DEAD_END);
                 }
@@ -114,20 +127,42 @@ wrap_resource_request_handler! {
 }
 
 /// Shows the block screen in `tab` (from any thread).
-pub fn post_block_page(tab: TabId, domain: String) {
-    let mut task = ShowBlockPage::new(tab, domain);
+pub fn post_block_page(tab: TabId, url: String, domain: String, reason: BlockReason) {
+    let mut task = ShowBlockPage::new(tab, url, domain, reason);
     post_task(ThreadId::UI, Some(&mut task));
+}
+
+/// Tells the controller a tab's main frame got a response of type `mime` (from any thread).
+fn post_main_frame_response(tab: TabId, mime: String) {
+    let mut task = MainFrameResponse::new(tab, mime);
+    post_task(ThreadId::UI, Some(&mut task));
+}
+
+wrap_task! {
+    struct MainFrameResponse {
+        tab: TabId,
+        mime: String,
+    }
+    impl Task {
+        fn execute(&self) {
+            if let Some(c) = crate::controller::current() {
+                c.on_main_frame_response(self.tab, &self.mime);
+            }
+        }
+    }
 }
 
 wrap_task! {
     struct ShowBlockPage {
         tab: TabId,
+        url: String,
         domain: String,
+        reason: BlockReason,
     }
     impl Task {
         fn execute(&self) {
             if let Some(c) = crate::controller::current() {
-                c.show_block_page(self.tab, &self.domain);
+                c.show_block_page(self.tab, &self.url, &self.domain, self.reason);
             }
         }
     }
@@ -144,7 +179,7 @@ mod tests {
 
     #[test]
     fn main_frame_block_shows_page() {
-        assert_eq!(decide(&filter(), "https://www.adult.example/x", true, 0), RequestDecision::BlockPage("www.adult.example".into()));
+        assert_eq!(decide(&filter(), "https://www.adult.example/x", true, 0), RequestDecision::BlockPage("www.adult.example".into(), BlockReason::Adult));
     }
 
     #[test]

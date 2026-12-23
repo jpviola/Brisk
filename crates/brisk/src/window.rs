@@ -1,8 +1,11 @@
-//! The browser window: a 76 DIP spacer above the tab views, with the top bar
-//! (brisk://ui/) as a full-width overlay on top. The overlay grows over the page
-//! while suggestions are open (browser views can't be transparent; see docs/cef-notes.md).
+//! The browser window: a 76 DIP spacer above a horizontal body (the tab views,
+//! then the side panel), with the top bar (brisk://ui/) as a full-width overlay on
+//! top. The overlay grows over the page while suggestions are open (browser views
+//! can't be transparent; see docs/cef-notes.md).
 
 use crate::handlers::{BriskClient, PendingLoad, Role};
+use crate::panel::SidePanel;
+use brisk_core::protocol::PanelTool;
 use brisk_core::tabs::TabId;
 use cef::*;
 use std::cell::{Cell, RefCell};
@@ -31,12 +34,38 @@ struct Content {
 
 pub struct BriskWindow {
     window: Window,
-    layout: Option<BoxLayout>,
+    /// Below the spacer: tab views (flex 1) and the side panel (flex 0), side by side.
+    body: Panel,
+    body_layout: Option<BoxLayout>,
+    panel: SidePanel,
     spacer: Panel,
     ui: BrowserView,
     overlay: Option<OverlayController>,
     contents: RefCell<Vec<Content>>,
     ui_height: Cell<u32>,
+}
+
+/// Speed-B window icons (made by scripts/make-icons.py), as (scale factor, PNG).
+/// The small icon (title bar) is 16 DIP; the app icon (taskbar, Alt+Tab) is 32 DIP.
+const WINDOW_ICON: &[(f32, &[u8])] = &[
+    (1.0, include_bytes!("../assets/icon/brisk-16.png")),
+    (1.5, include_bytes!("../assets/icon/brisk-24.png")),
+    (2.0, include_bytes!("../assets/icon/brisk-32.png")),
+];
+const APP_ICON: &[(f32, &[u8])] = &[
+    (1.0, include_bytes!("../assets/icon/brisk-32.png")),
+    (1.5, include_bytes!("../assets/icon/brisk-48.png")),
+    (2.0, include_bytes!("../assets/icon/brisk-64.png")),
+];
+
+fn icon_image(pngs: &[(f32, &[u8])]) -> Option<Image> {
+    let image = image_create()?;
+    for (scale, png) in pngs {
+        if image.add_png(*scale, Some(png)) == 0 {
+            crate::log(&format!("window icon: PNG at scale {scale} rejected"));
+        }
+    }
+    Some(image)
 }
 
 fn alloy_settings() -> BrowserSettings {
@@ -84,8 +113,9 @@ impl BriskWindow {
         };
         let mut v = View::from(&view);
         v.set_visible(0);
-        self.window.add_child_view(Some(&mut v));
-        if let Some(layout) = &self.layout {
+        // Before the side panel, which stays the body's last child.
+        self.body.add_child_view_at(Some(&mut v), 0);
+        if let Some(layout) = &self.body_layout {
             layout.set_flex_for_view(Some(&mut v), 1);
         }
         self.contents.borrow_mut().push(Content { id, view, pending });
@@ -106,7 +136,7 @@ impl BriskWindow {
             let Some(i) = contents.iter().position(|c| c.id == id) else { return };
             contents.remove(i)
         };
-        self.window.remove_child_view(Some(&mut View::from(&removed.view)));
+        self.body.remove_child_view(Some(&mut View::from(&removed.view)));
         self.window.layout();
     }
 
@@ -154,6 +184,33 @@ impl BriskWindow {
         if let Some(frame) = c.view.browser().and_then(|b| b.main_frame()) {
             frame.load_url(Some(&CefString::from(url)));
         }
+    }
+
+    /// Opens the side panel on `tool`, or closes it if it shows `tool`; returns the open tool.
+    pub fn toggle_panel(&self, tool: PanelTool) -> Option<PanelTool> {
+        self.panel.toggle(tool)
+    }
+
+    /// Opens the side panel on `tool`, whatever it showed before.
+    pub fn show_panel(&self, tool: PanelTool) {
+        self.panel.open(tool);
+    }
+
+    /// Restores the window if minimized and brings it to the front.
+    pub fn bring_to_front(&self) {
+        if self.window.is_minimized() == 1 {
+            self.window.restore();
+        }
+        self.window.activate();
+    }
+
+    pub fn panel_open(&self) -> Option<PanelTool> {
+        self.panel.is_open()
+    }
+
+    /// The side panel's browser, once it has been opened.
+    pub fn panel_browser(&self) -> Option<Browser> {
+        self.panel.browser()
     }
 
     /// Sets the top bar overlay's height (76 at rest, taller while suggestions are open).
@@ -214,6 +271,12 @@ wrap_window_delegate! {
             let Some(window) = window else { return };
             let Some(ui) = self.ui.borrow_mut().take() else { return };
             window.set_title(Some(&CefString::from("Brisk")));
+            if let Some(mut icon) = icon_image(WINDOW_ICON) {
+                window.set_window_icon(Some(&mut icon));
+            }
+            if let Some(mut icon) = icon_image(APP_ICON) {
+                window.set_window_app_icon(Some(&mut icon));
+            }
             let layout = window.set_to_box_layout(Some(&BoxLayoutSettings {
                 horizontal: 0,
                 cross_axis_alignment: AxisAlignment::STRETCH,
@@ -222,6 +285,16 @@ wrap_window_delegate! {
             let mut spacer_delegate = SpacerDelegate::new();
             let Some(spacer) = panel_create(Some(&mut spacer_delegate)) else { return };
             window.add_child_view(Some(&mut View::from(&spacer)));
+            let Some(body) = panel_create(None) else { return };
+            let body_layout = body.set_to_box_layout(Some(&BoxLayoutSettings {
+                horizontal: 1,
+                cross_axis_alignment: AxisAlignment::STRETCH,
+                ..Default::default()
+            }));
+            window.add_child_view(Some(&mut View::from(&body)));
+            if let Some(layout) = &layout {
+                layout.set_flex_for_view(Some(&mut View::from(&body)), 1);
+            }
             window.show();
             // The overlay goes on after the child views; it can take focus (typing).
             let overlay = window.add_overlay_view(Some(&mut View::from(&ui)), DockingMode::CUSTOM, 1);
@@ -230,7 +303,9 @@ wrap_window_delegate! {
             }
             let bw = Rc::new(BriskWindow {
                 window: window.clone(),
-                layout,
+                panel: SidePanel::new(body.clone()),
+                body,
+                body_layout,
                 spacer,
                 ui,
                 overlay,
@@ -258,6 +333,31 @@ wrap_window_delegate! {
 
         fn window_runtime_style(&self) -> RuntimeStyle {
             RuntimeStyle::ALLOY
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Width and height from a PNG's IHDR chunk.
+    fn png_size(png: &[u8]) -> Option<(u32, u32)> {
+        if png.len() < 24 || &png[..8] != b"\x89PNG\r\n\x1a\n" || &png[12..16] != b"IHDR" {
+            return None;
+        }
+        let w = u32::from_be_bytes(png[16..20].try_into().ok()?);
+        let h = u32::from_be_bytes(png[20..24].try_into().ok()?);
+        Some((w, h))
+    }
+
+    #[test]
+    fn icons_are_pngs_of_the_right_size() {
+        for (base, set) in [(16.0, WINDOW_ICON), (32.0, APP_ICON)] {
+            for (scale, png) in set {
+                let px = (base * scale) as u32;
+                assert_eq!(png_size(png), Some((px, px)), "scale {scale} of the {base} DIP icon");
+            }
         }
     }
 }

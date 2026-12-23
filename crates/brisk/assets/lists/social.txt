@@ -1,0 +1,19 @@
+# Brisk social media list: one site per line, "Label: domain domain ...".
+# The first domain is the site's id (it names the parent's switch). A domain also covers its
+# subdomains. Shared CDNs used by other sites (e.g. fbcdn.net, also used by Instagram) are left
+# out so switching one site off doesn't break another.
+TikTok: tiktok.com tiktokv.com tiktokcdn.com tiktokcdn-us.com tiktokw.us musical.ly
+Instagram: instagram.com cdninstagram.com ig.me
+Snapchat: snapchat.com sc-cdn.net snapkit.com
+Facebook: facebook.com fb.com fb.me facebook.net fbsbx.com messenger.com m.me
+X (Twitter): x.com twitter.com twimg.com t.co
+Threads: threads.net threads.com
+Discord: discord.com discord.gg discordapp.com discordapp.net discord.media
+Reddit: reddit.com redd.it redditmedia.com redditstatic.com reddituploads.com
+Tumblr: tumblr.com
+BeReal: bereal.com bere.al
+Pinterest: pinterest.com pinimg.com pin.it pinterest.co.uk pinterest.es pinterest.fr pinterest.de pinterest.ca pinterest.com.mx pinterest.com.au
+WhatsApp Web: whatsapp.com whatsapp.net wa.me
+Telegram Web: telegram.org t.me telegram.me
+Twitch: twitch.tv ttvnw.net jtvnw.net
+Bluesky: bsky.app bsky.social

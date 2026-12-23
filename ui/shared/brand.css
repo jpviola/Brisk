@@ -1,0 +1,188 @@
+/* Brisk brand tokens (approved 2026-12-22; see docs/superpowers/specs/2026-12-22-brisk-lite-design.md).
+   Neutrals dominate; teal is for the logo, active tab, progress, selection and one primary action
+   per screen; lime only as a spice on dark surfaces. No gradients. */
+
+/* Allo (SIL OFL 1.1, Josh Puckett), bundled: pages never load fonts from the internet.
+   One variable file with weight 100-900, roundness (ROND 0-100) and optical size (14-32). */
+@font-face {
+  font-family: "Allo";
+  src: url("../node_modules/allo-font/fonts/webfonts/AlloVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --brisk-teal: #0FA38A;
+  --action: #0B7F6C;
+  --pressed: #086657;
+  --tint: #E6F7F3;
+  --lime: #C6F36A;
+  --ink: #0B1220;
+  --graphite: #151D2B;
+  --slate: #2A3545;
+  --mist: #DDE5EE;
+  --cloud: #F6F8FA;
+  --white: #FFFFFF;
+  --muted: #5A6676;
+  --danger: #C0392B;
+  --warning: #B7791F;
+  --success: #2E7D5B;
+  --focus-light: #0B7F6C;
+  --focus-dark: #C6F36A;
+
+  /* Semantic roles (light). */
+  --bg: var(--cloud);
+  --surface: var(--white);
+  --text: var(--ink);
+  --text-muted: var(--muted);
+  --border: var(--mist);
+  --hover: rgba(11, 18, 32, 0.06);
+  --selected: var(--tint);
+  --focus: var(--focus-light);
+  --on-action: var(--white);
+
+  --font-ui: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Allo", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  /* Roundness: sharp in the browser's chrome, softer for brand moments. */
+  --rond-chrome: 10;
+  --rond-brand: 40;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--ink);
+    --surface: var(--graphite);
+    --text: var(--cloud);
+    --text-muted: var(--mist);
+    --border: var(--slate);
+    --hover: rgba(246, 248, 250, 0.08);
+    --selected: color-mix(in srgb, var(--brisk-teal) 22%, var(--graphite));
+    --focus: var(--focus-dark);
+  }
+}
+
+/* Optical size follows the font size; SS02 tells I, l, 1 and O, 0 apart (addresses, tab titles). */
+html {
+  font-optical-sizing: auto;
+  font-feature-settings: "ss02" 1;
+  font-variation-settings: "ROND" var(--rond-chrome);
+}
+h1, h2, .wordmark { font-variation-settings: "ROND" var(--rond-brand); }
+
+*:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Shared controls: one button pair, one field, one card hover, one press, for every page.
+   Motion numbers follow the design-taste motion spec: hover 150ms in / 120ms out, press 90ms,
+   transform, scale, opacity and colours only, no overshoot. */
+:root {
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-field: 140ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  /* One radius scale: controls, panels and cards, page frames. */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  /* One spacing scale. */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
+  --btn-h: 44px;
+  --field-h: 48px;
+  --ring: color-mix(in srgb, var(--focus) 28%, transparent);
+}
+
+.btn-primary,
+.btn-quiet {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--btn-h);
+  padding: 0 var(--s-5);
+  border-radius: var(--r-sm);
+  font: 600 16px var(--font-ui);
+  cursor: pointer;
+  transition: background-color var(--m-out) var(--ease), border-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.btn-primary {
+  border: 0;
+  background: var(--action);
+  color: var(--on-action);
+}
+.btn-quiet {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.btn-primary:disabled,
+.btn-quiet:disabled { opacity: 0.45; cursor: default; }
+
+/* Pressable keys that aren't buttons of the pair (PIN keys) share the press. */
+.press { transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease); }
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled),
+  .btn-quiet:hover:not(:disabled) {
+    transform: translateY(-1px);
+    transition-duration: var(--m-in);
+  }
+  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 86%, var(--ink)); }
+  .btn-quiet:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--surface) 92%, var(--text));
+    border-color: color-mix(in srgb, var(--border) 60%, var(--text));
+  }
+  .press:hover:not(:disabled) { background: color-mix(in srgb, var(--surface) 92%, var(--text)); transition-duration: var(--m-in); }
+}
+.btn-primary:active:not(:disabled),
+.btn-quiet:active:not(:disabled),
+.press:active:not(:disabled) {
+  transform: translateY(1px) scale(.985);
+  transition-duration: var(--m-press);
+}
+.btn-primary:active:not(:disabled) { background: var(--pressed); }
+
+/* One field: the action border and a soft 3px ring on focus. */
+.field {
+  height: var(--field-h);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px var(--font-ui);
+  outline: none;
+  transition: border-color var(--m-field) var(--ease), box-shadow var(--m-field) var(--ease);
+}
+.field:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
+
+/* A card that is one big control (new-tab tiles, setup's age cards) lifts 2px and its border darkens. */
+.lift {
+  transition: transform var(--m-out) var(--ease), border-color var(--m-out) var(--ease), box-shadow var(--m-out) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--border) 50%, var(--text));
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 10%, transparent);
+    transition-duration: 180ms;
+  }
+  .lift:hover .arrow { transform: translateX(3px); transition-duration: var(--m-in); }
+}
+.arrow { flex: none; transition: transform var(--m-out) var(--ease); }
+
+/* Reduced motion: colours still change; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary, .btn-quiet, .press, .lift, .arrow, .field { transition-property: background-color, border-color, color, box-shadow; }
+  .btn-primary:hover, .btn-quiet:hover, .lift:hover, .lift:hover .arrow,
+  .btn-primary:active, .btn-quiet:active, .press:active { transform: none !important; }
+}
+
+/* The "Brisk" wordmark next to the Speed-B symbol. */
+.wordmark {
+  font: 700 22px var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.lockup { display: inline-flex; align-items: center; gap: 10px; }
