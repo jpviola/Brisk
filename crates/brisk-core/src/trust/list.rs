@@ -228,4 +228,20 @@ both.org mixed educational\nnotags.org\nnasa.gov positive\n";
             }
         }
     }
+
+    /// Whole domains that host pages nobody at Brisk looked at (staff and student pages,
+    /// forums, all of a broadcaster's news) are never rated; a curated subdomain may be.
+    #[test]
+    fn broad_domains_are_not_rated() {
+        let r = Ratings::parse(SHIPPED).unwrap();
+        for host in ["mit.edu", "web.mit.edu", "stanford.edu", "harvard.edu", "yale.edu", "princeton.edu", "berkeley.edu",
+            "caltech.edu", "colorado.edu", "utah.edu", "purdue.edu", "ox.ac.uk", "cam.ac.uk", "ucl.ac.uk", "imperial.ac.uk",
+            "ethz.ch", "utoronto.ca", "mozilla.org", "addons.mozilla.org", "bbc.co.uk", "pbs.org",
+            "encyclopedia.com", "phys.org", "sparknotes.com"] {
+            assert!(!matches!(r.lookup(host), Rating::Rated(_)), "{host} must not be rated as a whole");
+        }
+        for host in ["ocw.mit.edu", "scratch.mit.edu", "developer.mozilla.org", "plato.stanford.edu", "phet.colorado.edu"] {
+            assert!(matches!(r.lookup(host), Rating::Rated(_)), "{host} is a curated subdomain");
+        }
+    }
 }

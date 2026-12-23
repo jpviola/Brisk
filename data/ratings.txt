@@ -14,7 +14,6 @@ wiktionary.org educational
 wikibooks.org educational
 wikisource.org educational
 britannica.com educational
-encyclopedia.com educational
 worldhistory.org educational
 merriam-webster.com educational
 cambridge.org educational
@@ -137,7 +136,6 @@ newscientist.com educational
 sciencenews.org educational
 snexplores.org educational
 quantamagazine.org educational
-phys.org educational
 eurekalert.org educational
 frontiersin.org educational
 plos.org educational
@@ -165,24 +163,17 @@ allaboutbirds.org educational
 zooniverse.org educational
 mayoclinic.org educational
 
-# == Universities and open courses ==
+# == Open courses (a university's curated learning site, never its whole domain) ==
 # source: hand-picked by Brisk
-mit.edu educational
-stanford.edu educational
-harvard.edu educational
-yale.edu educational
-princeton.edu educational
-berkeley.edu educational
-caltech.edu educational
-colorado.edu educational
-utah.edu educational
-purdue.edu educational
-ox.ac.uk educational
-cam.ac.uk educational
-ucl.ac.uk educational
-imperial.ac.uk educational
-ethz.ch educational
-utoronto.ca educational
+ocw.mit.edu educational
+cs50.harvard.edu educational
+oyc.yale.edu educational
+plato.stanford.edu educational
+iep.utm.edu educational
+phet.colorado.edu educational
+learn.genetics.utah.edu educational
+owl.purdue.edu educational
+hyperphysics.phy-astr.gsu.edu educational
 open.edu educational
 openstax.org educational
 coursera.org educational
@@ -205,7 +196,7 @@ csunplugged.org educational
 codecademy.com educational
 freecodecamp.org educational
 w3schools.com educational
-mozilla.org educational
+developer.mozilla.org educational
 python.org educational
 rust-lang.org educational
 raspberrypi.org educational
@@ -252,7 +243,6 @@ poets.org educational
 folger.edu educational
 shakespeare.org.uk educational
 litcharts.com educational
-sparknotes.com educational
 icivics.org educational
 constitutioncenter.org educational
 oyez.org educational
@@ -297,11 +287,6 @@ musiclab.chromeexperiments.com educational family-friendly
 rangerrick.org educational family-friendly
 dogonews.com educational family-friendly
 funkidslive.com educational family-friendly
-
-# == Broadcasters' learning sites ==
-# source: hand-picked by Brisk
-pbs.org educational
-bbc.co.uk educational
 
 # == Online safety for families ==
 # source: hand-picked by Brisk
