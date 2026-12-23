@@ -53,7 +53,7 @@ pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
                 && !is_pdf_message(msg)
                 && !matches!(msg, UiMessage::HideToolsHint)
         }
-        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::SuggestRating { .. } | UiMessage::AddDesktopShortcut | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf) => false,
+        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::SuggestRating { .. } | UiMessage::AddDesktopShortcut | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf | UiMessage::UpdateNow | UiMessage::UpdateLater | UiMessage::UpdateDownload) => false,
         Page::Panel => is_panel_message(msg),
         Page::Draw => is_draw_message(msg),
         Page::Pdf => is_pdf_message(msg),
@@ -722,6 +722,16 @@ mod tests {
         assert!(message_allowed(Page::TopBar, &m));
         for p in [Page::Panel, Page::NewTab, Page::Pdf, Page::Blocked, Page::Family, Page::Setup, Page::Draw] {
             assert!(!message_allowed(p, &m), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn update_messages_come_only_from_the_top_bar() {
+        for m in [UiMessage::UpdateNow, UiMessage::UpdateLater, UiMessage::UpdateDownload] {
+            assert!(message_allowed(Page::TopBar, &m), "{m:?}");
+            for page in [Page::NewTab, Page::Panel, Page::Draw, Page::Pdf, Page::Setup, Page::Family, Page::Blocked] {
+                assert!(!message_allowed(page, &m), "{page:?} {m:?}");
+            }
         }
     }
 }

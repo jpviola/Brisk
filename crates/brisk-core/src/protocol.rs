@@ -59,6 +59,12 @@ pub enum UiMessage {
     OpenTool { tool: Tool },
     /// Side panel: loaded and ready for `PanelState` and `ActivePage`.
     PanelReady,
+    /// Top bar update bar: download and install the offered version.
+    UpdateNow,
+    /// Top bar update bar: hide it for the rest of today.
+    UpdateLater,
+    /// Top bar update bar (portable copies): open the release page in a tab.
+    UpdateDownload,
     /// Side panel: open a link in a new tab after the active one (http, https and file only).
     OpenUrl { url: String },
     /// Side panel: create (`id` = `None`) or update a note. `key` is the panel's own name
@@ -283,6 +289,14 @@ pub enum RustMessage {
     PdfCompressed { before: u64, after: u64, file_name: String },
     /// To the PDF page: a slow call is running (`None` when it ends).
     PdfBusy { label: Option<String> },
+    /// To the top bar: a newer, verified version is ready (`portable`: offer the download page).
+    UpdateAvailable { version: String, notes: String, portable: bool },
+    /// To the top bar: the installer download, in whole percents.
+    UpdateProgress { percent: u8 },
+    /// To the top bar: the installer is verified and starting.
+    UpdateInstalling,
+    /// To the top bar: the download or its check failed.
+    UpdateFailed,
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -574,5 +588,20 @@ mod tests {
         assert!(v.kinds.iter().all(|k| !k.on));
         let json = serde_json::to_value(&v).unwrap();
         assert_eq!(json["kinds"][2], serde_json::json!({"id": "cults", "label": "Cults and fanatical groups", "on": false}));
+    }
+
+    #[test]
+    fn update_messages_round_trip() {
+        assert_eq!(parse_ui_message(r#"{"type":"updateNow"}"#), Some(UiMessage::UpdateNow));
+        assert_eq!(parse_ui_message(r#"{"type":"updateLater"}"#), Some(UiMessage::UpdateLater));
+        assert_eq!(parse_ui_message(r#"{"type":"updateDownload"}"#), Some(UiMessage::UpdateDownload));
+        let available = RustMessage::UpdateAvailable { version: "0.2.0".into(), notes: "n".into(), portable: false };
+        assert_eq!(
+            serde_json::to_string(&available).unwrap(),
+            r#"{"type":"updateAvailable","version":"0.2.0","notes":"n","portable":false}"#
+        );
+        assert_eq!(serde_json::to_string(&RustMessage::UpdateProgress { percent: 45 }).unwrap(), r#"{"type":"updateProgress","percent":45}"#);
+        assert_eq!(serde_json::to_string(&RustMessage::UpdateInstalling).unwrap(), r#"{"type":"updateInstalling"}"#);
+        assert_eq!(serde_json::to_string(&RustMessage::UpdateFailed).unwrap(), r#"{"type":"updateFailed"}"#);
     }
 }

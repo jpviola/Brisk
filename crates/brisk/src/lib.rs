@@ -19,6 +19,9 @@ mod panel;
 mod pdf_bridge;
 mod scheme;
 mod trust_runtime;
+mod ui_task;
+mod update_key;
+mod updater;
 mod window;
 
 use brisk_core::settings::Settings as BriskSettings;

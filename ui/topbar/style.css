@@ -93,8 +93,32 @@ button { font: inherit; color: inherit; }
   .tool.selected { color: var(--text); }
 }
 #menubutton { flex: none; }
+/* The update bar sits under the toolbar; the menu and Lens popover open below it. */
+#updatebar {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+#updatebar[hidden] { display: none; }
+#updatebar .update-text { font-weight: 600; white-space: nowrap; }
+#updatebar .update-notes { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#updatebar .update-text:last-child { flex: 1; }
+/* Same pair as the panel's form buttons: the first is the main action. */
+.update-action {
+  height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: none; color: inherit; cursor: pointer;
+  transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.update-action:hover { background: var(--hover); transition-duration: var(--m-in); }
+.update-action:first-of-type { border: 0; background: var(--action); color: var(--white); font-weight: 600; }
+.update-action:first-of-type:hover { background: var(--pressed); }
+.update-action:active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+@media (prefers-color-scheme: dark) {
+  .update-action:first-of-type { background: var(--lime); color: var(--ink); }
+  .update-action:first-of-type:hover { background: color-mix(in srgb, var(--lime) 85%, var(--white)); }
+}
+@media (prefers-reduced-motion: reduce) { .update-action:active { transform: none; } }
+
 #menu {
-  position: absolute; right: 8px; top: var(--bar-h); margin: 0; padding: 4px; list-style: none; min-width: 200px;
+  position: absolute; right: 8px; top: calc(var(--bar-h) + var(--update-h, 0px)); margin: 0; padding: 4px; list-style: none; min-width: 200px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
 }
 #menu[hidden] { display: none; }
@@ -121,7 +145,7 @@ button { font: inherit; color: inherit; }
   #lens[data-state="mixed"], #lens[data-state="unknown"] { color: var(--mist); }
 }
 #lenspop {
-  position: absolute; top: calc(var(--bar-h) - 4px); width: 320px; padding: 14px 16px;
+  position: absolute; top: calc(var(--bar-h) + var(--update-h, 0px) - 4px); width: 320px; padding: 14px 16px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
 }
 #lenspop[hidden] { display: none; }

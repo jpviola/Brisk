@@ -316,6 +316,7 @@ impl Controller {
                 self.push_state();
                 self.push_panel_state();
                 self.send_badge(true);
+                crate::updater::offer();
             }
             UiMessage::NewTab
             | UiMessage::Navigate { .. }
@@ -326,6 +327,7 @@ impl Controller {
             | UiMessage::OpenTool { .. }
             | UiMessage::OpenUrl { .. }
             | UiMessage::EditPdf
+            | UiMessage::UpdateDownload
                 if self.setup.get() => {}
             UiMessage::TogglePanel { tool } => {
                 let Some(w) = self.window() else { return };
@@ -498,6 +500,13 @@ impl Controller {
                 }
             }
             UiMessage::NewTab => self.new_tab(None),
+            UiMessage::UpdateNow => crate::updater::install(),
+            UiMessage::UpdateLater => crate::updater::later(&crate::data_dir()),
+            UiMessage::UpdateDownload => {
+                if let Some(url) = crate::updater::release_page_url() {
+                    self.new_tab(Some(&url));
+                }
+            }
             UiMessage::OpenFamily => self.new_tab(Some(FAMILY_URL)),
             UiMessage::AddDesktopShortcut => match std::env::current_exe() {
                 Ok(exe) => crate::notify::add_desktop_shortcut(exe),

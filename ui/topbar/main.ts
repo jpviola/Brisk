@@ -7,6 +7,7 @@ import { speedB } from "../shared/logo";
 import { setupMenu } from "./menu";
 import { setupTools } from "./tools";
 import { setupLens } from "./lens";
+import { setupUpdateBar } from "./updatebar";
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -72,11 +73,15 @@ const lensButton = $<HTMLButtonElement>("lens");
 const lensPop = $<HTMLDivElement>("lenspop");
 /** Space below the Lens popover inside the overlay. */
 const POP_GAP = 8;
+const updateBar = setupUpdateBar($("updatebar"), send, () => updateHeight());
 
-/** The overlay grows to fit the open suggestion list, menu or Lens popover. */
+/** The overlay grows to fit the update bar and the open suggestion list, menu or Lens popover. */
 function updateHeight() {
+  const updateH = updateBar.height();
+  document.documentElement.style.setProperty("--update-h", `${updateH}px`);
   const height =
     BAR_HEIGHT +
+    updateH +
     (list.hidden ? 0 : list.offsetHeight) +
     (menu.hidden ? 0 : menu.offsetHeight) +
     (lensPop.hidden ? 0 : lensPop.offsetHeight + POP_GAP);
@@ -155,6 +160,8 @@ onMessage((msg: RustMessage) => {
       break;
     case "mostVisited":
       break;
+    default:
+      updateBar.receive(msg);
   }
 });
 
