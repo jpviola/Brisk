@@ -54,7 +54,17 @@ export type FamilyChange =
   | { type: "block"; domain: string }
   | { type: "remove"; domain: string }
   | { type: "setAgeGroup"; ageGroup: AgeGroup }
-  | { type: "setSocial"; siteId: string; on: boolean };
+  | { type: "setSocial"; siteId: string; on: boolean }
+  | { type: "setKind"; kind: KindId; on: boolean };
+
+/** The kinds of site a parent can switch (ids match Rust's `Kind`). */
+export type KindId = "dating" | "strangers" | "cults" | "esoteric" | "pseudoscience";
+
+export interface KindView {
+  id: KindId;
+  label: string;
+  on: boolean;
+}
 
 /** One social switch on the family page. */
 export interface SocialView {
@@ -74,6 +84,7 @@ export interface FamilyView {
   listUpdatedMs: number | null;
   ageGroup: AgeGroup | null;
   social: SocialView[];
+  kinds: KindView[];
 }
 
 /** Interface → Rust. */

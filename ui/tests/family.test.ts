@@ -16,6 +16,13 @@ function view(over: Partial<FamilyView> = {}): FamilyView {
       { id: "tiktok.com", label: "TikTok", on: false },
       { id: "instagram.com", label: "Instagram", on: false },
     ],
+    kinds: [
+      { id: "dating", label: "Dating", on: false },
+      { id: "strangers", label: "Chat with strangers", on: false },
+      { id: "cults", label: "Cults and fanatical groups", on: false },
+      { id: "esoteric", label: "Esoteric and new age", on: true },
+      { id: "pseudoscience", label: "Pseudo-science and paranormal", on: false },
+    ],
     ...over,
   };
 }

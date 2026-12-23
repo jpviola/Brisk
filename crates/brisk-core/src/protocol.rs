@@ -2,6 +2,7 @@
 
 use crate::family::ages::{AgeGroup, CategoryLists};
 use crate::family::config::{DnsChoice, FamilyConfig};
+use crate::family::kinds::Kind;
 use crate::storage::HistoryEntry;
 use crate::suggest::Suggestion;
 use crate::tabs::{Tab, TabId};
@@ -161,6 +162,8 @@ pub enum FamilyChange {
     /// Also resets every social switch to the new group's default.
     SetAgeGroup { age_group: AgeGroup },
     SetSocial { site_id: String, on: bool },
+    /// A switch kind of site on (allowed) or off; always-blocked kinds are ignored.
+    SetKind { kind: Kind, on: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -183,6 +186,17 @@ pub struct FamilyView {
     pub list_updated_ms: Option<u64>,
     pub age_group: Option<AgeGroup>,
     pub social: Vec<SocialView>,
+    /// The parent switches for kinds of site, in `Kind::SWITCHES` order.
+    pub kinds: Vec<KindView>,
+}
+
+/// One kind-of-site switch on the family page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KindView {
+    pub id: Kind,
+    pub label: String,
+    pub on: bool,
 }
 
 /// One social switch on the family page.
@@ -198,6 +212,7 @@ impl FamilyView {
     pub fn new(c: &FamilyConfig, cats: &CategoryLists) -> Self {
         FamilyView {
             age_group: c.age_group,
+            kinds: Kind::SWITCHES.into_iter().map(|k| KindView { id: k, label: k.label().to_string(), on: c.kind_on(k) }).collect(),
             social: cats
                 .social
                 .iter()
@@ -537,5 +552,27 @@ mod tests {
     #[test]
     fn parse_add_desktop_shortcut() {
         assert_eq!(parse_ui_message(r#"{"type":"addDesktopShortcut"}"#), Some(UiMessage::AddDesktopShortcut));
+    }
+
+    #[test]
+    fn parse_set_kind() {
+        use crate::family::kinds::Kind;
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setKind","kind":"cults","on":true}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetKind { kind: Kind::Cults, on: true } })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setKind","kind":"adult","on":true}}"#), None);
+    }
+
+    #[test]
+    fn family_view_lists_five_kinds() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Child);
+        let v = FamilyView::new(&c, &CategoryLists::default());
+        let ids: Vec<&str> = v.kinds.iter().map(|k| k.id.id()).collect();
+        assert_eq!(ids, ["dating", "strangers", "cults", "esoteric", "pseudoscience"]);
+        assert!(v.kinds.iter().all(|k| !k.on));
+        let json = serde_json::to_value(&v).unwrap();
+        assert_eq!(json["kinds"][2], serde_json::json!({"id": "cults", "label": "Cults and fanatical groups", "on": false}));
     }
 }

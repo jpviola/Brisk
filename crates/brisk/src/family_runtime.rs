@@ -314,6 +314,7 @@ impl FamilyRuntime {
                 FamilyChange::Remove { domain } => cfg.remove(&domain),
                 FamilyChange::SetAgeGroup { age_group } => cfg.set_age_group(age_group),
                 FamilyChange::SetSocial { site_id, on } => cfg.set_social(&site_id, on),
+                FamilyChange::SetKind { kind, on } => cfg.set_kind(kind, on),
             }
         }
         self.save();
@@ -623,7 +624,9 @@ mod tests {
     }
 
     fn cats() -> CategoryLists {
-        CategoryLists::parse("TikTok: tiktok.com\nReddit: reddit.com\n", "omegle.com\n", "tinder.com\n")
+        let mut c = CategoryLists::parse("TikTok: tiktok.com\nReddit: reddit.com\n", "omegle.com\n", "tinder.com\n");
+        c.kinds.add(brisk_core::family::kinds::Kind::Cults, &DomainSet::parse("cults.example"));
+        c
     }
 
     fn rt_with(name: &str, snapshot: &str) -> (FamilyRuntime, std::path::PathBuf) {
@@ -753,5 +756,19 @@ mod tests {
         assert!(!forbidden_switch("start-url"));
         assert_eq!(strip_doh_features("Foo,DnsOverHttps,Bar<Trial"), "Foo,Bar<Trial");
         assert_eq!(strip_doh_features("DnsOverHttpsUpgrade"), "");
+    }
+
+    #[test]
+    fn set_kind_rebuilds_filter() {
+        use brisk_core::family::kinds::Kind;
+        let (mut rt, dir) = rt_with("setkind", "");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        assert!(is_blocked(&rt, "https://cults.example/", 0));
+        rt.apply_change(FamilyChange::SetKind { kind: Kind::Cults, on: true });
+        assert!(!is_blocked(&rt, "https://cults.example/", 0));
+        assert!(rt.view().kinds.iter().any(|k| k.id == Kind::Cults && k.on));
+        let again = FamilyRuntime::load_with(&dir, 0, "", cats());
+        assert!(!is_blocked(&again, "https://cults.example/", 0), "the switch is saved");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
