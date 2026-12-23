@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn floor_holds_without_a_current_list() {
-        // A missing snapshot (current 0) must not let a small list replace the adult list.
+        // A missing snapshot (current 0) must not let a small list replace the pornography list.
         assert_eq!(MIN_ENTRIES, 100_000);
         assert!(!accept_update(0, &list(MIN_ENTRIES - 1)));
         assert!(!accept_update(0, &list(2000)));
