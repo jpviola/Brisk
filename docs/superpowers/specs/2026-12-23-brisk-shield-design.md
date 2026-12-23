@@ -4,7 +4,7 @@ Date: 2026-12-23. Status: draft for the owner's review.
 
 ## Intent
 
-The owner opened a news site in Brisk and saw ads. Brisk has never blocked ads: the family filter
+The owner opened a news site in Brisk (elpais.com) and saw ads. Brisk has never blocked ads: the family filter
 blocks harmful sites, not advertising. The owner asked for ad blocking "like DuckDuckGo", right
 after the installer and before the language versions.
 
@@ -17,7 +17,8 @@ site show its ads again with the PIN.
 
 ## Goals
 
-- Block ad and tracker requests on every web page, using EasyList and EasyPrivacy.
+- Block ad and tracker requests on every web page, using EasyList, EasyPrivacy and EasyList
+  Spanish.
 - Hide the empty ad boxes left behind (cosmetic hiding).
 - On for every age group from the first run, adults included, with no setup.
 - A parent, with the PIN, can switch Shield off entirely or allow ads on single sites.
@@ -53,9 +54,14 @@ site show its ads again with the PIN.
   (`bridge_renderer.rs`), the encrypted family settings (`FamilyConfig`, sealed with DPAPI).
 - Engine: Brave's `adblock` crate (0.14.x, MPL-2.0), compatible with Brisk's GPL-3.0-or-later.
 - Lists: EasyList and EasyPrivacy (`https://easylist.to/easylist/easylist.txt`,
-  `https://easylist.to/easylist/easyprivacy.txt`), dual-licensed GPL-3.0 / CC BY-SA 3.0. A
-  snapshot ships inside Brisk; credited in THIRD-PARTY-NOTICES (via `scripts/notices.py`).
-- Network rule: the two list downloads are plain HTTPS GETs with Brisk's fixed User-Agent and
+  `https://easylist.to/easylist/easyprivacy.txt`), dual-licensed GPL-3.0 / CC BY-SA 3.0, and
+  EasyList Spanish (owner, 2026-12-23; the download address linked from easylist.to). The
+  builder confirms each list's licence from its header when taking the snapshot and records it.
+  A snapshot of each ships inside Brisk; credited in THIRD-PARTY-NOTICES (via
+  `scripts/notices.py`).
+- **Regional lists follow the language versions:** each later language version adds its
+  region's EasyList companion list (French with French, and so on). Not part of this project.
+- Network rule: the three list downloads are plain HTTPS GETs with Brisk's fixed User-Agent and
   no cookies, at most weekly, like the other lists.
 - Performance budgets:
   - the request check stays under 50 µs average, family check included (measured with an
@@ -86,7 +92,13 @@ site show its ads again with the PIN.
   (script, image, frame, XHR, …). A match cancels the request (a sub-frame gets the same
   dead-end treatment as today's cancelled subresources).
 - **Main-frame navigations are never blocked by Shield.** Typing an address or following a link
-  always goes through only the family filter.
+  in the same tab always goes through only the family filter.
+- **Ad pop-ups (builder's call).** Pop-ups without a click are already blocked
+  (`life_span.rs`). For pop-ups a page opens on a click (the "click anywhere opens an ad tab"
+  trick), Shield applies EasyList's `$popup` rules in the same place: a match means the tab
+  never opens. The family filter's handling there stays first.
+- **While the engine is loading at start** (builder's call), Shield lets requests through; the
+  family filter is unaffected and still fails closed.
 - **Brisk's own pages and requests** (`brisk:` URLs, the top bar, panel, tool pages, Brisk's
   list and update downloads) are never checked by Shield.
 - **Exceptions.** Shield is skipped for a request when Shield is off, or when the tab's
@@ -115,10 +127,15 @@ site show its ads again with the PIN.
 - A snapshot of EasyList and EasyPrivacy ships inside Brisk. To keep start fast, the built
   engine is cached in the data folder in the engine's serialized form, keyed to the list
   versions and the engine version, and rebuilt when either changes or the cache doesn't load.
-- The family updater thread downloads both lists weekly (`update_if_due` pattern). A download
+- The family updater thread downloads each list weekly (`update_if_due` pattern). A download
   is accepted only if it parses and has at least half as many rules as the list it replaces
-  (the blocklist's `accept_update` rule); otherwise the current list stays and the failure is
-  logged. Accepted lists apply at the next start (builder may swap live if simple).
+  (the blocklist's `accept_update` rule), checked per list; otherwise the current list stays
+  and the failure is logged. Accepted lists apply at the next start (builder may swap live if
+  simple).
+- **Downloaded vs built-in (builder's call).** A downloaded list is used only if it is newer
+  than the built-in snapshot (by its `Last modified` / `Version` header). At load, a stored list
+  with fewer than half the rules of its built-in snapshot is ignored in favour of the snapshot,
+  so emptying the file in the data folder doesn't switch Shield off.
 
 ### What the parent sees
 
@@ -129,6 +146,7 @@ site show its ads again with the PIN.
 - **The top bar's ⋯ menu** gets "Site not working? Allow ads here…" when the active tab shows a
   web page. It opens a PIN pad (the shared `pinpad` component) titled "Allow ads on
   <site>?" with "A parent's PIN is needed." The right PIN adds the site and reloads the tab.
+  The allowance is permanent until a parent removes it (builder's call; no one-hour option).
   A wrong PIN counts toward the same lockout as the other PIN pads (`PinGuard`). The menu item
   doesn't appear on `brisk://` pages, or when Shield is off; on a site already allowed it reads
   "Ads are allowed here" and opens Family settings.
@@ -172,8 +190,9 @@ site show its ads again with the PIN.
   list, add and remove.
 - **Performance:** the 50 µs average check with family + Shield (ignored release test); warm
   start and memory measured on an optimised bundle, recorded in the checklist.
-- **Manual (owner):** a handful of news sites (including the one where the owner saw ads), a
-  video host, a site broken by Shield fixed with "Allow ads here".
+- **Manual (owner):** elpais.com first (where the owner saw ads), then a handful of other news
+  sites, a video host, an ad pop-up on click, and a site broken by Shield fixed with "Allow ads
+  here".
 
 ## Order of work
 
@@ -200,3 +219,4 @@ site show its ads again with the PIN.
 - Only a parent with the PIN can turn Shield off for a site.
 - Approach A: Brave's engine inside the existing page check.
 - The playback above (Family settings section, menu item with PIN pad, rules) "looks right".
+- Include EasyList Spanish; the site where ads showed was elpais.com.
