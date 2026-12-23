@@ -1,9 +1,17 @@
-//! Renderer side of the bridge: defines `window.brisk` in internal pages only.
+//! Renderer side of the bridge: defines `window.brisk` in internal pages only. Web pages get
+//! only Shield's capped `__briskShieldIds`, which can do nothing but hide elements in the
+//! same frame.
 
 use crate::bridge_browser::MESSAGE_NAME;
 use brisk_core::pages::bridge_page;
 use brisk_core::protocol::MAX_MESSAGE_BYTES;
+use brisk_core::shield::{IDS_MESSAGE, MAX_ID_CALLS, PAGE_MESSAGE};
 use cef::*;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+
+/// Longest class or id string passed on from one call.
+const MAX_IDS_ARG_BYTES: usize = 64 * 1024;
 
 wrap_render_process_handler! {
     pub struct BriskRenderHandler;
@@ -17,6 +25,9 @@ wrap_render_process_handler! {
             let (Some(frame), Some(context)) = (frame, context) else { return };
             let url = CefString::from(&frame.url()).to_string();
             if bridge_page(&url).is_none() {
+                if url.starts_with("https://") || url.starts_with("http://") {
+                    shield_setup(frame, context);
+                }
                 return;
             }
             let Some(global) = context.global() else { return };
@@ -44,6 +55,72 @@ wrap_render_process_handler! {
             message: Option<&mut ProcessMessage>,
         ) -> i32 {
             crate::media::answer_probe(frame, message) as i32
+        }
+    }
+}
+
+/// Defines `__briskShieldIds` (read-only, hidden from enumeration) and asks the browser
+/// process for this frame's hiding script.
+fn shield_setup(frame: &mut Frame, context: &mut V8Context) {
+    if let Some(global) = context.global() {
+        let mut handler = IdsHandler::new(Arc::new(AtomicU32::new(0)));
+        let mut f = v8_value_create_function(Some(&CefString::from("__briskShieldIds")), Some(&mut handler));
+        global.set_value_bykey(Some(&CefString::from("__briskShieldIds")), f.as_mut(), attributes(&[
+            sys::cef_v8_propertyattribute_t::V8_PROPERTY_ATTRIBUTE_READONLY,
+            sys::cef_v8_propertyattribute_t::V8_PROPERTY_ATTRIBUTE_DONTENUM,
+            sys::cef_v8_propertyattribute_t::V8_PROPERTY_ATTRIBUTE_DONTDELETE,
+        ]));
+    }
+    let mut message = process_message_create(Some(&CefString::from(PAGE_MESSAGE)));
+    if let Some(msg) = message.as_mut() {
+        frame.send_process_message(ProcessId::BROWSER, Some(msg));
+    }
+}
+
+/// The first `max` bytes of `s`, cut back to a character boundary.
+fn clip(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+wrap_v8_handler! {
+    struct IdsHandler {
+        calls: Arc<AtomicU32>,
+    }
+    impl V8Handler {
+        fn execute(
+            &self,
+            _name: Option<&CefString>,
+            _object: Option<&mut V8Value>,
+            arguments: Option<&[Option<V8Value>]>,
+            _retval: Option<&mut Option<V8Value>>,
+            _exception: Option<&mut CefString>,
+        ) -> i32 {
+            if self.calls.fetch_add(1, Ordering::Relaxed) >= MAX_ID_CALLS {
+                return 1;
+            }
+            let text = |v: &Option<V8Value>| {
+                v.as_ref().filter(|v| v.is_string() != 0).map(|v| CefString::from(&v.string_value()).to_string())
+            };
+            let Some((classes, ids)) = arguments.filter(|a| a.len() == 2).and_then(|a| Some((text(&a[0])?, text(&a[1])?))) else {
+                return 1;
+            };
+            let frame = v8_context_get_current_context().and_then(|c| c.frame());
+            let mut message = process_message_create(Some(&CefString::from(IDS_MESSAGE)));
+            if let (Some(frame), Some(msg)) = (frame, message.as_mut()) {
+                if let Some(args) = msg.argument_list() {
+                    args.set_string(0, Some(&CefString::from(clip(&classes, MAX_IDS_ARG_BYTES))));
+                    args.set_string(1, Some(&CefString::from(clip(&ids, MAX_IDS_ARG_BYTES))));
+                }
+                frame.send_process_message(ProcessId::BROWSER, Some(msg));
+            }
+            1
         }
     }
 }
@@ -87,5 +164,17 @@ wrap_v8_handler! {
             }
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clip_keeps_char_boundaries() {
+        assert_eq!(clip("abc", 2), "ab");
+        assert_eq!(clip("abc", 10), "abc");
+        assert_eq!(clip("aé", 2), "a");
     }
 }

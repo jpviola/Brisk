@@ -1,7 +1,11 @@
 //! Shield at run time: the shared ad-blocking engine and the parent's settings, read by the
 //! request check (IO thread), the pop-up check and the tabs' menu state.
 
-use brisk_core::shield::{ads_allowed_on, cache_key, choose_list, load_cached, ShieldEngine};
+use brisk_core::shield::{
+    ads_allowed_on, cache_key, choose_list, hide_style_script, load_cached, parse_class_ids, ShieldEngine, IDS_MESSAGE,
+    OBSERVER_SCRIPT, PAGE_MESSAGE,
+};
+use cef::*;
 pub use brisk_core::shield::RequestKind;
 pub use brisk_core::tabs::ShieldTab;
 use std::path::Path;
@@ -120,6 +124,67 @@ pub fn blocks_popup(url: &str, opener_url: &str) -> bool {
     with_settings(|on, allowed| applies(url, opener_url, on, allowed)) && engine.blocks_popup(url, opener_url)
 }
 
+/// The script for a frame whose script context was just created: its site's hiding rules,
+/// then (unless the page turns generic hiding off) the watcher that reports class and id
+/// names. `top_url` is the tab's page, which decides whether Shield applies at all.
+pub fn page_script(engine: &ShieldEngine, top_url: &str, frame_url: &str, on: bool, allowed: &[String]) -> Option<String> {
+    if state_for(top_url, on, allowed) != ShieldTab::On || !web(frame_url) {
+        return None;
+    }
+    let css = engine.page_css(frame_url);
+    let mut js = hide_style_script(&css.hide).unwrap_or_default();
+    if !css.generichide {
+        js.push_str(OBSERVER_SCRIPT);
+    }
+    (!js.is_empty()).then_some(js)
+}
+
+/// The script hiding the generic rules that match the class and id names a frame reported.
+pub fn ids_script(
+    engine: &ShieldEngine,
+    top_url: &str,
+    frame_url: &str,
+    classes: &str,
+    ids: &str,
+    on: bool,
+    allowed: &[String],
+) -> Option<String> {
+    if state_for(top_url, on, allowed) != ShieldTab::On || !web(frame_url) {
+        return None;
+    }
+    let css = engine.page_css(frame_url);
+    if css.generichide {
+        return None;
+    }
+    let (classes, ids) = parse_class_ids(classes, ids);
+    hide_style_script(&engine.class_id_selectors(&classes, &ids, &css.exceptions))
+}
+
+/// Handles Shield's two messages from a renderer; false for any other message. The script
+/// only ever runs in the frame that sent the message.
+pub fn handle_message(browser: Option<&mut Browser>, frame: Option<&mut Frame>, message: Option<&mut ProcessMessage>) -> bool {
+    let Some(message) = message else { return false };
+    let name = CefString::from(&message.name()).to_string();
+    if name != PAGE_MESSAGE && name != IDS_MESSAGE {
+        return false;
+    }
+    let (Some(engine), Some(frame)) = (ENGINE.get(), frame) else { return true };
+    let top = crate::handlers::resource::page_url_of(browser);
+    let frame_url = CefString::from(&frame.url()).to_string();
+    let js = if name == PAGE_MESSAGE {
+        with_settings(|on, allowed| page_script(engine, &top, &frame_url, on, allowed))
+    } else {
+        let args = message.argument_list();
+        let arg = |i| args.as_ref().map(|a| CefString::from(&a.string(i)).to_string()).unwrap_or_default();
+        let (classes, ids) = (arg(0), arg(1));
+        with_settings(|on, allowed| ids_script(engine, &top, &frame_url, &classes, &ids, on, allowed))
+    };
+    if let Some(js) = js {
+        frame.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from(frame_url.as_str())), 0);
+    }
+    true
+}
+
 /// Shield's state for a tab showing `url`.
 pub fn tab_state(url: &str) -> ShieldTab {
     with_settings(|on, allowed| state_for(url, on, allowed))
@@ -178,5 +243,40 @@ mod tests {
         let (engine, _) = load_engine(&dir);
         assert!(engine.blocks("https://0019x.com/a.js", "https://news.example/", RequestKind::Script));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const RULES: &str = "news.example##.ad-slot\n##.ad-banner\n@@||quiet.example^$generichide\n";
+
+    #[test]
+    fn page_script_hides_site_rules_and_watches_names() {
+        let e = ShieldEngine::from_lists(&[RULES]);
+        let js = page_script(&e, "https://news.example/", "https://news.example/a", true, &[]).expect("a script");
+        assert!(js.contains(".ad-slot{display:none!important}"));
+        assert!(js.contains("__briskShieldIds"));
+    }
+
+    #[test]
+    fn page_script_skips_generic_watch_with_generichide() {
+        let e = ShieldEngine::from_lists(&[RULES]);
+        assert_eq!(page_script(&e, "https://quiet.example/", "https://quiet.example/", true, &[]), None);
+    }
+
+    #[test]
+    fn nothing_for_allowed_sites_off_or_brisk_pages() {
+        let e = ShieldEngine::from_lists(&[RULES]);
+        let allowed = vec!["news.example".to_string()];
+        assert_eq!(page_script(&e, "https://news.example/", "https://news.example/", true, &allowed), None);
+        assert_eq!(page_script(&e, "https://news.example/", "https://news.example/", false, &[]), None);
+        assert_eq!(page_script(&e, "brisk://newtab/", "https://news.example/", true, &[]), None);
+        assert_eq!(ids_script(&e, "https://other.example/", "https://other.example/", "ad-banner", "", false, &[]), None);
+    }
+
+    #[test]
+    fn ids_script_hides_generic_matches_only() {
+        let e = ShieldEngine::from_lists(&[RULES]);
+        let js = ids_script(&e, "https://other.example/", "https://other.example/", "story ad-banner", "", true, &[]).expect("a script");
+        assert!(js.contains(".ad-banner{display:none!important}"));
+        assert!(!js.contains("story"));
+        assert_eq!(ids_script(&e, "https://other.example/", "https://other.example/", "story", "", true, &[]), None);
     }
 }

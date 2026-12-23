@@ -130,6 +130,87 @@ pub fn ads_allowed_on(host: &str, allowed: &[String]) -> bool {
     allowed.iter().any(|d| host == *d || host.strip_suffix(d.as_str()).is_some_and(|p| p.ends_with('.')))
 }
 
+/// The process message a web page's renderer sends when its script context is created.
+pub const PAGE_MESSAGE: &str = "brisk-shield-page";
+/// The process message carrying a page's class and id names.
+pub const IDS_MESSAGE: &str = "brisk-shield-ids";
+/// Most class names, and most ids, taken from one call.
+pub const MAX_CLASS_IDS: usize = 2000;
+/// Longer names are dropped.
+pub const MAX_NAME_CHARS: usize = 200;
+/// Calls a page may make before the rest are ignored.
+pub const MAX_ID_CALLS: u32 = 50;
+
+fn names(s: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen = HashSet::new();
+    for n in s.split_ascii_whitespace() {
+        if out.len() == MAX_CLASS_IDS {
+            break;
+        }
+        let ok = n.len() <= MAX_NAME_CHARS && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        if ok && seen.insert(n) {
+            out.push(n.to_string());
+        }
+    }
+    out
+}
+
+/// Class and id names from a page (space-separated), keeping only plain names
+/// (`[A-Za-z0-9_-]`, at most `MAX_NAME_CHARS`), without repeats, at most `MAX_CLASS_IDS` each.
+pub fn parse_class_ids(classes: &str, ids: &str) -> (Vec<String>, Vec<String>) {
+    (names(classes), names(ids))
+}
+
+/// JS that adds one `<style data-brisk-shield>` hiding `selectors`, one rule each so a bad
+/// selector can't void the rest. `None` when there is nothing to hide.
+pub fn hide_style_script(selectors: &[String]) -> Option<String> {
+    if selectors.is_empty() {
+        return None;
+    }
+    let css: String = selectors.iter().map(|s| format!("{s}{{display:none!important}}\n")).collect();
+    let css = serde_json::to_string(&css).ok()?;
+    Some(format!(
+        "(function(css){{var add=function(){{var s=document.createElement('style');\
+s.setAttribute('data-brisk-shield','');s.textContent=css;document.documentElement.appendChild(s);}};\
+if(document.documentElement){{add();}}else{{document.addEventListener('readystatechange',add,{{once:true}});}}}})({css});"
+    ))
+}
+
+/// JS that reports the page's class and id names to Brisk (now, at DOMContentLoaded and after
+/// DOM changes, 300 ms apart), each name once, so generic hiding rules can be matched.
+pub const OBSERVER_SCRIPT: &str = r#"(function(){
+if (typeof window.__briskShieldIds === "function") {
+  var send = window.__briskShieldIds, seenC = new Set(), seenI = new Set(), timer = null;
+  var scan = function () {
+    var c = [], i = [], els = document.querySelectorAll("[class],[id]");
+    for (var k = 0; k < els.length; k++) {
+      var e = els[k];
+      if (e.id && !seenI.has(e.id)) { seenI.add(e.id); i.push(e.id); }
+      var cl = e.classList;
+      for (var j = 0; cl && j < cl.length; j++) {
+        if (!seenC.has(cl[j])) { seenC.add(cl[j]); c.push(cl[j]); }
+      }
+    }
+    if (c.length || i.length) send(c.join(" "), i.join(" "));
+  };
+  var later = function () {
+    if (timer) return;
+    timer = setTimeout(function () { timer = null; scan(); }, 300);
+  };
+  var watch = function () {
+    scan();
+    new MutationObserver(later).observe(document.documentElement,
+      { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "id"] });
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", watch, { once: true });
+  } else {
+    watch();
+  }
+}
+})();"#;
+
 /// Rules in a list: non-empty lines that are not comments (`!`) or the `[Adblock ...]` header.
 pub fn rule_count(list: &str) -> usize {
     list.lines()
@@ -356,5 +437,39 @@ news.example#@#.ad-banner
         assert!(!ads_allowed_on("notelpais.com", &allowed));
         assert!(!ads_allowed_on("elpais.com.evil.example", &allowed));
         assert!(!ads_allowed_on("elpais.com", &[]));
+    }
+
+    #[test]
+    fn class_id_input_is_capped() {
+        let many: Vec<String> = (0..5000).map(|i| format!("c{i}")).collect();
+        let (classes, _) = parse_class_ids(&many.join(" "), "");
+        assert_eq!(classes.len(), MAX_CLASS_IDS);
+        let long = "x".repeat(MAX_NAME_CHARS + 100);
+        let (classes, ids) = parse_class_ids(&format!("ok {long} a\"b <x> a b a"), "main main side_bar-2");
+        assert_eq!(classes, vec!["ok".to_string(), "a".into(), "b".into()]);
+        assert_eq!(ids, vec!["main".to_string(), "side_bar-2".into()]);
+        let (c, i) = parse_class_ids("", "");
+        assert!(c.is_empty() && i.is_empty());
+    }
+
+    #[test]
+    fn hide_style_script_escapes() {
+        let script = hide_style_script(&[".ad".into(), "div[title=\"x</style>\"]".into()]).expect("a script");
+        assert!(script.contains("data-brisk-shield"));
+        let start = script.rfind("})(").expect("argument start") + 3;
+        let end = script.rfind(");").expect("argument end");
+        let css: String = serde_json::from_str(&script[start..end]).expect("a JSON string");
+        assert!(css.contains(".ad{display:none!important}"));
+        assert!(css.contains("div[title=\"x</style>\"]{display:none!important}"));
+    }
+
+    #[test]
+    fn no_selectors_no_script() {
+        assert_eq!(hide_style_script(&[]), None);
+    }
+
+    #[test]
+    fn observer_script_guards_the_function() {
+        assert!(OBSERVER_SCRIPT.contains("typeof window.__briskShieldIds === \"function\""));
     }
 }
