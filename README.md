@@ -80,14 +80,14 @@ run all tests and the manual checklist, and commit the bump on its own.
 ## Ratings list
 
 `data/ratings.txt` is Brisk's hand-picked list of rated sites (CC BY 4.0). It is built into
-`brisk.exe`, and installed copies check weekly for a newer copy at
+`brisk.dll`, and installed copies check weekly for a newer copy at
 `https://raw.githubusercontent.com/jpviola/Brisk/main/data/ratings.txt`. That download sends
 nothing about the user: no cookies, no identifier, and the same User-Agent for everyone,
 `Brisk/<version> (+https://github.com/jpviola/Brisk)` (the blocklist download uses it too). A
-download replaces the list only if at most 1% of its lines are unreadable and it has at least
-half as many sites as the built-in list. The release bundle script refuses to build while the
-list says `# status: draft`: the owner reviews it and changes that line to
-`# status: approved YYYY-MM-DD`.
+download replaces the list only if it is marked approved, at most 1% of its lines are
+unreadable, and it has at least half as many sites as the built-in list. The release bundle
+script refuses to build until the list carries the line `# status: approved YYYY-MM-DD`, which
+the owner sets after reviewing it.
 
 ## Notices
 

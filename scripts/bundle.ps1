@@ -11,8 +11,8 @@ function Invoke-Step([string]$name, [scriptblock]$cmd) {
 }
 
 # The ratings list is built into Brisk: a release ships only an owner-approved list.
-if (Select-String -Path (Join-Path $root 'data/ratings.txt') -Pattern '^# status: draft\s*$' -Quiet) {
-    Write-Output 'data/ratings.txt is a draft: the owner must review it and change the line to "# status: approved YYYY-MM-DD" before a release bundle.'
+if (-not (Select-String -Path (Join-Path $root 'data/ratings.txt') -Pattern '^# status: approved \d{4}-\d{2}-\d{2}\s*$' -Quiet)) {
+    Write-Output 'data/ratings.txt is not approved: the owner must review it and set the line "# status: approved YYYY-MM-DD" before a release bundle.'
     exit 1
 }
 
