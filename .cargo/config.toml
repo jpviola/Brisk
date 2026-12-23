@@ -1,3 +1,7 @@
 [build]
 # Keep large build output out of OneDrive.
 target-dir = "C:/brisk-build/target"
+
+[env]
+# The prebuilt PDFium that brisk-pdf's tests bind to (fetched by scripts/dev-env.ps1).
+PDFIUM_DYNAMIC_LIB_PATH = "C:/brisk-build/pdfium/bin/pdfium.dll"

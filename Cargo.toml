@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/brisk", "crates/brisk-core"]
+members = ["crates/brisk", "crates/brisk-core", "crates/brisk-pdf"]
 
 [workspace.package]
 edition = "2021"
