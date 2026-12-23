@@ -113,14 +113,20 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     return l;
   }
 
-  function siteList(s: HTMLElement, sites: string[], add: (d: string) => FamilyChange, placeholder: string) {
+  function siteList(
+    s: HTMLElement,
+    sites: string[],
+    add: (d: string) => FamilyChange,
+    placeholder: string,
+    removeChange: (d: string) => FamilyChange = (domain) => ({ type: "remove", domain }),
+  ) {
     const ul = el("ul", "sites");
     for (const d of sites) {
       const li = el("li");
       const remove = el("button", "btn-quiet remove", "Remove");
       remove.type = "button";
       remove.setAttribute("aria-label", `Remove ${d}`);
-      remove.addEventListener("click", () => change({ type: "remove", domain: d }));
+      remove.addEventListener("click", () => change(removeChange(d)));
       li.append(el("span", "site", d), remove);
       ul.append(li);
     }
@@ -221,6 +227,23 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     localInput.addEventListener("change", () => change({ type: "setLocalBlocking", on: localInput.checked }));
     ll.append(localInput, el("span", undefined, "Block sites on Brisk's lists of harmful sites"));
     local.append(ll);
+
+    // Shield: ads and trackers.
+    const ads = section(main, "Ads and trackers");
+    const al = el("label", "switch");
+    const adsInput = el("input", "shield");
+    adsInput.type = "checkbox";
+    adsInput.checked = v.shieldOn;
+    adsInput.addEventListener("change", () => change({ type: "setShield", on: adsInput.checked }));
+    al.append(adsInput, el("span", undefined, "Block ads and trackers"));
+    ads.append(al, el("h3", "subhead", "Sites where ads are allowed"));
+    siteList(
+      ads,
+      v.adsAllowed,
+      (domain) => ({ type: "allowAds", domain }),
+      "Add a site, like news.example",
+      (domain) => ({ type: "removeAds", domain }),
+    );
 
     // Allowed and blocked sites.
     siteList(section(main, "Always allowed"), v.allowed, (domain) => ({ type: "allow", domain }), "Add a site, like school.example");

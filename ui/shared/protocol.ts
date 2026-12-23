@@ -17,7 +17,12 @@ export interface Tab {
   isPdf: boolean;
   /** The Lens badge for the page, from the ratings list. */
   lens: Lens;
+  /** Shield's state for the page, for the menu's "Allow ads here" item. */
+  shield: ShieldTab;
 }
+
+/** Shield's state for a tab: none off the web, off when a parent switched it off. */
+export type ShieldTab = "none" | "off" | "on" | "allowed";
 
 /** What the Lens badge shows. `none`: not a web page, no badge. */
 export interface Lens {
@@ -55,7 +60,10 @@ export type FamilyChange =
   | { type: "remove"; domain: string }
   | { type: "setAgeGroup"; ageGroup: AgeGroup }
   | { type: "setSocial"; siteId: string; on: boolean }
-  | { type: "setKind"; kind: KindId; on: boolean };
+  | { type: "setKind"; kind: KindId; on: boolean }
+  | { type: "setShield"; on: boolean }
+  | { type: "allowAds"; domain: string }
+  | { type: "removeAds"; domain: string };
 
 /** The kinds of site a parent can switch (ids match Rust's `Kind`). */
 export type KindId = "dating" | "strangers" | "cults" | "esoteric" | "pseudoscience";
@@ -85,6 +93,8 @@ export interface FamilyView {
   ageGroup: AgeGroup | null;
   social: SocialView[];
   kinds: KindView[];
+  shieldOn: boolean;
+  adsAllowed: string[];
 }
 
 /** Interface → Rust. */
@@ -187,6 +197,7 @@ export type UiMessage =
   | { type: "updateFamily"; token: string; change: FamilyChange }
   | { type: "changePin"; token: string; newPin: string }
   | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor }
+  | { type: "allowAdsWithPin"; pin: string; domain: string }
   | { type: "openFamily" }
   | { type: "suggestRating"; domain: string }
   | { type: "addDesktopShortcut" }
@@ -245,6 +256,7 @@ export type RustMessage =
   | { type: "pinRejected"; retryAtMs: number | null }
   | { type: "pinSet" }
   | { type: "domainAllowed" }
+  | { type: "adsAllowed" }
   | { type: "panelState"; open: PanelTool | null }
   | { type: "activePage"; url: string | null; title: string }
   | { type: "pageNotes"; page: PageRef | null; thisPage: Note[]; thisSite: Note[]; unattached: Note[] }

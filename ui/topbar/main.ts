@@ -8,6 +8,7 @@ import { setupMenu } from "./menu";
 import { setupTools } from "./tools";
 import { setupLens } from "./lens";
 import { setupUpdateBar } from "./updatebar";
+import { setupAdsPin } from "./adspin";
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -74,6 +75,7 @@ const lensPop = $<HTMLDivElement>("lenspop");
 /** Space below the Lens popover inside the overlay. */
 const POP_GAP = 8;
 const updateBar = setupUpdateBar($("updatebar"), send, () => updateHeight());
+const adsPin = setupAdsPin($("adspop"), send, () => updateHeight());
 
 /** The overlay grows to fit the update bar and the open suggestion list, menu or Lens popover. */
 function updateHeight() {
@@ -84,7 +86,8 @@ function updateHeight() {
     updateH +
     (list.hidden ? 0 : list.offsetHeight) +
     (menu.hidden ? 0 : menu.offsetHeight) +
-    (lensPop.hidden ? 0 : lensPop.offsetHeight + POP_GAP);
+    (lensPop.hidden ? 0 : lensPop.offsetHeight + POP_GAP) +
+    (adsPin.height() === 0 ? 0 : adsPin.height() + POP_GAP);
   if (height !== lastHeight) {
     lastHeight = height;
     send({ type: "setUiHeight", px: height });
@@ -107,6 +110,7 @@ function renderLens() {
   if (activeId !== lensTab) {
     lensTab = activeId;
     lens.close();
+    adsPin.close();
   }
   const t = tabs.find((x) => x.id === activeId);
   lens.show(t?.lens, t?.url ?? "", ab.open || document.activeElement === address);
@@ -119,6 +123,7 @@ function render() {
   dispatch({ kind: "urlChanged", url: shownUrl(t?.url ?? "") });
   tools.editPdf(t?.isPdf ?? false);
   renderLens();
+  menuCtl.setTab(t ? { url: t.url, shield: t.shield } : null);
 }
 
 const find = setupFindBar(send);
@@ -161,7 +166,7 @@ onMessage((msg: RustMessage) => {
     case "mostVisited":
       break;
     default:
-      updateBar.receive(msg);
+      if (!adsPin.receive(msg)) updateBar.receive(msg);
   }
 });
 
@@ -188,6 +193,6 @@ click(back, () => ({ type: "back" }));
 click(forward, () => ({ type: "forward" }));
 click(reload, () => (tabs.find((t) => t.id === activeId)?.loading ? { type: "stop" } : { type: "reload" }));
 click($("newtab"), () => ({ type: "newTab" }));
-setupMenu($("menubutton"), menu, send, updateHeight);
+const menuCtl = setupMenu($("menubutton"), menu, send, updateHeight, (site) => adsPin.show(site));
 
 send({ type: "ready" });

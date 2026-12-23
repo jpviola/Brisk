@@ -23,6 +23,8 @@ function view(over: Partial<FamilyView> = {}): FamilyView {
       { id: "esoteric", label: "Esoteric and new age", on: true },
       { id: "pseudoscience", label: "Pseudo-science and paranormal", on: false },
     ],
+    shieldOn: true,
+    adsAllowed: [],
     ...over,
   };
 }
@@ -118,4 +120,28 @@ test("shows the limits and data-folder note", () => {
   const { root } = unlocked();
   expect(root.textContent).toContain("Deleting Brisk's data folder resets these settings and deletes notes, reminders and drawings.");
   expect(root.textContent).toContain("Microsoft Family Safety");
+});
+
+test("ads section shows the switch and list", () => {
+  const { root, sent } = unlocked(view({ shieldOn: true, adsAllowed: ["elpais.com"] }));
+  const card = [...root.querySelectorAll("h2")].find((h) => h.textContent === "Ads and trackers")!.parentElement!;
+  const box = [...card.querySelectorAll("label")].find((l) => l.textContent === "Block ads and trackers")!.querySelector("input")!;
+  expect(box.checked).toBe(true);
+  expect(card.textContent).toContain("Sites where ads are allowed");
+  expect(card.textContent).toContain("elpais.com");
+  box.checked = false;
+  box.dispatchEvent(new Event("change"));
+  expect(sent.pop()).toEqual({ type: "updateFamily", token: "tok", change: { type: "setShield", on: false } });
+  card.querySelector<HTMLButtonElement>('button[aria-label="Remove elpais.com"]')!.click();
+  expect(sent.pop()).toEqual({ type: "updateFamily", token: "tok", change: { type: "removeAds", domain: "elpais.com" } });
+  const input = card.querySelector<HTMLInputElement>('input[placeholder="Add a site, like news.example"]')!;
+  input.value = "news.example";
+  input.closest("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  expect(sent.pop()).toEqual({ type: "updateFamily", token: "tok", change: { type: "allowAds", domain: "news.example" } });
+});
+
+test("the always-allowed list still removes with remove", () => {
+  const { root, sent } = unlocked();
+  root.querySelector<HTMLButtonElement>('button[aria-label="Remove school.example"]')!.click();
+  expect(sent.pop()).toEqual({ type: "updateFamily", token: "tok", change: { type: "remove", domain: "school.example" } });
 });
