@@ -18,6 +18,28 @@ pub fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
         .expect("a free name")
 }
 
+/// `name` as a Windows file name stem: no reserved characters or device names, no trailing
+/// dots or spaces, at most 100 characters; "Drawing" if nothing is left.
+pub fn safe_file_name(name: &str) -> String {
+    let replaced: String = name
+        .chars()
+        .map(|c| if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') { '-' } else { c })
+        .take(100)
+        .collect();
+    let trimmed = replaced.trim().trim_end_matches(['.', ' ']).trim();
+    if trimmed.is_empty() {
+        return "Drawing".to_string();
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    let device = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (upper.len() == 4 && (upper.starts_with("COM") || upper.starts_with("LPT")) && upper.as_bytes()[3].is_ascii_digit());
+    if device {
+        format!("_{trimmed}")
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -34,5 +56,18 @@ mod tests {
         assert_eq!(unique_path(dir.path(), "notes"), dir.path().join("notes (2)"), "no extension");
         std::fs::write(dir.path().join("Brisk notes 2026-12-22.md"), "").unwrap();
         assert_eq!(unique_path(dir.path(), "Brisk notes 2026-12-22.md"), dir.path().join("Brisk notes 2026-12-22 (2).md"));
+    }
+
+    #[test]
+    fn safe_file_name_cleans_windows_names() {
+        assert_eq!(safe_file_name("Map of Spain"), "Map of Spain");
+        assert_eq!(safe_file_name(r#"a<b>c:d"e/f\g|h?i*j"#), "a-b-c-d-e-f-g-h-i-j");
+        assert_eq!(safe_file_name("tab\there"), "tab-here");
+        assert_eq!(safe_file_name("  dots... "), "dots");
+        assert_eq!(safe_file_name("CON"), "_CON");
+        assert_eq!(safe_file_name("lpt1"), "_lpt1");
+        assert_eq!(safe_file_name("   "), "Drawing");
+        assert_eq!(safe_file_name("..."), "Drawing");
+        assert_eq!(safe_file_name(&"é".repeat(300)).chars().count(), 100);
     }
 }

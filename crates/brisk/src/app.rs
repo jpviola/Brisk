@@ -85,6 +85,7 @@ pub fn on_window_ready() {
     let Ok(store) = store else { return };
     if on_disk {
         crate::notify::resync(&store, crate::controller::now_ms());
+        crate::draw_api::start(&path);
     }
     let settings = crate::SETTINGS.get().cloned().unwrap_or_default();
     // Debug builds accept --start-url for manual checks.

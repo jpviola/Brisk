@@ -166,6 +166,13 @@ Checked on 2026-12-22 with throwaway code; none of it is kept in the repo.
   defined") and Excalidraw falls back to the main thread. Export still works. Fixing the worker
   build is optional (Task 10, builder's call).
 
+- **Built (Task 10):** the draw page gets its own CSP (`pages::DRAW_CSP`): the same as every
+  other page except `img-src 'self' data: blob:`. It adds `blob:` for pasted pictures and drops
+  `https:`/`http:` (the draw page never shows web images). Every other page keeps the strict
+  policy. The fonts are copied to `ui/dist/fonts/` by a small Vite plugin and served only on
+  `brisk://draw/fonts/<Family>/<file>.woff2`. Excalidraw itself loads only when a drawing opens
+  (dynamic import); the draw page's own script at start is about 4 KB.
+
 ### 2. `fetch()` to `brisk://` needs `FETCH_ENABLED`
 
 - With the scheme registered as `STANDARD | SECURE | CORS_ENABLED`, `fetch("brisk://...")` fails:

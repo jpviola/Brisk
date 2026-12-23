@@ -6,6 +6,7 @@ use crate::storage::HistoryEntry;
 use crate::suggest::Suggestion;
 use crate::tabs::{Tab, TabId};
 use crate::tools::notes::{ExportFormat, Note};
+use crate::tools::drawings::DrawingInfo;
 use crate::tools::reminders::Reminder;
 use crate::tools::PageRef;
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,12 @@ pub enum UiMessage {
     DeleteReminder { id: i64 },
     /// Side panel: the reminders view is loaded and wants its lists.
     RemindersReady,
+    /// Draw page: show the list of drawings.
+    DrawReady,
+    /// Draw page: a new drawing named `name` (the page's local "Drawing <date> <time>").
+    CreateDrawing { name: String },
+    RenameDrawing { id: i64, name: String },
+    DeleteDrawing { id: i64 },
 }
 
 /// Tools shown in the side panel.
@@ -212,6 +219,10 @@ pub enum RustMessage {
     ReminderRefused { reason: String },
     /// To the top bar: how many reminders are missed or due.
     ReminderBadge { count: u32 },
+    /// To the draw page: every drawing, newest first.
+    Drawings { items: Vec<DrawingInfo> },
+    /// To the draw page that asked: the drawing it just created, to open.
+    DrawingCreated { info: DrawingInfo },
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -430,5 +441,19 @@ mod tests {
         assert_eq!(json["social"][0]["on"], false);
         assert_eq!(json["social"][1]["on"], true);
         assert!(!json.to_string().contains("salt") && !json.to_string().contains("hash"));
+    }
+
+    #[test]
+    fn parse_draw_messages() {
+        use crate::tools::drawings::DrawingInfo;
+        assert_eq!(parse_ui_message(r#"{"type":"drawReady"}"#), Some(UiMessage::DrawReady));
+        assert_eq!(parse_ui_message(r#"{"type":"createDrawing","name":"Drawing 2026-12-22 21:50"}"#), Some(UiMessage::CreateDrawing { name: "Drawing 2026-12-22 21:50".into() }));
+        assert_eq!(parse_ui_message(r#"{"type":"renameDrawing","id":2,"name":"Map"}"#), Some(UiMessage::RenameDrawing { id: 2, name: "Map".into() }));
+        assert_eq!(parse_ui_message(r#"{"type":"deleteDrawing","id":2}"#), Some(UiMessage::DeleteDrawing { id: 2 }));
+        let info = DrawingInfo { id: 1, name: "A".into(), updated_ms: 5 };
+        let json = serde_json::to_value(RustMessage::Drawings { items: vec![info.clone()] }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"drawings","items":[{"id":1,"name":"A","updatedMs":5}]}));
+        let json = serde_json::to_value(RustMessage::DrawingCreated { info }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"drawingCreated","info":{"id":1,"name":"A","updatedMs":5}}));
     }
 }

@@ -42,6 +42,15 @@ const STEPS: &[&str] = &[
         created_ms INTEGER NOT NULL
     );
     CREATE INDEX reminders_due ON reminders (done, due_ms);",
+    // 3: drawings; the scene and thumbnail live in their own tables so listing stays light.
+    "CREATE TABLE drawings (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        created_ms INTEGER NOT NULL,
+        updated_ms INTEGER NOT NULL
+    );
+    CREATE TABLE drawing_scenes (id INTEGER PRIMARY KEY, scene BLOB NOT NULL);
+    CREATE TABLE drawing_thumbs (id INTEGER PRIMARY KEY, png BLOB NOT NULL);",
 ];
 
 /// Runs every step above the database's `user_version`, each in one transaction.
@@ -97,7 +106,7 @@ mod tests {
             conn.execute("INSERT INTO notes (page_url, page_title, host, text, created_ms, updated_ms) VALUES (NULL, '', '', 'kept note', 1, 1)", []).unwrap();
         }
         let store = crate::storage::Store::open(&path).unwrap();
-        assert_eq!(version(&store.conn), 2);
+        assert_eq!(version(&store.conn), STEPS.len() as i64);
         assert_eq!(store.all_notes()[0].text, "kept note");
         assert_eq!(store.search_notes("kept", 5).len(), 1, "the notes index still works");
         assert!(store.add_reminder("works", 10, None, 1).is_ok());
@@ -112,5 +121,26 @@ mod tests {
         assert_eq!(version(&conn), STEPS.len() as i64);
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0)).unwrap();
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn migration_v3_keeps_notes_and_reminders() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("brisk.db");
+        {
+            // A version 2 database: notes and reminders, no drawings.
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(STEPS[0]).unwrap();
+            conn.execute_batch(STEPS[1]).unwrap();
+            conn.pragma_update(None, "user_version", 2).unwrap();
+            conn.execute("INSERT INTO notes (page_url, page_title, host, text, created_ms, updated_ms) VALUES (NULL, '', '', 'kept note', 1, 1)", []).unwrap();
+            conn.execute("INSERT INTO reminders (title, due_ms, page_url, page_title, created_ms) VALUES ('kept reminder', 100, NULL, '', 1)", []).unwrap();
+        }
+        let store = crate::storage::Store::open(&path).unwrap();
+        assert_eq!(version(&store.conn), 3);
+        assert_eq!(store.all_notes()[0].text, "kept note");
+        assert_eq!(store.upcoming(0)[0].title, "kept reminder");
+        let d = store.create_drawing("works", 1);
+        assert!(store.save_drawing_scene(d.id, b"{}", 2));
     }
 }

@@ -46,11 +46,12 @@ pub fn bridge_page(url: &str) -> Option<Page> {
 /// Whether `page` may send `msg`.
 pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
     match page {
-        Page::TopBar => !is_family_message(msg) && !is_panel_message(msg) && !matches!(msg, UiMessage::HideToolsHint),
+        Page::TopBar => !is_family_message(msg) && !is_panel_message(msg) && !is_draw_message(msg) && !matches!(msg, UiMessage::HideToolsHint),
         _ if matches!(msg, UiMessage::OpenFamily | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. }) => false,
         Page::Panel => is_panel_message(msg),
-        // Tasks 10 and 13 give these pages their messages.
-        Page::Draw | Page::Pdf => false,
+        Page::Draw => is_draw_message(msg),
+        // Task 13 gives the PDF page its messages.
+        Page::Pdf => false,
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. } | UiMessage::HideToolsHint),
         Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
@@ -76,6 +77,10 @@ fn is_panel_message(msg: &UiMessage) -> bool {
     )
 }
 
+fn is_draw_message(msg: &UiMessage) -> bool {
+    matches!(msg, UiMessage::DrawReady | UiMessage::CreateDrawing { .. } | UiMessage::RenameDrawing { .. } | UiMessage::DeleteDrawing { .. })
+}
+
 fn is_family_message(msg: &UiMessage) -> bool {
     matches!(
         msg,
@@ -95,18 +100,46 @@ pub fn setup_navigation_allowed(url: &str) -> bool {
     brisk_host(url).is_some_and(|(_, (_, page, _))| *page == Page::Setup)
 }
 
+/// The policy every internal page gets: only its own files; favicons in the tab strip come
+/// from the web.
+pub const STRICT_CSP: &str = "default-src 'self'; img-src 'self' https: http: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+/// The draw page's policy: the strict one, except that images are only its own, `data:` and
+/// `blob:` (pasted pictures), never the web. Recorded in docs/cef-notes.md.
+pub const DRAW_CSP: &str = "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+/// The Content-Security-Policy for a brisk:// response.
+pub fn csp_for(url: &str) -> &'static str {
+    match bridge_page(url) {
+        Some(Page::Draw) => DRAW_CSP,
+        _ => STRICT_CSP,
+    }
+}
+
+/// A file or folder name made only of letters, digits, `.`, `_` and `-`, not starting with `.`.
+fn safe_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
 /// The file inside ui/dist for a brisk:// URL, and its MIME type.
 pub fn asset_path(url: &str) -> Option<(String, &'static str)> {
-    let (parsed, (_, _, folder)) = brisk_host(url)?;
+    let (parsed, (_, page, folder)) = brisk_host(url)?;
     let path = parsed.path();
     if path == "/" || path.is_empty() {
         return Some((format!("{folder}/index.html"), "text/html"));
     }
+    // Excalidraw loads its fonts from /fonts/<Family>/<file>.woff2 (docs/cef-notes.md).
+    if *page == Page::Draw {
+        if let Some(rest) = path.strip_prefix("/fonts/") {
+            let (family, file) = rest.split_once('/')?;
+            if safe_name(family) && safe_name(file) && file.ends_with(".woff2") {
+                return Some((format!("fonts/{family}/{file}"), "font/woff2"));
+            }
+            return None;
+        }
+    }
     let file = path.strip_prefix("/assets/")?;
-    let safe = !file.is_empty()
-        && !file.starts_with('.')
-        && file.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
-    if !safe {
+    if !safe_name(file) {
         return None;
     }
     let mime = match file.rsplit_once('.').map(|(_, ext)| ext) {
@@ -141,6 +174,22 @@ pub fn content_navigation_allowed(to_url: &str, app_initiated: bool, debug_build
     true
 }
 
+/// The format of a drawing exported to Downloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageFormat {
+    Png,
+    Svg,
+}
+
+impl ImageFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            ImageFormat::Png => "png",
+            ImageFormat::Svg => "svg",
+        }
+    }
+}
+
 /// What a picture uploaded to a PDF is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UploadKind {
@@ -159,6 +208,8 @@ pub enum ApiRoute {
     DrawThumb { id: i64 },
     /// POST brisk://draw/api/thumb?id=N
     DrawThumbSave { id: i64 },
+    /// POST brisk://draw/api/export?id=N&format=png|svg: the page's export, written to Downloads
+    DrawExport { id: i64, format: ImageFormat },
     /// GET brisk://pdf/api/render?doc=D&page=P&width=W&rev=R (`width` clamped to 64â€“4096)
     PdfRender { doc: u32, page: u32, width: u32, rev: u32 },
     /// POST brisk://pdf/api/upload?doc=D&kind=image|signature
@@ -189,6 +240,14 @@ pub fn api_route(url: &str, method: &str) -> Option<ApiRoute> {
         (Page::Draw, "save") if post => Some(ApiRoute::DrawSave { id: id()? }),
         (Page::Draw, "thumb") if get => Some(ApiRoute::DrawThumb { id: id()? }),
         (Page::Draw, "thumb") if post => Some(ApiRoute::DrawThumbSave { id: id()? }),
+        (Page::Draw, "export") if post => Some(ApiRoute::DrawExport {
+            id: id()?,
+            format: match param("format")? {
+                "png" => ImageFormat::Png,
+                "svg" => ImageFormat::Svg,
+                _ => return None,
+            },
+        }),
         (Page::Pdf, "render") if get => Some(ApiRoute::PdfRender {
             doc: num("doc")?,
             page: num("page")?,
@@ -210,7 +269,11 @@ pub fn api_route(url: &str, method: &str) -> Option<ApiRoute> {
 /// The page whose frames may make `route`'s request.
 pub fn api_page(route: &ApiRoute) -> Page {
     match route {
-        ApiRoute::DrawScene { .. } | ApiRoute::DrawSave { .. } | ApiRoute::DrawThumb { .. } | ApiRoute::DrawThumbSave { .. } => Page::Draw,
+        ApiRoute::DrawScene { .. }
+        | ApiRoute::DrawSave { .. }
+        | ApiRoute::DrawThumb { .. }
+        | ApiRoute::DrawThumbSave { .. }
+        | ApiRoute::DrawExport { .. } => Page::Draw,
         ApiRoute::PdfRender { .. } | ApiRoute::PdfUpload { .. } => Page::Pdf,
     }
 }
@@ -522,5 +585,61 @@ mod tests {
         assert!(!is_api_url("brisk://draw/"));
         assert!(!is_api_url("brisk://draw/assets/api.js"));
         assert!(!is_api_url("https://example.com/api/x"));
+    }
+
+    #[test]
+    fn draw_csp_only_on_draw() {
+        let draw = csp_for("brisk://draw/");
+        assert_ne!(draw, STRICT_CSP);
+        assert!(draw.contains("img-src 'self' data: blob:"), "{draw}");
+        assert!(draw.contains("default-src 'self'") && draw.contains("frame-ancestors 'none'"), "{draw}");
+        assert!(!draw.contains("unsafe"), "{draw}");
+        assert_eq!(csp_for("brisk://draw/assets/index.js"), draw);
+        for url in ["brisk://ui/", "brisk://newtab/", "brisk://panel/", "brisk://pdf/", "brisk://family/", "brisk://setup/", "brisk://blocked/", "https://draw/", ""] {
+            assert_eq!(csp_for(url), STRICT_CSP, "{url}");
+        }
+    }
+
+    #[test]
+    fn draw_fonts_served_only_on_draw() {
+        let font = "brisk://draw/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2";
+        assert_eq!(
+            asset_path(font),
+            Some(("fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2".into(), "font/woff2"))
+        );
+        assert_eq!(asset_path("brisk://newtab/fonts/Excalifont/a.woff2"), None);
+        assert_eq!(asset_path("brisk://draw/fonts/Excalifont/a.js"), None);
+        assert_eq!(asset_path("brisk://draw/fonts/a.woff2"), None);
+        assert_eq!(asset_path("brisk://draw/fonts/A/B/c.woff2"), None);
+        assert_eq!(asset_path("brisk://draw/fonts/.hidden/a.woff2"), None);
+        assert_eq!(asset_path("brisk://draw/fonts/A/../../Cargo.toml"), None);
+    }
+
+    #[test]
+    fn draw_export_route_parses() {
+        assert_eq!(api_route("brisk://draw/api/export?id=3&format=png", "POST"), Some(ApiRoute::DrawExport { id: 3, format: ImageFormat::Png }));
+        assert_eq!(api_route("brisk://draw/api/export?id=3&format=svg", "POST"), Some(ApiRoute::DrawExport { id: 3, format: ImageFormat::Svg }));
+        assert_eq!(api_route("brisk://draw/api/export?id=3&format=gif", "POST"), None);
+        assert_eq!(api_route("brisk://draw/api/export?id=3&format=png", "GET"), None);
+        assert_eq!(api_route("brisk://pdf/api/export?id=3&format=png", "POST"), None);
+        assert_eq!(api_page(&ApiRoute::DrawExport { id: 1, format: ImageFormat::Svg }), Page::Draw);
+    }
+
+    #[test]
+    fn draw_messages_only_from_draw() {
+        let msgs = [
+            UiMessage::DrawReady,
+            UiMessage::CreateDrawing { name: "x".into() },
+            UiMessage::RenameDrawing { id: 1, name: "x".into() },
+            UiMessage::DeleteDrawing { id: 1 },
+        ];
+        for m in &msgs {
+            assert!(message_allowed(Page::Draw, m), "{m:?}");
+            for p in [Page::TopBar, Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Panel, Page::Pdf] {
+                assert!(!message_allowed(p, m), "{p:?} {m:?}");
+            }
+        }
+        assert!(!message_allowed(Page::Draw, &UiMessage::NewTab));
+        assert!(!message_allowed(Page::Draw, &UiMessage::SaveNote { key: "k".into(), id: None, attach: false, text: "x".into(), url: None, title: String::new() }));
     }
 }

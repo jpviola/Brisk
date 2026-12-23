@@ -9,7 +9,8 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "jsx": "react-jsx",
     "types": ["vitest/globals", "node"]
   },
-  "include": ["topbar", "newtab", "blocked", "shared", "tests"]
+  "include": ["topbar", "newtab", "blocked", "shared", "tests", "draw"]
 }

@@ -29,7 +29,6 @@ fn backends() -> &'static RwLock<HashMap<Page, Arc<dyn ApiBackend>>> {
 }
 
 /// Makes `backend` answer `page`'s routes (replacing any earlier one).
-#[allow(dead_code)] // Tasks 10 and 11 register the draw and PDF backends.
 pub fn register(page: Page, backend: Arc<dyn ApiBackend>) {
     backends().write().unwrap_or_else(|e| e.into_inner()).insert(page, backend);
 }
@@ -166,19 +165,20 @@ struct State {
 }
 
 /// The handler for one API request that passed the frame check, created by the scheme factory.
-pub fn handler(route: ApiRoute) -> ResourceHandler {
-    ApiHandler::new(route, Arc::new(Mutex::new(State::default())))
+pub fn handler(route: ApiRoute, url: String) -> ResourceHandler {
+    ApiHandler::new(route, url, Arc::new(Mutex::new(State::default())))
 }
 
 wrap_resource_handler! {
     struct ApiHandler {
         route: ApiRoute,
+        url: String,
         state: Arc<Mutex<State>>,
     }
     impl ResourceHandler {
         fn open(&self, request: Option<&mut Request>, handle_request: Option<&mut i32>, callback: Option<&mut Callback>) -> i32 {
             let Some(handle_request) = handle_request else { return 0 };
-            let post = matches!(self.route, ApiRoute::DrawSave { .. } | ApiRoute::DrawThumbSave { .. } | ApiRoute::PdfUpload { .. });
+            let post = matches!(self.route, ApiRoute::DrawSave { .. } | ApiRoute::DrawThumbSave { .. } | ApiRoute::DrawExport { .. } | ApiRoute::PdfUpload { .. });
             let body = match (post, request) {
                 (false, _) => None,
                 (true, Some(r)) => match read_body(r) {
@@ -215,7 +215,7 @@ wrap_resource_handler! {
                 response.set_status(reply.status as i32);
                 response.set_status_text(Some(&CefString::from(status_text(reply.status))));
                 response.set_mime_type(Some(&CefString::from(reply.mime)));
-                let mut headers = response_headers();
+                let mut headers = response_headers(&self.url);
                 response.set_header_map(Some(&mut headers));
             }
             if let Some(len) = response_length {

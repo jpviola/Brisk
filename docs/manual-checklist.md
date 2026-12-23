@@ -164,6 +164,19 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | A web page with `<a href="brisk-app:reminder/1">` | Clicking does nothing | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
 | Start menu | A "Brisk" entry exists (made on first start) | Not checked by eye yet |
 
+## Drawing board (Lite)
+
+| Check | Expected | Result |
+|---|---|---|
+| Toolbar Draw button | A new tab with "Drawings" and a New drawing button | Not checked by eye yet |
+| New drawing | Opens Excalidraw full-tab, named "Drawing <date> <time>"; no share, collaboration or online library | Not checked by eye yet |
+| With the network unplugged: draw, write text, paste an image | All of it shows; fonts look hand-drawn (Excalifont) | Not checked by eye yet |
+| Wait 2 s, close the tab, open Draw again | The drawing is in the list with a thumbnail; opening it shows everything, image included | Not checked by eye yet (covered by `save_and_load_scene`, `large_scene_round_trip`) |
+| Done button | Back to the list; the drawing is at the top with its new thumbnail | Not checked by eye yet |
+| Export PNG, Export SVG | "Saved to Downloads as <name>.png/.svg"; a second export adds " (2)"; names with `:` or `/` become `-` | Not checked by eye yet (covered by `export_writes_a_new_file_in_downloads`) |
+| Rename (Enter saves, Esc cancels), Delete (asks first) | The list updates; a deleted drawing is gone after reopening Draw | Not checked by eye yet (covered by `draw-list.test.ts`) |
+| Startup time with Draw never opened | Unchanged: the draw page and Excalidraw load only when used | Not checked by eye yet |
+
 ## Internal API requests (Lite)
 
 Test page `C:/brisk-build/manual/api-check.html`: a `fetch` GET of `brisk://draw/api/scene?id=1`, a
@@ -175,7 +188,7 @@ no-cors `fetch` POST and a `navigator.sendBeacon` to `brisk://draw/api/save?id=1
 |---|---|---|
 | Open the test page | `brisk.log` has an "api: refused" line for each request (403); the image shows as refused; nothing is stored | Not checked by eye yet (covered by `frame_check_wants_the_same_page`, `api_routes_stay_on_their_page`) |
 | Click the `brisk-app:` link | Nothing happens | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
-| The draw and PDF pages' own requests | Answered (checked with Tasks 10 and 13, which add the backends; until then their routes answer 404) | Not checked yet |
+| The draw and PDF pages' own requests | Answered (the drawing board rows above; PDF with Task 13, until then its routes answer 404) | Not checked yet |
 
 ## Family filter: DNS
 

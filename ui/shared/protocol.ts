@@ -88,6 +88,13 @@ export interface Note {
 
 export type ExportFormat = "txt" | "md";
 
+/** A drawing on the draw page. */
+export interface DrawingInfo {
+  id: number;
+  name: string;
+  updatedMs: number;
+}
+
 /** A reminder; `dueMs` is UTC. */
 export interface Reminder {
   id: number;
@@ -135,7 +142,11 @@ export type UiMessage =
   | { type: "updateReminder"; id: number; title: string; dueMs: number }
   | { type: "setReminderDone"; id: number; done: boolean }
   | { type: "deleteReminder"; id: number }
-  | { type: "remindersReady" };
+  | { type: "remindersReady" }
+  | { type: "drawReady" }
+  | { type: "createDrawing"; name: string }
+  | { type: "renameDrawing"; id: number; name: string }
+  | { type: "deleteDrawing"; id: number };
 
 /** Rust → interface. */
 export type RustMessage =
@@ -158,4 +169,6 @@ export type RustMessage =
   | { type: "exported"; fileName: string }
   | { type: "reminders"; due: Reminder[]; upcoming: Reminder[]; done: Reminder[]; focus: number | null }
   | { type: "reminderRefused"; reason: string }
-  | { type: "reminderBadge"; count: number };
+  | { type: "reminderBadge"; count: number }
+  | { type: "drawings"; items: DrawingInfo[] }
+  | { type: "drawingCreated"; info: DrawingInfo };

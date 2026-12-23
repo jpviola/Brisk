@@ -388,6 +388,23 @@ impl Controller {
                     Err(e) => crate::log(&format!("export failed: {e}")),
                 }
             }
+            UiMessage::DrawReady => send_to_ui(from, &RustMessage::Drawings { items: self.store.list_drawings() }),
+            UiMessage::CreateDrawing { name } => {
+                let info = self.store.create_drawing(&name, now_ms());
+                if info.id == 0 {
+                    crate::log("create_drawing failed");
+                    return;
+                }
+                send_to_ui(from, &RustMessage::DrawingCreated { info });
+            }
+            UiMessage::RenameDrawing { id, name } => {
+                self.store.rename_drawing(id, &name);
+                send_to_ui(from, &RustMessage::Drawings { items: self.store.list_drawings() });
+            }
+            UiMessage::DeleteDrawing { id } => {
+                self.store.delete_drawing(id);
+                send_to_ui(from, &RustMessage::Drawings { items: self.store.list_drawings() });
+            }
             UiMessage::RemindersReady => {
                 self.reminders_ready.set(true);
                 self.send_reminders(self.reminder_focus.take());

@@ -7,6 +7,7 @@ mod app;
 mod bridge_browser;
 mod bridge_renderer;
 mod controller;
+mod draw_api;
 mod family_runtime;
 mod handlers;
 mod identity;

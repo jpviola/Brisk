@@ -1,5 +1,6 @@
 //! Tools that keep data in Brisk's database: notes (and, later, reminders and drawings).
 
+pub mod drawings;
 pub mod notes;
 pub mod reminders;
 
