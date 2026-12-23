@@ -498,8 +498,11 @@ impl Controller {
             }
             UiMessage::NewTab => self.new_tab(None),
             UiMessage::OpenFamily => self.new_tab(Some(FAMILY_URL)),
-            // Opens the suggestion form once trust_runtime exists (Task 4).
-            UiMessage::SuggestRating { .. } => {}
+            UiMessage::SuggestRating { domain } => {
+                if let Some(url) = crate::trust_runtime::suggest_url(&domain) {
+                    self.new_tab(Some(&url));
+                }
+            }
             UiMessage::HideToolsHint => {
                 self.settings.borrow_mut().tools_hint_shown = true;
                 let path = crate::data_dir().join("settings.json");

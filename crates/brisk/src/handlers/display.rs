@@ -27,6 +27,7 @@ wrap_display_handler! {
                         if !same_origin(&t.url, &url) {
                             t.favicon_url = None;
                         }
+                        t.lens = crate::trust_runtime::lens_for(&url);
                         t.url = url;
                     });
                 }
