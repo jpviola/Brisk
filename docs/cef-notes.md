@@ -123,6 +123,17 @@ From entering `RunWinMain` to `on_load_end`: top view (data URL) 220–250 ms, a
 - DevTools: Alloy has no F12 handling and no Inspect item by default; Task 15 still swallows
   the shortcuts and strips the switches.
 
+### 7b. Lens: where the rating is set (Trust Layer Phase 1)
+
+- The display handler's `on_address_change` (main frame only) sets the tab's `lens` from
+  `trust_runtime::lens_for(url)` next to the address itself, so every address change,
+  including same-document navigations and the switch to `brisk://blocked/`, updates the
+  badge with the next state push. Working out a rating is a hash lookup; it makes no request.
+- The family updater thread (every 6 hours) now makes a second download after the blocklist
+  step: `data/ratings.txt` from the repository's `main` branch, when the saved copy is missing
+  or a week old (30 s timeout, 5 MiB cap). Both downloads use `net::agent`, which sets the
+  User-Agent `Brisk/<version> (+https://github.com/jpviola/Brisk)` and keeps no cookies.
+
 ### 8. Family filter sources
 
 - HaGeZi NSFW list, domains only (no subdomains, `#` comments, one domain per line):

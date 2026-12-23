@@ -17,12 +17,20 @@ Brisk Lite adds tools that work offline, each loading only when opened:
   password protection and compression, all on the computer. An "Edit PDF" button appears
   when a tab shows a PDF. There is no tool that removes a password.
 
+**Brisk Lens** (Trust Layer, Phase 1) puts a small badge in the address bar that says what a
+site is, from Brisk's own ratings list: Rated (educational, positive, family-friendly, or a
+faith tradition), Be careful (lots of ads, or known for scams or false information), Content
+varies (big video, blog and forum hosts) or Not rated yet. It never says "safe", rates sites
+rather than pages, needs no network, and never loosens the family filter.
+
 Design: [docs/superpowers/specs/2026-12-22-cef-browser-design.md](docs/superpowers/specs/2026-12-22-cef-browser-design.md) ·
 Plan: [docs/superpowers/plans/2026-12-22-brisk-browser.md](docs/superpowers/plans/2026-12-22-brisk-browser.md) ·
 CEF findings: [docs/cef-notes.md](docs/cef-notes.md) ·
 Manual checks: [docs/manual-checklist.md](docs/manual-checklist.md) ·
 Lite design: [docs/superpowers/specs/2026-12-22-brisk-lite-design.md](docs/superpowers/specs/2026-12-22-brisk-lite-design.md) ·
-Lite plan: [docs/superpowers/plans/2026-12-22-brisk-lite.md](docs/superpowers/plans/2026-12-22-brisk-lite.md)
+Lite plan: [docs/superpowers/plans/2026-12-22-brisk-lite.md](docs/superpowers/plans/2026-12-22-brisk-lite.md) ·
+Trust Layer design: [docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md](docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md) ·
+Trust Layer Phase 1 plan: [docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md](docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md)
 
 ## Requirements
 
@@ -68,6 +76,18 @@ run all tests and the manual checklist, and commit the bump on its own.
 `crates/brisk/assets/blocklist-snapshot.txt` is the HaGeZi NSFW list (GPL-3.0, see
 `blocklist-NOTICE.txt`), shipped as a separate file next to `brisk.exe`. Refresh it with
 `pwsh -File scripts/update-snapshot.ps1`. Installed copies download a fresh list weekly.
+
+## Ratings list
+
+`data/ratings.txt` is Brisk's hand-picked list of rated sites (CC BY 4.0). It is built into
+`brisk.exe`, and installed copies check weekly for a newer copy at
+`https://raw.githubusercontent.com/jpviola/Brisk/main/data/ratings.txt`. That download sends
+nothing about the user: no cookies, no identifier, and the same User-Agent for everyone,
+`Brisk/<version> (+https://github.com/jpviola/Brisk)` (the blocklist download uses it too). A
+download replaces the list only if at most 1% of its lines are unreadable and it has at least
+half as many sites as the built-in list. The release bundle script refuses to build while the
+list says `# status: draft`: the owner reviews it and changes that line to
+`# status: approved YYYY-MM-DD`.
 
 ## Notices
 
