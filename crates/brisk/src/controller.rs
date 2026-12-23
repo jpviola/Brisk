@@ -270,7 +270,11 @@ impl Controller {
         for id in ids {
             self.model.borrow_mut().update(id, |t| t.audible = false);
         }
-        let candidates = self.model.borrow().tabs_to_sleep(now_ms(), timeout);
+        // A PDF page holds its open document only in memory: it never sleeps.
+        let candidates: Vec<TabId> = {
+            let m = self.model.borrow();
+            m.tabs_to_sleep(now_ms(), timeout).into_iter().filter(|id| m.get(*id).is_some_and(|t| !t.url.starts_with(PDF_URL))).collect()
+        };
         let Some(w) = self.window() else { return };
         for id in candidates {
             if let Some(b) = w.content_browser(id) {
@@ -319,6 +323,7 @@ impl Controller {
             | UiMessage::TogglePanel { .. }
             | UiMessage::OpenTool { .. }
             | UiMessage::OpenUrl { .. }
+            | UiMessage::EditPdf
                 if self.setup.get() => {}
             UiMessage::TogglePanel { tool } => {
                 let Some(w) = self.window() else { return };
@@ -339,6 +344,31 @@ impl Controller {
                 self.push_panel_state();
                 self.send_active_page();
             }
+            UiMessage::EditPdf => {
+                let active = self.model.borrow().active();
+                let Some(id) = active else { return };
+                let url = match self.model.borrow().get(id) {
+                    Some(tab) if tab.is_pdf => tab.url.clone(),
+                    _ => return,
+                };
+                if let Some(b) = self.window().and_then(|w| w.content_browser(id)) {
+                    crate::pdf_bridge::edit_pdf(&b, &url);
+                }
+            }
+            msg @ (UiMessage::PdfReady
+            | UiMessage::PdfOpen
+            | UiMessage::PdfMerge { .. }
+            | UiMessage::PdfOpenImages
+            | UiMessage::PdfPassword { .. }
+            | UiMessage::PdfApply { .. }
+            | UiMessage::PdfUndo { .. }
+            | UiMessage::PdfFields { .. }
+            | UiMessage::PdfSave { .. }
+            | UiMessage::PdfSplit { .. }
+            | UiMessage::PdfToImages { .. }
+            | UiMessage::PdfProtect { .. }
+            | UiMessage::PdfCompress { .. }
+            | UiMessage::PdfClose { .. }) => crate::pdf_bridge::handle(from, msg),
             UiMessage::SaveNote { key, id, attach, text, url, title } => {
                 let page = if !attach || id.is_some() {
                     None
@@ -703,16 +733,21 @@ impl Controller {
     /// Opens a tab at the end and activates it. `None` opens the new-tab page and
     /// focuses the address bar.
     pub fn new_tab(&self, url: Option<&str>) {
-        let target = url.unwrap_or(NEW_TAB_URL);
-        let id = self.model.borrow_mut().open(target, true, now_ms());
-        if let Some(w) = self.window() {
-            w.add_content(id, target);
-            w.show_content(id);
-        }
-        self.push_state();
+        self.open_tab(url.unwrap_or(NEW_TAB_URL));
         if url.is_none() {
             self.focus_address_bar();
         }
+    }
+
+    /// Opens `url` in a new active tab at the end and returns the tab.
+    pub fn open_tab(&self, url: &str) -> TabId {
+        let id = self.model.borrow_mut().open(url, true, now_ms());
+        if let Some(w) = self.window() {
+            w.add_content(id, url);
+            w.show_content(id);
+        }
+        self.push_state();
+        id
     }
 
     /// Opens a tab right after `opener` (popups, `target=_blank`).
@@ -745,6 +780,9 @@ impl Controller {
                 return;
             }
             CloseResult::Activated(next) => {
+                if let Some(b) = w.content_browser(id) {
+                    crate::pdf_bridge::page_gone(b.identifier());
+                }
                 w.remove_content(id);
                 if let Some(next) = next {
                     self.show(next);
@@ -868,6 +906,16 @@ impl Controller {
     pub fn on_main_load_end(&self, id: TabId) {
         if self.model.borrow().active() == Some(id) {
             self.send_active_page();
+        }
+    }
+
+    /// A tab's main frame got a response: whether it shows a PDF (for Edit PDF).
+    pub fn on_main_frame_response(&self, id: TabId, mime: &str) {
+        let before = self.model.borrow().get(id).map(|t| t.is_pdf);
+        self.model.borrow_mut().main_frame_response(id, mime);
+        let after = self.model.borrow().get(id).map(|t| t.is_pdf);
+        if before != after {
+            self.update_tab(id, |_| {});
         }
     }
 

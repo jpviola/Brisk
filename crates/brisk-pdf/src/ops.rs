@@ -231,8 +231,9 @@ impl Worker {
         let d = self.doc(id)?;
         check_pages(pages, d.doc.pages().len() as u32)?;
         let doc = rebuild(self.pdfium, &d.doc, pages)?;
-        let name = d.name.clone();
-        self.insert(name, doc, None)
+        let (name, password) = (d.name.clone(), d.password.clone());
+        // Pages taken from a locked file are locked with the same password when saved.
+        self.insert(name, doc, password)
     }
 }
 

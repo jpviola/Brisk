@@ -46,12 +46,17 @@ pub fn bridge_page(url: &str) -> Option<Page> {
 /// Whether `page` may send `msg`.
 pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
     match page {
-        Page::TopBar => !is_family_message(msg) && !is_panel_message(msg) && !is_draw_message(msg) && !matches!(msg, UiMessage::HideToolsHint),
-        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. }) => false,
+        Page::TopBar => {
+            !is_family_message(msg)
+                && !is_panel_message(msg)
+                && !is_draw_message(msg)
+                && !is_pdf_message(msg)
+                && !matches!(msg, UiMessage::HideToolsHint)
+        }
+        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf) => false,
         Page::Panel => is_panel_message(msg),
         Page::Draw => is_draw_message(msg),
-        // Task 13 gives the PDF page its messages.
-        Page::Pdf => false,
+        Page::Pdf => is_pdf_message(msg),
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. } | UiMessage::HideToolsHint),
         Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
@@ -79,6 +84,26 @@ fn is_panel_message(msg: &UiMessage) -> bool {
 
 fn is_draw_message(msg: &UiMessage) -> bool {
     matches!(msg, UiMessage::DrawReady | UiMessage::CreateDrawing { .. } | UiMessage::RenameDrawing { .. } | UiMessage::DeleteDrawing { .. })
+}
+
+fn is_pdf_message(msg: &UiMessage) -> bool {
+    matches!(
+        msg,
+        UiMessage::PdfReady
+            | UiMessage::PdfOpen
+            | UiMessage::PdfMerge { .. }
+            | UiMessage::PdfOpenImages
+            | UiMessage::PdfPassword { .. }
+            | UiMessage::PdfApply { .. }
+            | UiMessage::PdfUndo { .. }
+            | UiMessage::PdfFields { .. }
+            | UiMessage::PdfSave { .. }
+            | UiMessage::PdfSplit { .. }
+            | UiMessage::PdfToImages { .. }
+            | UiMessage::PdfProtect { .. }
+            | UiMessage::PdfCompress { .. }
+            | UiMessage::PdfClose { .. }
+    )
 }
 
 fn is_family_message(msg: &UiMessage) -> bool {
@@ -641,5 +666,44 @@ mod tests {
         }
         assert!(!message_allowed(Page::Draw, &UiMessage::NewTab));
         assert!(!message_allowed(Page::Draw, &UiMessage::SaveNote { key: "k".into(), id: None, attach: false, text: "x".into(), url: None, title: String::new() }));
+    }
+
+    #[test]
+    fn pdf_messages_only_on_pdf_page() {
+        let msgs = [
+            r#"{"type":"pdfReady"}"#,
+            r#"{"type":"pdfOpen"}"#,
+            r#"{"type":"pdfMerge","doc":null}"#,
+            r#"{"type":"pdfOpenImages"}"#,
+            r#"{"type":"pdfPassword","password":"x"}"#,
+            r#"{"type":"pdfApply","doc":1,"cmd":{"type":"rotate","pages":[0],"quarterTurns":1}}"#,
+            r#"{"type":"pdfUndo","doc":1}"#,
+            r#"{"type":"pdfFields","doc":1}"#,
+            r#"{"type":"pdfSave","doc":1,"saveAs":false}"#,
+            r#"{"type":"pdfSplit","doc":1,"ranges":"1-2"}"#,
+            r#"{"type":"pdfToImages","doc":1}"#,
+            r#"{"type":"pdfProtect","doc":1,"password":"pw"}"#,
+            r#"{"type":"pdfCompress","doc":1}"#,
+            r#"{"type":"pdfClose","doc":1}"#,
+        ];
+        for json in msgs {
+            let m = crate::protocol::parse_ui_message(json).unwrap_or_else(|| panic!("{json}"));
+            assert!(message_allowed(Page::Pdf, &m), "{json}");
+            for p in [Page::TopBar, Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Panel, Page::Draw] {
+                assert!(!message_allowed(p, &m), "{p:?} {json}");
+            }
+        }
+        assert!(!message_allowed(Page::Pdf, &UiMessage::NewTab));
+        assert!(!message_allowed(Page::Pdf, &UiMessage::DrawReady));
+        assert!(!message_allowed(Page::Pdf, &UiMessage::Navigate { input: "x".into() }));
+    }
+
+    #[test]
+    fn edit_pdf_only_from_topbar() {
+        let m = crate::protocol::parse_ui_message(r#"{"type":"editPdf"}"#).unwrap();
+        assert!(message_allowed(Page::TopBar, &m));
+        for p in [Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Panel, Page::Draw, Page::Pdf] {
+            assert!(!message_allowed(p, &m), "{p:?}");
+        }
     }
 }

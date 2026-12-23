@@ -28,7 +28,8 @@ pub const UNDO_MAX_BYTES: usize = 500 * 1024 * 1024;
 pub type DocId = u32;
 
 /// An open document. Page sizes are in points, as displayed (after page rotation).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DocInfo {
     pub id: DocId,
     pub name: String,

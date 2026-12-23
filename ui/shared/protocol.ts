@@ -13,6 +13,8 @@ export interface Tab {
   asleep: boolean;
   audible: boolean;
   lastViewedMs: number;
+  /** The tab shows a PDF in the browser's viewer: the top bar offers Edit PDF. */
+  isPdf: boolean;
 }
 
 export type SuggestionKind = "tab" | "history" | "search";
@@ -106,6 +108,43 @@ export interface Reminder {
   createdMs: number;
 }
 
+/** An open PDF; `pages` are [width, height] in points, as shown (rotation applied). */
+export interface DocInfo {
+  id: number;
+  name: string;
+  pages: [number, number][];
+  rev: number;
+  encryptedInput: boolean;
+}
+
+export type FieldKind = "text" | "checkbox" | "choice";
+
+export interface FormField {
+  name: string;
+  kind: FieldKind;
+  /** Text as typed; "on"/"off" for a checkbox; the chosen option for a choice. */
+  value: string;
+  options: string[];
+}
+
+export type NumberPosition = "bottomCenter" | "bottomRight" | "topRight";
+
+/** A change to an open PDF. Pages are 0-based; coordinates are points on the page as shown,
+ * origin bottom-left. */
+export type PdfCommand =
+  | { type: "rotate"; pages: number[]; quarterTurns: number }
+  | { type: "delete"; pages: number[] }
+  | { type: "move"; from: number[]; to: number }
+  | { type: "merge"; other: number }
+  | { type: "addText"; page: number; x: number; y: number; text: string; sizePt: number; color: string }
+  | { type: "addImage"; page: number; x: number; y: number; w: number; h: number; upload: number }
+  | { type: "highlight"; page: number; rects: [number, number, number, number][] }
+  | { type: "ink"; page: number; strokes: [number, number][][]; widthPt: number; color: string }
+  | { type: "fillField"; name: string; value: string }
+  | { type: "sign"; page: number; x: number; y: number; w: number; h: number; upload: number }
+  | { type: "pageNumbers"; startAt: number; skipFirst: boolean; position: NumberPosition }
+  | { type: "watermark"; text: string; opacity: number };
+
 export type UiMessage =
   | { type: "ready" }
   | { type: "navigate"; input: string }
@@ -146,7 +185,22 @@ export type UiMessage =
   | { type: "drawReady" }
   | { type: "createDrawing"; name: string }
   | { type: "renameDrawing"; id: number; name: string }
-  | { type: "deleteDrawing"; id: number };
+  | { type: "deleteDrawing"; id: number }
+  | { type: "editPdf" }
+  | { type: "pdfReady" }
+  | { type: "pdfOpen" }
+  | { type: "pdfMerge"; doc: number | null }
+  | { type: "pdfOpenImages" }
+  | { type: "pdfPassword"; password: string | null }
+  | { type: "pdfApply"; doc: number; cmd: PdfCommand }
+  | { type: "pdfUndo"; doc: number }
+  | { type: "pdfFields"; doc: number }
+  | { type: "pdfSave"; doc: number; saveAs: boolean }
+  | { type: "pdfSplit"; doc: number; ranges: string }
+  | { type: "pdfToImages"; doc: number }
+  | { type: "pdfProtect"; doc: number; password: string }
+  | { type: "pdfCompress"; doc: number }
+  | { type: "pdfClose"; doc: number };
 
 /** Rust → interface. */
 export type RustMessage =
@@ -171,4 +225,12 @@ export type RustMessage =
   | { type: "reminderRefused"; reason: string }
   | { type: "reminderBadge"; count: number }
   | { type: "drawings"; items: DrawingInfo[] }
-  | { type: "drawingCreated"; info: DrawingInfo };
+  | { type: "drawingCreated"; info: DrawingInfo }
+  | { type: "pdfOpened"; info: DocInfo }
+  | { type: "pdfChanged"; info: DocInfo }
+  | { type: "pdfFieldsList"; doc: number; fields: FormField[] }
+  | { type: "pdfPasswordNeeded"; name: string; retry: boolean }
+  | { type: "pdfError"; message: string }
+  | { type: "pdfSaved"; fileNames: string[] }
+  | { type: "pdfCompressed"; before: number; after: number; fileName: string }
+  | { type: "pdfBusy"; label: string | null };

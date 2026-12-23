@@ -126,6 +126,60 @@ fn user_size(page: &PdfPage) -> (f32, f32) {
     }
 }
 
+/// How a page is shown: its unrotated size and the clockwise quarter turns it is shown at.
+/// Editing commands take coordinates on the page as shown (origin bottom-left), the way the
+/// PDF page draws it; this turns them into the page's own coordinates.
+struct Shown {
+    turns: i32,
+    width: f32,
+    height: f32,
+}
+
+impl Shown {
+    fn of(page: &PdfPage) -> Shown {
+        let (width, height) = user_size(page);
+        Shown { turns: page.rotation().map(rotation_turns).unwrap_or(0), width, height }
+    }
+
+    /// A shown point in the page's own coordinates.
+    fn point(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.turns {
+            1 => (self.width - y, x),
+            2 => (self.width - x, self.height - y),
+            3 => (y, self.height - x),
+            _ => (x, y),
+        }
+    }
+
+    /// A shown rectangle `[x, y, w, h]` in the page's own coordinates.
+    fn rect(&self, [x, y, w, h]: [f32; 4]) -> PdfRect {
+        let (ax, ay) = self.point(x, y);
+        let (bx, by) = self.point(x + w, y + h);
+        PdfRect::new(
+            PdfPoints::new(ay.min(by)),
+            PdfPoints::new(ax.min(bx)),
+            PdfPoints::new(ay.max(by)),
+            PdfPoints::new(ax.max(bx)),
+        )
+    }
+
+    /// For an object drawn upright at the origin: the counter-clockwise turn that makes it
+    /// show upright, then where its origin goes for the shown point `x`, `y`.
+    fn placement(&self, x: f32, y: f32) -> (f32, PdfPoints, PdfPoints) {
+        let (ux, uy) = self.point(x, y);
+        (90.0 * self.turns as f32, PdfPoints::new(ux), PdfPoints::new(uy))
+    }
+}
+
+/// Places an upright object made at the origin (see `Shown::placement`).
+macro_rules! place {
+    ($shown:expr, $object:expr, $x:expr, $y:expr) => {{
+        let (degrees, ux, uy) = $shown.placement($x, $y);
+        $object.rotate_counter_clockwise_degrees(degrees).map_err(damaged)?;
+        $object.translate(ux, uy).map_err(damaged)?;
+    }};
+}
+
 // ---- Form fields (lopdf) ----
 
 struct Field {
@@ -457,8 +511,9 @@ impl Worker {
         let mut object =
             PdfPageImageObject::new_with_size(&d.doc, &picture, PdfPoints::new(rect[2]), PdfPoints::new(rect[3]))
                 .map_err(damaged)?;
-        object.translate(PdfPoints::new(rect[0]), PdfPoints::new(rect[1])).map_err(damaged)?;
-        self.page(id, page)?.objects_mut().add_image_object(object).map_err(damaged)?;
+        let mut target = self.page(id, page)?;
+        place!(Shown::of(&target), object, rect[0], rect[1]);
+        target.objects_mut().add_image_object(object).map_err(damaged)?;
         Ok(())
     }
 
@@ -469,6 +524,7 @@ impl Worker {
                 let (font, _) = self.font_for(id, text)?;
                 let doc = &self.doc(id)?.doc;
                 let mut target = self.page(id, *page)?;
+                let shown = Shown::of(&target);
                 for (i, line) in text.lines().enumerate() {
                     if line.trim().is_empty() {
                         continue;
@@ -477,7 +533,7 @@ impl Worker {
                         PdfPageTextObject::new(doc, line, font, PdfPoints::new(*size_pt)).map_err(damaged)?;
                     object.set_fill_color(color).map_err(damaged)?;
                     let line_y = y - i as f32 * size_pt * 1.25;
-                    object.translate(PdfPoints::new(*x), PdfPoints::new(line_y)).map_err(damaged)?;
+                    place!(shown, object, *x, line_y);
                     target.objects_mut().add_text_object(object).map_err(damaged)?;
                 }
             }
@@ -487,13 +543,9 @@ impl Worker {
             PdfCommand::Highlight { page, rects } => {
                 let doc = &self.doc(id)?.doc;
                 let mut target = self.page(id, *page)?;
-                for [x, y, w, h] in rects {
-                    let rect = PdfRect::new(
-                        PdfPoints::new(*y),
-                        PdfPoints::new(*x),
-                        PdfPoints::new(y + h),
-                        PdfPoints::new(x + w),
-                    );
+                let shown = Shown::of(&target);
+                for rect in rects {
+                    let rect = shown.rect(*rect);
                     let object = PdfPagePathObject::new_rect(doc, rect, None, None, Some(HIGHLIGHT)).map_err(damaged)?;
                     target.objects_mut().add_path_object(object).map_err(damaged)?;
                 }
@@ -502,8 +554,9 @@ impl Worker {
                 let color = parse_color(color).ok_or(PdfError::BadCommand)?;
                 let doc = &self.doc(id)?.doc;
                 let mut target = self.page(id, *page)?;
+                let shown = Shown::of(&target);
                 for stroke in strokes {
-                    let [x0, y0] = stroke[0];
+                    let (x0, y0) = shown.point(stroke[0][0], stroke[0][1]);
                     let mut object = PdfPagePathObject::new(
                         doc,
                         PdfPoints::new(x0),
@@ -517,7 +570,8 @@ impl Worker {
                         object.line_to(PdfPoints::new(x0 + 0.01), PdfPoints::new(y0)).map_err(damaged)?;
                     }
                     for [x, y] in &stroke[1..] {
-                        object.line_to(PdfPoints::new(*x), PdfPoints::new(*y)).map_err(damaged)?;
+                        let (x, y) = shown.point(*x, *y);
+                        object.line_to(PdfPoints::new(x), PdfPoints::new(y)).map_err(damaged)?;
                     }
                     target.objects_mut().add_path_object(object).map_err(damaged)?;
                 }

@@ -53,3 +53,16 @@ test("reminders badge shows the missed or due count", () => {
   expect(badge().hidden).toBe(true);
   expect(reminders.getAttribute("aria-label")).toBe("Reminders");
 });
+
+test("edit pdf button shows only for pdf tabs", () => {
+  const { root, t, sent } = tools();
+  const b = root.querySelector<HTMLButtonElement>("button.edit-pdf")!;
+  expect(b.hidden).toBe(true);
+  t.editPdf(true);
+  expect(b.hidden).toBe(false);
+  expect(b.textContent).toBe("Edit PDF");
+  b.click();
+  expect(sent.at(-1)).toEqual({ type: "editPdf" });
+  t.editPdf(false);
+  expect(b.hidden).toBe(true);
+});

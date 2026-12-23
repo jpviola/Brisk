@@ -12,6 +12,7 @@ export function tab(overrides: Partial<Tab> = {}): Tab {
     asleep: false,
     audible: false,
     lastViewedMs: 0,
+    isPdf: false,
     ...overrides,
   };
 }

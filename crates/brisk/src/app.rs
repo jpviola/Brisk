@@ -87,6 +87,7 @@ pub fn on_window_ready() {
         crate::notify::resync(&store, crate::controller::now_ms());
         crate::draw_api::start(&path);
     }
+    crate::pdf_bridge::start();
     let settings = crate::SETTINGS.get().cloned().unwrap_or_default();
     // Debug builds accept --start-url for manual checks.
     let mut first: Option<String> = None;

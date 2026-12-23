@@ -27,8 +27,18 @@ function icon(name: PanelTool | Tool): SVGSVGElement {
   return svg;
 }
 
-/** The top bar's tool buttons: Notes and Reminders toggle the side panel; Draw and PDF open tabs. */
+/** The top bar's tool buttons: Notes and Reminders toggle the side panel; Draw and PDF open tabs.
+ * Edit PDF shows while the active tab shows a PDF. */
 export function setupTools(root: HTMLElement, send: (m: UiMessage) => void) {
+  const editPdfButton = document.createElement("button");
+  editPdfButton.type = "button";
+  editPdfButton.className = "edit-pdf";
+  editPdfButton.textContent = "Edit PDF";
+  editPdfButton.title = "Open this PDF in the PDF tools";
+  editPdfButton.hidden = true;
+  editPdfButton.addEventListener("click", () => send({ type: "editPdf" }));
+  root.append(editPdfButton);
+
   const button = (label: string, name: PanelTool | Tool, msg: UiMessage) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -64,6 +74,9 @@ export function setupTools(root: HTMLElement, send: (m: UiMessage) => void) {
     badge.textContent = count > 99 ? "99+" : String(count);
     panelButtons.reminders.setAttribute("aria-label", count > 0 ? `Reminders, ${count} missed or due` : "Reminders");
   };
+  const editPdf = (show: boolean) => {
+    editPdfButton.hidden = !show;
+  };
   panelState(null);
-  return { panelState, reminderBadge };
+  return { panelState, reminderBadge, editPdf };
 }

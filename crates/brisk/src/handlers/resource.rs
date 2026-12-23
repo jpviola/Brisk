@@ -88,6 +88,19 @@ wrap_resource_request_handler! {
                 RequestDecision::Cancel => ReturnValue::CANCEL,
             }
         }
+        fn on_resource_response(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            response: Option<&mut Response>,
+        ) -> ::std::os::raw::c_int {
+            let main = request.is_some_and(|r| r.resource_type() == ResourceType::MAIN_FRAME);
+            if let (true, Role::Content, Some(tab), Some(response)) = (main, self.role, self.tab, response) {
+                post_main_frame_response(tab, CefString::from(&response.mime_type()).to_string());
+            }
+            0
+        }
         fn on_resource_redirect(
             &self,
             _browser: Option<&mut Browser>,
@@ -117,6 +130,26 @@ wrap_resource_request_handler! {
 pub fn post_block_page(tab: TabId, url: String, domain: String, reason: BlockReason) {
     let mut task = ShowBlockPage::new(tab, url, domain, reason);
     post_task(ThreadId::UI, Some(&mut task));
+}
+
+/// Tells the controller a tab's main frame got a response of type `mime` (from any thread).
+fn post_main_frame_response(tab: TabId, mime: String) {
+    let mut task = MainFrameResponse::new(tab, mime);
+    post_task(ThreadId::UI, Some(&mut task));
+}
+
+wrap_task! {
+    struct MainFrameResponse {
+        tab: TabId,
+        mime: String,
+    }
+    impl Task {
+        fn execute(&self) {
+            if let Some(c) = crate::controller::current() {
+                c.on_main_frame_response(self.tab, &self.mime);
+            }
+        }
+    }
 }
 
 wrap_task! {

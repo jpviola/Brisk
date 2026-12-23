@@ -9,6 +9,7 @@ use crate::tools::notes::{ExportFormat, Note};
 use crate::tools::drawings::DrawingInfo;
 use crate::tools::reminders::Reminder;
 use crate::tools::PageRef;
+use brisk_pdf::{DocId, DocInfo, FormField, PdfCommand};
 use serde::{Deserialize, Serialize};
 
 /// Messages larger than this are dropped unread.
@@ -96,6 +97,32 @@ pub enum UiMessage {
     CreateDrawing { name: String },
     RenameDrawing { id: i64, name: String },
     DeleteDrawing { id: i64 },
+    /// Top bar: edit the PDF the active tab shows (the tab must be marked `is_pdf`).
+    EditPdf,
+    /// PDF page: loaded. Rust closes the documents an earlier load of this page left open
+    /// and hands over a file waiting from Edit PDF.
+    PdfReady,
+    /// PDF page: the Windows open dialog for one PDF.
+    PdfOpen,
+    /// PDF page: the open dialog for several PDFs, appended to `doc`, or with `None` made
+    /// into a new document in the order picked.
+    PdfMerge { doc: Option<DocId> },
+    /// PDF page: the open dialog for pictures (PNG, JPEG, WebP), made into a new PDF.
+    PdfOpenImages,
+    /// PDF page: the password for the file `PdfPasswordNeeded` named; `None` gives up.
+    PdfPassword { password: Option<String> },
+    PdfApply { doc: DocId, cmd: PdfCommand },
+    PdfUndo { doc: DocId },
+    PdfFields { doc: DocId },
+    /// Writes `<name> (edited).pdf` to Downloads, or with `save_as` asks where.
+    PdfSave { doc: DocId, save_as: bool },
+    /// Writes one PDF per range (`"1-3, 5"`; empty means one per page) to Downloads.
+    PdfSplit { doc: DocId, ranges: String },
+    PdfToImages { doc: DocId },
+    /// Writes a password-protected copy to Downloads.
+    PdfProtect { doc: DocId, password: String },
+    PdfCompress { doc: DocId },
+    PdfClose { doc: DocId },
 }
 
 /// Tools shown in the side panel.
@@ -223,6 +250,20 @@ pub enum RustMessage {
     Drawings { items: Vec<DrawingInfo> },
     /// To the draw page that asked: the drawing it just created, to open.
     DrawingCreated { info: DrawingInfo },
+    /// To the PDF page: a document is open (from a file, a merge, pictures or Edit PDF).
+    PdfOpened { info: DocInfo },
+    /// To the PDF page: the document changed; thumbnails reload when `rev` changes.
+    PdfChanged { info: DocInfo },
+    PdfFieldsList { doc: DocId, fields: Vec<FormField> },
+    /// To the PDF page: the file is protected; `retry` after a wrong password.
+    PdfPasswordNeeded { name: String, retry: bool },
+    PdfError { message: String },
+    /// To the PDF page: files written to Downloads (or where Save as put them).
+    PdfSaved { file_names: Vec<String> },
+    /// To the PDF page: the compressed copy, in bytes, and its file name in Downloads.
+    PdfCompressed { before: u64, after: u64, file_name: String },
+    /// To the PDF page: a slow call is running (`None` when it ends).
+    PdfBusy { label: Option<String> },
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -455,5 +496,32 @@ mod tests {
         assert_eq!(json, serde_json::json!({"type":"drawings","items":[{"id":1,"name":"A","updatedMs":5}]}));
         let json = serde_json::to_value(RustMessage::DrawingCreated { info }).unwrap();
         assert_eq!(json, serde_json::json!({"type":"drawingCreated","info":{"id":1,"name":"A","updatedMs":5}}));
+    }
+
+    #[test]
+    fn parse_pdf_messages() {
+        use brisk_pdf::{NumberPosition, PdfCommand};
+        assert_eq!(parse_ui_message(r#"{"type":"pdfReady"}"#), Some(UiMessage::PdfReady));
+        assert_eq!(parse_ui_message(r#"{"type":"pdfMerge","doc":3}"#), Some(UiMessage::PdfMerge { doc: Some(3) }));
+        assert_eq!(parse_ui_message(r#"{"type":"pdfPassword","password":null}"#), Some(UiMessage::PdfPassword { password: None }));
+        assert_eq!(
+            parse_ui_message(r#"{"type":"pdfApply","doc":2,"cmd":{"type":"pageNumbers","startAt":1,"skipFirst":true,"position":"bottomRight"}}"#),
+            Some(UiMessage::PdfApply { doc: 2, cmd: PdfCommand::PageNumbers { start_at: 1, skip_first: true, position: NumberPosition::BottomRight } })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"pdfSave","doc":2,"saveAs":true}"#), Some(UiMessage::PdfSave { doc: 2, save_as: true }));
+        assert_eq!(parse_ui_message(r#"{"type":"pdfSplit","doc":2,"ranges":"1-3, 5"}"#), Some(UiMessage::PdfSplit { doc: 2, ranges: "1-3, 5".into() }));
+        assert_eq!(parse_ui_message(r#"{"type":"pdfApply","doc":2,"cmd":{"type":"evil"}}"#), None);
+        assert_eq!(parse_ui_message(r#"{"type":"pdfUnlock","doc":2,"password":"x"}"#), None, "there is no unlock");
+        let info = brisk_pdf::DocInfo { id: 2, name: "a.pdf".into(), pages: vec![(612.0, 792.0)], rev: 4, encrypted_input: true };
+        let json = serde_json::to_value(RustMessage::PdfOpened { info }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"pdfOpened","info":{"id":2,"name":"a.pdf","pages":[[612.0,792.0]],"rev":4,"encryptedInput":true}}));
+        let json = serde_json::to_value(RustMessage::PdfBusy { label: None }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"pdfBusy","label":null}));
+        let json = serde_json::to_value(RustMessage::PdfSaved { file_names: vec!["a (edited).pdf".into()] }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"pdfSaved","fileNames":["a (edited).pdf"]}));
+        let json = serde_json::to_value(RustMessage::PdfCompressed { before: 10, after: 5, file_name: "a (compressed).pdf".into() }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"pdfCompressed","before":10,"after":5,"fileName":"a (compressed).pdf"}));
+        let json = serde_json::to_value(RustMessage::PdfPasswordNeeded { name: "a.pdf".into(), retry: true }).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"pdfPasswordNeeded","name":"a.pdf","retry":true}));
     }
 }

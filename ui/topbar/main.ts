@@ -91,6 +91,7 @@ function render() {
   renderNav();
   const t = tabs.find((x) => x.id === activeId);
   dispatch({ kind: "urlChanged", url: shownUrl(t?.url ?? "") });
+  tools.editPdf(t?.isPdf ?? false);
 }
 
 const find = setupFindBar(send);

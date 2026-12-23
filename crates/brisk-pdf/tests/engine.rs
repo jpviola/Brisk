@@ -571,6 +571,13 @@ fn saving_never_removes_a_password() {
     engine.compress(info.id, &squeezed).unwrap();
     assert_eq!(engine.open(&squeezed, None).unwrap_err(), PdfError::Password);
     assert!(engine.open(&squeezed, Some("secret")).is_ok());
+
+    // Split pages of a locked file stay locked too.
+    let part = engine.extract(info.id, &[0]).unwrap();
+    let split = dir.path().join("part.pdf");
+    engine.save(part.id, &split).unwrap();
+    assert_eq!(engine.open(&split, None).unwrap_err(), PdfError::Password);
+    assert!(engine.open(&split, Some("secret")).is_ok());
 }
 
 #[test]
@@ -603,4 +610,36 @@ fn compress_keeps_original_when_not_smaller() {
     assert_eq!(before, after);
     assert_eq!(std::fs::metadata(&out).unwrap().len(), before);
     assert!(engine.open(&out, None).is_ok());
+}
+
+// ---- Task 13: the page shows rotated pages as they look, so edits take shown coordinates ----
+
+/// A picture whose left half is red and right half blue.
+fn two_halves() -> Vec<u8> {
+    let picture = image::RgbImage::from_fn(20, 10, |x, _| if x < 10 { image::Rgb([220, 20, 20]) } else { image::Rgb([20, 20, 220]) });
+    let mut out = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn edits_on_rotated_pages_land_where_shown() {
+    let engine = engine!();
+    for turns in 1..=3 {
+        let info = engine.open_bytes("tall.pdf", pdf_bytes(&[(200.0, 300.0)]), None).unwrap();
+        let info = engine.apply(info.id, PdfCommand::Rotate { pages: vec![0], quarter_turns: turns }).unwrap();
+        let (shown_w, shown_h) = info.pages[0];
+        let expected = if turns == 2 { (200.0, 300.0) } else { (300.0, 200.0) };
+        assert_eq!((shown_w, shown_h), expected, "turns {turns}");
+        let upload = engine.upload(info.id, two_halves()).unwrap();
+        engine.apply(info.id, PdfCommand::AddImage { page: 0, x: 10.0, y: 20.0, w: 60.0, h: 30.0, upload }).unwrap();
+        engine.apply(info.id, PdfCommand::Highlight { page: 0, rects: vec![[100.0, 150.0, 80.0, 20.0]] }).unwrap();
+        let page = Rendered::of(&engine, info.id, shown_w as u32);
+        assert_eq!(page.pixel(25, 35), [220, 20, 20], "turns {turns}: left half on the left");
+        assert_eq!(page.pixel(55, 35), [20, 20, 220], "turns {turns}: right half on the right");
+        assert_eq!(page.pixel(85, 35), [255, 255, 255], "turns {turns}");
+        assert_eq!(page.pixel(25, 60), [255, 255, 255], "turns {turns}");
+        let [r, g, b] = page.pixel(140, 160);
+        assert!(r > 240 && g > 230 && b < 230, "turns {turns}: highlight where shown, got {:?}", [r, g, b]);
+    }
 }

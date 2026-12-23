@@ -21,6 +21,7 @@ sandbox = ["cef/sandbox"]
 [dependencies]
 cef = { version = "=158.1.1", default-features = false, features = ["build-util"] }
 brisk-core = { path = "../brisk-core" }
+brisk-pdf = { path = "../brisk-pdf" }
 include_dir = "0.7"
 serde_json = "1"
 dirs = "6"

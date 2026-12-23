@@ -198,6 +198,7 @@ name = "brisk"
 version = "0.1.0"
 dependencies = [
  "brisk-core",
+ "brisk-pdf",
  "cef",
  "dirs",
  "include_dir",
@@ -215,6 +216,7 @@ name = "brisk-core"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "brisk-pdf",
  "percent-encoding",
  "rand",
  "rusqlite",

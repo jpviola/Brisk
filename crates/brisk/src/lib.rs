@@ -14,6 +14,7 @@ mod identity;
 mod media;
 mod notify;
 mod panel;
+mod pdf_bridge;
 mod scheme;
 mod window;
 

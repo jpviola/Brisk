@@ -31,4 +31,6 @@ foreach ($f in 'blocklist-snapshot.txt', 'blocklist-NOTICE.txt') {
 $lists = Join-Path $out 'lists'
 New-Item -ItemType Directory -Force $lists | Out-Null
 Copy-Item -Force (Join-Path $root 'crates/brisk/assets/lists/*.txt') $lists
+# PDFium (the PDF tools' engine, BSD-3-Clause) loads from next to brisk.exe.
+Copy-Item -Force $env:PDFIUM_DYNAMIC_LIB_PATH $out
 Write-Output "Bundle ready: $out/brisk.exe"

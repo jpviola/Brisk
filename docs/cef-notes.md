@@ -234,3 +234,26 @@ Scratch exe: AppUserModelID + Start menu shortcut + HKCU protocol + `ScheduledTo
   pdfium-render can't set a choice field. PDFium redraws the filled fields from those values.
 - PDFium reports AES-256 files (security handler revision 6) as an unknown revision, not as
   unprotected.
+- Pages taken out of a locked file (Split) are locked with the same password when saved.
+- Editing commands take points on the page **as shown** (rotation applied, origin bottom-left),
+  the same sizes `DocInfo.pages` reports; the engine turns them into the page's own coordinates
+  and turns text and pictures so they show upright on rotated pages (Task 13).
+
+### 5. The PDF page and Edit PDF (Task 13)
+
+- The engine starts on the first PDF call, not at startup. pdfium.dll loads from next to
+  `brisk.exe`; debug builds fall back to `C:/brisk-build/pdfium/bin/pdfium.dll`.
+  `scripts/bundle.ps1` copies it into the release bundle.
+- Engine calls run in order on one bridge thread; results go back to the UI thread with a posted
+  task. The page's busy note shows when a call takes over 300 ms.
+- Open, Merge and Images to PDF use `BrowserHost::run_file_dialog` (filters `PDF files|.pdf` and
+  `Pictures|.png;.jpg;.jpeg;.webp`); Save as uses its SAVE mode.
+- Each PDF page owns its documents; a message naming another page's document is ignored. A page
+  reload (`pdfReady`) or closing its tab closes them. PDF tabs never sleep, since their documents
+  live only in memory.
+- Edit PDF: `on_resource_response` marks a tab `isPdf` from its main-frame mime type, and every
+  later main-frame response clears it. `BrowserHost::start_download(url)` then fetches the file
+  with the tab's cookies; `on_before_download` recognises the URL and saves without a dialog to
+  `%LOCALAPPDATA%\Brisk\tmp\`, and `on_download_updated` opens a new PDF tab with it when it
+  completes. `tmp\` is emptied at start, and a handed-over file is deleted once read.
+- Merging protected files isn't offered: open the protected file on its own, then use Add PDFs.

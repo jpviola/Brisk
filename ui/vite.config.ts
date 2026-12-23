@@ -30,6 +30,7 @@ export default defineConfig({
         family: resolve(__dirname, "family/index.html"),
         panel: resolve(__dirname, "panel/index.html"),
         draw: resolve(__dirname, "draw/index.html"),
+        pdf: resolve(__dirname, "pdf/index.html"),
       },
     },
   },

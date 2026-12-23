@@ -76,6 +76,16 @@ button { font: inherit; color: inherit; }
 }
 .tool .badge[hidden] { display: none; }
 .tool svg { width: 18px; height: 18px; }
+/* Edit PDF: a text button, shown only while the tab shows a PDF; the tab's one action. */
+.edit-pdf {
+  height: 30px; padding: 0 12px; margin-right: 6px; border: 0; border-radius: 6px;
+  background: var(--action); color: var(--on-action); font: 600 13px var(--font-ui); cursor: pointer;
+  transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+}
+.edit-pdf:hover { background: color-mix(in srgb, var(--action) 86%, var(--ink)); transition-duration: var(--m-in); }
+.edit-pdf:active { background: var(--pressed); transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+.edit-pdf[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .edit-pdf:active { transform: none; } }
 .tool.selected { background: var(--selected); color: var(--action); }
 @media (prefers-color-scheme: dark) {
   .tool.selected { color: var(--text); }
