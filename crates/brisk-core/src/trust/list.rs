@@ -171,4 +171,61 @@ both.org mixed educational\nnotags.org\nnasa.gov positive\n";
         assert_eq!(r.lookup("nasa.gov"), Rating::Rated(vec![Tag::Positive]), "a later line replaces an earlier one");
         assert_eq!(r.lookup("both.org"), Rating::Unknown);
     }
+
+    const SHIPPED: &str = include_str!("../../../../data/ratings.txt");
+
+    #[test]
+    fn the_shipped_list_is_well_formed() {
+        use crate::trust::tags::TRADITIONS;
+        let text = SHIPPED;
+        let r = Ratings::parse(text).unwrap();
+        assert_eq!(r.skipped, 0, "no bad lines");
+        assert!(r.len() >= 300, "at least 300 sites");
+        assert!(r.updated.is_some());
+        assert!(text.contains("CC BY 4.0"));
+        for tag in ["educational", "positive", "family-friendly", "ad-heavy", "untrusted", "mixed"] {
+            assert!(text.lines().any(|l| !l.starts_with('#') && l.split_whitespace().skip(1).any(|t| t == tag)), "{tag} used");
+        }
+        for t in TRADITIONS {
+            assert!(text.contains(&format!("faith:{}", t.as_str())), "{} has sites", t.label());
+        }
+        for l in text.lines().filter(|l| !l.starts_with('#') && l.contains("faith:catholic")) {
+            assert!(l.split_whitespace().any(|t| t == "faith:christian"), "catholic also christian: {l}");
+        }
+        for host in ["youtube.com", "reddit.com", "medium.com", "tumblr.com", "x.com", "facebook.com", "wordpress.com", "blogspot.com"] {
+            assert_eq!(r.lookup(host), Rating::Mixed, "{host} is mixed");
+        }
+    }
+
+    /// The filter's lists win: a site on a category list may only be `mixed`, and a site
+    /// on the blocklist snapshot (or under a blocked parent) is never in the ratings list.
+    #[test]
+    fn no_listed_or_blocked_domain_is_rated() {
+        use crate::family::matcher::DomainSet;
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../brisk/assets");
+        let mut category = DomainSet::parse("");
+        for name in ["social.txt", "dating.txt", "strangers-chat.txt"] {
+            let text = std::fs::read_to_string(assets.join("lists").join(name)).unwrap();
+            let domains: String = text
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .filter_map(|l| l.split_once(':'))
+                .flat_map(|(_, d)| d.split_whitespace())
+                .map(|d| format!("{d}\n"))
+                .collect();
+            category.extend(&DomainSet::parse(&domains));
+        }
+        assert!(category.len() > 50);
+        let blocked = DomainSet::parse(&std::fs::read_to_string(assets.join("blocklist-snapshot.txt")).unwrap());
+        assert!(blocked.len() > 100_000);
+        for line in SHIPPED.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+            let mut parts = line.split_whitespace();
+            let domain = parts.next().unwrap();
+            let tags: Vec<&str> = parts.collect();
+            assert!(!blocked.contains_host(&normalize_domain(domain).unwrap()), "blocklisted: {line}");
+            if category.contains_host(&normalize_domain(domain).unwrap()) {
+                assert_eq!(tags, ["mixed"], "a category-list site may only be mixed: {line}");
+            }
+        }
+    }
 }

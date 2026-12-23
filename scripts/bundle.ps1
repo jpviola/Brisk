@@ -10,6 +10,12 @@ function Invoke-Step([string]$name, [scriptblock]$cmd) {
     if ($LASTEXITCODE) { throw "$name failed (exit $LASTEXITCODE)" }
 }
 
+# The ratings list is built into Brisk: a release ships only an owner-approved list.
+if (Select-String -Path (Join-Path $root 'data/ratings.txt') -Pattern '^# status: draft\s*$' -Quiet) {
+    Write-Output 'data/ratings.txt is a draft: the owner must review it and change the line to "# status: approved YYYY-MM-DD" before a release bundle.'
+    exit 1
+}
+
 . (Join-Path $PSScriptRoot 'dev-env.ps1') 2>$null
 Push-Location (Join-Path $root 'ui')
 try {
