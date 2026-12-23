@@ -1,0 +1,38 @@
+# Sites the open lists (Block List Project drugs, UT1) never block. Built into brisk.dll and
+# never downloaded, so no update can change it. Hand-picked by Brisk; for the owner's review.
+# One domain per line; a domain also covers its subdomains and its parents in the open lists.
+
+# == Medical references, universities and public drug agencies in the drugs list ==
+drugs.com
+rxlist.com
+goaskalice.columbia.edu
+cesar.umd.edu
+prohibition.history.ohio-state.edu
+chem.ox.ac.uk
+chemweb.calpoly.edu
+drugs.gov.uk
+emcdda.eu.int
+drugs.greenparty.org.uk
+
+# == Recognised religious communities in the UT1 "sect" list ==
+antoinisme.com
+buddhismus-bb.de
+kagyuoffice.org
+karmapa-europe.net
+lotussangha.com
+ogyen.dharmakara.net
+mahashivshaktimandir.co.uk
+mandir.webmauritius.com
+nak.org
+wcg.org
+eglises-nancy.org
+signaturebooks.com
+
+# == Study centres, critics and reference sites in the UT1 "sect" list ==
+cesnur.org
+religioustolerance.org
+relinfo.ch
+ex-premie.org
+lisamcpherson.org
+scientology-lies.com
+nndb.com

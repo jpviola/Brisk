@@ -25,6 +25,8 @@ const UT1_SECT: &str = include_str!("../assets/lists/open/ut1-sect.txt");
 const UT1_AGRESSIF: &str = include_str!("../assets/lists/open/ut1-agressif.txt");
 const UT1_DANGEROUS: &str = include_str!("../assets/lists/open/ut1-dangerous_material.txt");
 const UT1_ASTROLOGY: &str = include_str!("../assets/lists/open/ut1-astrology.txt");
+/// Sites the open lists never block (medical references, recognised religions, study centres).
+const EXCEPTIONS: &str = include_str!("../assets/lists/open/exceptions.txt");
 
 /// A downloaded open list may replace the built-in copy if it has at least half as many domains.
 pub fn accept_open_update(built_in_len: usize, new: &DomainSet) -> bool {
@@ -37,21 +39,25 @@ pub fn faith_exemption() -> DomainSet {
     Ratings::parse(crate::trust_runtime::BUILT_IN).map(|r| r.faith_domains()).unwrap_or_default()
 }
 
-/// The open lists by kind: drugs (the downloaded copy when acceptable) and the four UT1 lists.
+/// What the open lists never block: the faith sites and the built-in exceptions.
+fn open_list_exemption() -> DomainSet {
+    let mut e = faith_exemption();
+    e.extend(&DomainSet::parse(EXCEPTIONS));
+    e
+}
+
+/// The open lists by kind: drugs (the built-in list plus an acceptable downloaded copy, so an
+/// older download never drops a newer built-in entry) and the four UT1 lists.
 pub fn open_lists(data_dir: &Path) -> Vec<(Kind, DomainSet)> {
-    let built = DomainSet::parse(DRUGS);
-    let drugs = match std::fs::read_to_string(data_dir.join(DRUGS_FILE)) {
-        Ok(text) => {
-            let downloaded = DomainSet::parse(&text);
-            if accept_open_update(built.len(), &downloaded) {
-                downloaded
-            } else {
-                crate::log(&format!("harmful lists: ignoring {DRUGS_FILE} in the data folder ({} domains)", downloaded.len()));
-                built
-            }
+    let mut drugs = DomainSet::parse(DRUGS);
+    if let Ok(text) = std::fs::read_to_string(data_dir.join(DRUGS_FILE)) {
+        let downloaded = DomainSet::parse(&text);
+        if accept_open_update(drugs.len(), &downloaded) {
+            drugs.extend(&downloaded);
+        } else {
+            crate::log(&format!("harmful lists: ignoring {DRUGS_FILE} in the data folder ({} domains)", downloaded.len()));
         }
-        Err(_) => built,
-    };
+    }
     vec![
         (Kind::Drugs, drugs),
         (Kind::Cults, DomainSet::parse(UT1_SECT)),
@@ -65,12 +71,17 @@ fn built_in_blocks() -> BriskBlocks {
     parse_blocks(BUILT_IN_BLOCKS).expect("the built-in blocked-sites list has its format line")
 }
 
-/// The Brisk list: the downloaded copy when the acceptance rules pass, else the built-in one.
+/// The Brisk list: the downloaded copy when the acceptance rules pass and it is at least as
+/// new as the built-in one (by its `# updated` date), else the built-in one.
 fn brisk_blocks(data_dir: &Path) -> BriskBlocks {
     let built = built_in_blocks();
     let Ok(text) = std::fs::read_to_string(data_dir.join(BLOCKS_FILE)) else { return built };
     match accept_blocks_download(&text, built.len()) {
-        Ok(b) => b,
+        Ok(b) if b.updated.as_deref().unwrap_or("") >= built.updated.as_deref().unwrap_or("") => b,
+        Ok(b) => {
+            crate::log(&format!("harmful lists: ignoring {BLOCKS_FILE} in the data folder (updated {:?}, older than the built-in list)", b.updated));
+            built
+        }
         Err(why) => {
             crate::log(&format!("harmful lists: ignoring {BLOCKS_FILE} in the data folder ({why:?})"));
             built
@@ -82,13 +93,13 @@ fn brisk_blocks(data_dir: &Path) -> BriskBlocks {
 pub fn build(data_dir: &Path, social: &str, strangers: &str, dating: &str) -> CategoryLists {
     let t = Instant::now();
     let mut cats = CategoryLists::parse(social, strangers, dating);
-    let faith = faith_exemption();
+    let exempt = open_list_exemption();
     let mut dropped = 0;
     for (kind, mut set) in open_lists(data_dir) {
-        dropped += set.remove_exempt(&faith);
+        dropped += set.remove_exempt(&exempt);
         cats.kinds.add(kind, &set);
     }
-    crate::log(&format!("harmful lists: dropped {dropped} faith sites from open lists"));
+    crate::log(&format!("harmful lists: dropped {dropped} faith and exception sites from open lists"));
     let brisk = brisk_blocks(data_dir);
     for kind in Kind::ALWAYS.into_iter().chain(Kind::SWITCHES) {
         cats.kinds.add(kind, brisk.kinds.get(kind));
@@ -212,5 +223,82 @@ mod tests {
     fn the_brisk_list_is_built_in_and_parses() {
         let b = brisk_core::family::sitelist::parse_blocks(BUILT_IN_BLOCKS).unwrap();
         assert!(b.len() >= 21);
+    }
+
+    #[test]
+    fn reference_sites_are_never_blocked_by_open_lists() {
+        let dir = temp_dir("reference");
+        let c = build(&dir, "", "", "");
+        for d in ["drugs.com", "www.rxlist.com", "goaskalice.columbia.edu", "cesar.umd.edu", "nak.org", "antoinisme.com", "kagyuoffice.org"] {
+            for k in Kind::ALWAYS.into_iter().chain(Kind::SWITCHES) {
+                assert!(!c.kinds.get(k).contains_host(d), "{d} in {k:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rated_sites_are_not_in_open_lists() {
+        use brisk_core::trust::Rating;
+        let ratings = Ratings::parse(crate::trust_runtime::BUILT_IN).unwrap();
+        let dir = temp_dir("rated");
+        let c = build(&dir, "", "", "");
+        for k in Kind::ALWAYS.into_iter().chain(Kind::SWITCHES) {
+            for d in c.kinds.get(k).domains() {
+                // One page host under a mixed platform (a blog on blogspot.com) may be blocked;
+                // the platform itself, or any positively rated site, may not.
+                let r = ratings.lookup(d);
+                let parent_is_mixed = d.split_once('.').is_some_and(|(_, p)| ratings.lookup(p) == Rating::Mixed);
+                let ok = match r {
+                    Rating::Unknown | Rating::Caution(_) => true,
+                    Rating::Mixed => parent_is_mixed,
+                    Rating::Rated(_) => false,
+                };
+                assert!(ok, "{d} ({k:?}) is rated {r:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn brisk_download(updated: &str, drop: &str, add: &str) -> String {
+        BUILT_IN_BLOCKS
+            .lines()
+            .filter(|l| !l.starts_with(drop))
+            .map(|l| {
+                if l.starts_with("# updated ") {
+                    format!("# updated {updated}")
+                } else if l.starts_with("# status:") {
+                    "# status: approved 2026-12-30".to_string()
+                } else {
+                    l.to_string()
+                }
+            })
+            .chain(std::iter::once(add.to_string()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn a_stale_brisk_download_does_not_override_a_newer_built_in() {
+        let dir = temp_dir("stale");
+        std::fs::write(dir.join(BLOCKS_FILE), brisk_download("2000-01-01", "hamas.ps", "stale-only.example terrorism")).unwrap();
+        let c = build(&dir, "", "", "");
+        assert!(c.kinds.get(Kind::Terrorism).contains_host("hamas.ps"), "the newer built-in list wins");
+        assert!(!c.kinds.get(Kind::Terrorism).contains_host("stale-only.example"));
+        std::fs::write(dir.join(BLOCKS_FILE), brisk_download("2099-01-01", "zzz", "newer-only.example terrorism")).unwrap();
+        assert!(build(&dir, "", "", "").kinds.get(Kind::Terrorism).contains_host("newer-only.example"), "a newer download is used");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn drugs_download_keeps_built_in_entries() {
+        let dir = temp_dir("drugs-union");
+        let first = DRUGS.lines().find(|l| !l.starts_with('#') && !l.trim().is_empty()).unwrap().trim().to_string();
+        let text: String = DRUGS.lines().filter(|l| l.trim() != first).map(|l| format!("{l}\n")).collect::<String>() + "fresh-drugs.example\n";
+        std::fs::write(dir.join(DRUGS_FILE), text).unwrap();
+        let c = build(&dir, "", "", "");
+        assert!(c.kinds.get(Kind::Drugs).contains_host(&first), "{first} dropped by an older or shorter download");
+        assert!(c.kinds.get(Kind::Drugs).contains_host("fresh-drugs.example"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

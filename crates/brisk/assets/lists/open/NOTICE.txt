@@ -16,7 +16,8 @@ ut1-sect.txt, ut1-agressif.txt, ut1-dangerous_material.txt, ut1-astrology.txt: t
   Licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
   https://creativecommons.org/licenses/by-sa/4.0/
   UT1 lists fetched 2026-12-23. Changes: only domain names are kept (IP addresses dropped),
-  and Brisk removes sites of faith organisations listed in its ratings list when it loads them.
+  and Brisk removes sites of faith organisations listed in its ratings list, and the sites in
+  exceptions.txt, when it loads them.
   These adapted lists are shared under the same licence.
 
 blocked-sites (data/blocked-sites.txt in the source): the Brisk blocked-sites list,

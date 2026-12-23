@@ -105,9 +105,15 @@ page's "Kinds of sites" section changes them.
 - `crates/brisk/assets/lists/open/` holds the open lists, built into `brisk.dll` (credits in its
   `NOTICE.txt` and in THIRD-PARTY-NOTICES.txt). Refresh the UT1 lists before a release with
   `python -I scripts/ut1_snapshot.py`. The drugs list is also downloaded weekly.
-- Downloaded copies of the Brisk list and the drugs list apply at the next start.
-- Sites with a `faith:` tag in the ratings list built into Brisk are removed from the open lists
-  when they load. A downloaded ratings list never changes what the filter blocks.
+- Downloaded copies of the Brisk list and the drugs list apply at the next start. A downloaded
+  Brisk list is used only if its `# updated` date is no older than the built-in one's; a
+  downloaded drugs list adds to the built-in one and never removes its entries.
+- Sites with a `faith:` tag in the ratings list built into Brisk, and the hand-picked sites in
+  `crates/brisk/assets/lists/open/exceptions.txt` (medical references, recognised religious
+  communities, study centres), are removed from the open lists when they load. Both are built in;
+  a download never changes them. The owner reviews `exceptions.txt` with the Brisk list.
+- The UT1 lists are fetched over plain HTTP (the university's only method): review the git diff
+  of `lists/open/` before committing a refresh.
 
 ## Ratings list
 
