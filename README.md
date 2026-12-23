@@ -89,6 +89,12 @@ unreadable, and it has at least half as many sites as the built-in list. The rel
 script refuses to build until the list carries the line `# status: approved YYYY-MM-DD`, which
 the owner sets after reviewing it.
 
+## Licence
+
+Brisk is free software under the GNU General Public License, version 3 or (at your option) any
+later version: see `LICENSE`. The ratings list `data/ratings.txt` is licensed separately under
+CC BY 4.0, and each bundled third-party part keeps its own licence (see Notices).
+
 ## Notices
 
 `THIRD-PARTY-NOTICES.txt` lists the licences of everything a release ships (CEF, PDFium, the
