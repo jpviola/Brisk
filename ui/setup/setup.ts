@@ -33,13 +33,19 @@ export interface SetupPage {
 }
 
 /** First run: who uses this computer, then a parent PIN entered twice. */
-export function setupSetup(root: HTMLElement, send: (m: UiMessage) => void): SetupPage {
+export function setupSetup(root: HTMLElement, send: (m: UiMessage) => void, portable = false): SetupPage {
   root.innerHTML = `
     <main class="setup">
       <div class="brand"></div>
       <section class="step"></section>
     </main>`;
   root.querySelector(".brand")!.append(lockup(40));
+  if (portable) {
+    const note = document.createElement("p");
+    note.className = "portable-note";
+    note.textContent = "Portable copy: for adults and teachers. For a child, install Brisk and use Microsoft Family Safety.";
+    root.querySelector(".step")!.before(note);
+  }
   const step = root.querySelector<HTMLElement>(".step")!;
   let age: AgeGroup | null = null;
 

@@ -194,6 +194,9 @@ export type UiMessage =
   | { type: "togglePanel"; tool: PanelTool }
   | { type: "openTool"; tool: Tool }
   | { type: "panelReady" }
+  | { type: "updateNow" }
+  | { type: "updateLater" }
+  | { type: "updateDownload" }
   | { type: "openUrl"; url: string }
   | { type: "saveNote"; key: string; id: number | null; attach: boolean; text: string; url?: string | null; title?: string }
   | { type: "deleteNote"; id: number }
@@ -233,6 +236,10 @@ export type RustMessage =
   | { type: "focusAddressBar" }
   | { type: "showFind" }
   | { type: "findResult"; count: number; activeIndex: number }
+  | { type: "updateAvailable"; version: string; notes: string; portable: boolean }
+  | { type: "updateProgress"; percent: number }
+  | { type: "updateInstalling" }
+  | { type: "updateFailed" }
   | { type: "mostVisited"; items: HistoryEntry[]; showToolsHint: boolean }
   | { type: "familyUnlocked"; token: string; view: FamilyView }
   | { type: "pinRejected"; retryAtMs: number | null }

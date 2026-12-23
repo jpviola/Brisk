@@ -17,8 +17,13 @@ mod net;
 mod notify;
 mod panel;
 mod pdf_bridge;
+mod portable;
 mod scheme;
 mod trust_runtime;
+mod ui_task;
+mod update_install;
+mod update_key;
+mod updater;
 mod window;
 
 use brisk_core::settings::Settings as BriskSettings;
@@ -33,9 +38,13 @@ pub(crate) static START: OnceLock<std::time::Instant> = OnceLock::new();
 /// Settings loaded at startup (the controller takes them over in Task 8).
 pub(crate) static SETTINGS: OnceLock<BriskSettings> = OnceLock::new();
 
-/// `%LOCALAPPDATA%\Brisk`.
+/// `%LOCALAPPDATA%\Brisk`, or `Data` beside brisk.exe in a portable copy.
 pub(crate) fn data_dir() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Brisk")
+    let local = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Brisk");
+    match portable::exe_dir() {
+        Some(dir) => portable::choose_data_dir(&dir, updater::PORTABLE_BUILD, local),
+        None => local,
+    }
 }
 
 /// Appends a line to C:/brisk-build/brisk.log (development log; the bootstrap exe has no console).
