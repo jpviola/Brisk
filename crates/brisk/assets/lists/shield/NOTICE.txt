@@ -1,0 +1,25 @@
+Brisk Shield lists
+
+Brisk blocks ads and trackers with these filter lists. They ship unmodified as
+separate data files and are refreshed weekly from the addresses below.
+
+EasyList (easylist.txt)
+  https://easylist.to/easylist/easylist.txt
+  Version 202612231610, 84550 rules
+  Header: ! Licence: https://easylist.to/pages/licence.html
+
+EasyPrivacy (easyprivacy.txt)
+  https://easylist.to/easylist/easyprivacy.txt
+  Version 202612231610, 57156 rules
+  Header: ! Licence: https://easylist.to/pages/licence.html
+
+EasyList Spanish (easylist-spanish.txt)
+  https://easylist-downloads.adblockplus.org/easylistspanish.txt
+  Version 202612231612, 2658 rules
+  Header: ! Licence: https://easylist.to/pages/licence.html
+
+EasyList, EasyPrivacy and EasyList Spanish are written by The EasyList authors
+(https://easylist.to/); each list's header points to the EasyList licence. They
+are dual licensed under the GNU General Public License version 3 and the Creative
+Commons Attribution-ShareAlike 3.0 Unported licence, at the user's choice.
+Brisk uses them under GPL-3.0. https://easylist.to/pages/licence.html
