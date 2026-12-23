@@ -55,13 +55,39 @@ test("switch sends setSocial with token", () => {
   expect(sent).toEqual([{ type: "updateFamily", token: "tok", change: { type: "setSocial", siteId: "instagram.com", on: true } }]);
 });
 
+test("renders kinds switches from view", () => {
+  const { root } = unlocked();
+  const switches = root.querySelectorAll<HTMLInputElement>("input.kind");
+  expect(switches.length).toBe(5);
+  expect(switches[2].closest("label")!.textContent).toContain("Cults and fanatical groups");
+  expect([...switches].map((s) => s.checked)).toEqual([false, false, false, true, false]);
+  expect(root.textContent).toContain("Turn on only the kinds of site this computer may use.");
+});
+
+test("kind switch sends setKind with token", () => {
+  const { root, sent } = unlocked();
+  const sw = root.querySelector<HTMLInputElement>('input.kind[data-id="cults"]')!;
+  sw.checked = true;
+  sw.dispatchEvent(new Event("change"));
+  expect(sent).toEqual([{ type: "updateFamily", token: "tok", change: { type: "setKind", kind: "cults", on: true } }]);
+});
+
+test("harmful-site wording and the child-abuse note", () => {
+  const { root } = unlocked();
+  const text = root.textContent!;
+  expect(text).toContain("Brisk's harmful-site lists");
+  expect(text).toContain("Block sites on Brisk's lists of harmful sites");
+  expect(text).toContain("Blocks pornography, and makes searches safe, at the network level. Recommended.");
+  expect(text).toContain("Lists of child sexual abuse sites are given only to vetted organisations, so Brisk can't include one");
+});
+
 test("age change asks before sending", () => {
   const { root, sent } = unlocked();
   const teen = root.querySelector<HTMLInputElement>('input[name="age"][value="teen"]')!;
   teen.checked = true;
   teen.dispatchEvent(new Event("change"));
   expect(sent).toEqual([]);
-  expect(root.querySelector(".confirm")!.textContent).toContain("This resets the social site switches. Continue?");
+  expect(root.querySelector(".confirm")!.textContent).toContain("This resets the social site and kinds of site switches. Continue?");
   root.querySelector<HTMLButtonElement>(".confirm button.cancel")!.click();
   expect(sent).toEqual([]);
   expect(root.querySelector<HTMLInputElement>('input[name="age"][value="child"]')!.checked).toBe(true);

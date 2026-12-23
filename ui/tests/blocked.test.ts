@@ -19,7 +19,23 @@ function page(search: string) {
 
 test("heading follows reason", () => {
   expect(page("?domain=tiktok.com&reason=social").root.querySelector("h1")!.textContent).toBe("Social media is turned off on this computer");
-  expect(page("?domain=omegle.com&reason=category").root.querySelector("h1")!.textContent).toBe("This kind of site is turned off on this computer");
+  const headings: [string, string][] = [
+    ["porn", "This site shows pornography"],
+    ["drugs", "This site sells drugs"],
+    ["weapons", "This site sells weapons or explains making them"],
+    ["terrorism", "This site promotes terrorism"],
+    ["hate", "This site promotes hate"],
+    ["dating", "Dating sites are turned off on this computer"],
+    ["strangers", "Chat with strangers is turned off on this computer"],
+    ["cults", "Sites of cults and fanatical groups are turned off on this computer"],
+    ["esoteric", "Esoteric and new age sites are turned off on this computer"],
+    ["pseudoscience", "Pseudo-science and paranormal sites are turned off on this computer"],
+    ["category", "This page isn't available in Brisk"],
+    ["parent", "This page isn't available in Brisk"],
+  ];
+  for (const [reason, heading] of headings) {
+    expect(page(`?domain=x.example&reason=${reason}`).root.querySelector("h1")!.textContent, reason).toBe(heading);
+  }
   expect(page("?domain=x.example&reason=adult").root.querySelector("h1")!.textContent).toBe("This page isn't available in Brisk");
   expect(page("?domain=x.example").root.querySelector("h1")!.textContent).toBe("This page isn't available in Brisk");
   expect(page("?domain=%3Cb%3E&reason=social").root.querySelector(".domain")!.textContent).toBe("<b>");

@@ -3,16 +3,23 @@ import { blockedDomain } from "./domain";
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import { speedB } from "../shared/logo";
 
-/** The heading for each block reason (`?reason=` from Rust). */
+const HEADINGS: Record<string, string> = {
+  social: "Social media is turned off on this computer",
+  porn: "This site shows pornography",
+  drugs: "This site sells drugs",
+  weapons: "This site sells weapons or explains making them",
+  terrorism: "This site promotes terrorism",
+  hate: "This site promotes hate",
+  dating: "Dating sites are turned off on this computer",
+  strangers: "Chat with strangers is turned off on this computer",
+  cults: "Sites of cults and fanatical groups are turned off on this computer",
+  esoteric: "Esoteric and new age sites are turned off on this computer",
+  pseudoscience: "Pseudo-science and paranormal sites are turned off on this computer",
+};
+
+/** The heading for each block reason (`?reason=` from Rust: a kind id, social, parent or address). */
 export function headingFor(reason: string | null): string {
-  switch (reason) {
-    case "social":
-      return "Social media is turned off on this computer";
-    case "category":
-      return "This kind of site is turned off on this computer";
-    default:
-      return "This page isn't available in Brisk";
-  }
+  return (reason !== null && Object.hasOwn(HEADINGS, reason) ? HEADINGS[reason] : undefined) ?? "This page isn't available in Brisk";
 }
 
 export interface BlockedPage {

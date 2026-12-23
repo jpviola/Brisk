@@ -3,9 +3,9 @@ import { createPinPad } from "../shared/pinpad";
 import { lockup } from "../shared/logo";
 
 const AGES: { age: AgeGroup; title: string; text: string }[] = [
-  { age: "child", title: "A child under 13", text: "A child under 13: blocks adult sites, social media, chat with strangers and dating sites." },
-  { age: "teen", title: "A teenager", text: "A teenager: blocks adult sites, chat with strangers and dating sites." },
-  { age: "adult", title: "Adults", text: "Adults: blocks adult sites." },
+  { age: "child", title: "A child under 13", text: "A child under 13: blocks harmful sites, social media, chat with strangers, dating, cults, esoteric and pseudo-science sites." },
+  { age: "teen", title: "A teenager", text: "A teenager: blocks harmful sites, chat with strangers, dating, cults, esoteric and pseudo-science sites." },
+  { age: "adult", title: "Adults", text: "Adults: blocks harmful sites: pornography, drug and weapons sales, terrorism and hate." },
 ];
 
 /** A right arrow that slides 3px when its card is hovered. */
