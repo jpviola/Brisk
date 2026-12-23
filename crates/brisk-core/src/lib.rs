@@ -13,4 +13,5 @@ pub mod tools;
 pub mod files;
 pub mod activation;
 pub mod trust;
+pub mod update;
 mod migrate;
