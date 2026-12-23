@@ -5,13 +5,16 @@
 //! without V8, so PDF JavaScript can't run.
 
 mod convert;
+mod edit;
 mod ops;
+mod secure;
 mod worker;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-pub use ops::{split_ranges, PdfCommand};
+pub use edit::{FieldKind, FormField, MAX_UPLOAD_BYTES};
+pub use ops::{split_ranges, NumberPosition, PdfCommand};
 
 /// Files larger than this are refused before any byte is read.
 pub const MAX_FILE_BYTES: u64 = 500 * 1024 * 1024;
@@ -47,8 +50,10 @@ pub enum PdfError {
     Io(String),
     /// Deleting would leave the document without pages.
     LastPage,
-    /// A file given to Images to PDF isn't a PNG, JPEG or WebP picture.
+    /// A picture that isn't a PNG, JPEG or WebP file (or an upload over 20 MB).
     BadImage,
+    /// A command with values Brisk can't use (empty text, a bad color, an empty password...).
+    BadCommand,
 }
 
 impl PdfError {
@@ -63,7 +68,8 @@ impl PdfError {
             PdfError::NotFound => "That page or document isn't open any more.",
             PdfError::Io(_) => "Brisk couldn't read or save that file.",
             PdfError::LastPage => "A PDF needs at least one page, so Brisk can't delete them all.",
-            PdfError::BadImage => "Brisk can make a PDF from PNG, JPEG and WebP pictures only.",
+            PdfError::BadImage => "Use a PNG, JPEG or WebP picture of up to 20 MB.",
+            PdfError::BadCommand => "Brisk couldn't make that change. Check what you typed and try again.",
         }
     }
 }
@@ -174,6 +180,35 @@ impl PdfEngine {
     pub fn images_to_pdf(&self, images: &[PathBuf]) -> Result<DocId, PdfError> {
         let images = images.to_vec();
         self.call(move |w| w.images_to_pdf(&images))
+    }
+
+    /// Stores a picture for AddImage or Sign; PNG, JPEG or WebP, at most 20 MB.
+    pub fn upload(&self, id: DocId, bytes: Vec<u8>) -> Result<u32, PdfError> {
+        self.call(move |w| w.upload(id, bytes))
+    }
+
+    /// The document's form fields (text, checkbox and choice), in form order.
+    pub fn fields(&self, id: DocId) -> Result<Vec<FormField>, PdfError> {
+        self.call(move |w| w.fields(id))
+    }
+
+    /// The text PDFium extracts from one page.
+    pub fn page_text(&self, id: DocId, page_index: u32) -> Result<String, PdfError> {
+        self.call(move |w| w.page_text(id, page_index))
+    }
+
+    /// Writes a copy locked with `password` (AES-256), through `<path>.part`.
+    pub fn protect(&self, id: DocId, password: &str, path: &Path) -> Result<(), PdfError> {
+        let password = password.to_string();
+        let path = path.to_path_buf();
+        self.call(move |w| w.protect(id, &password, &path))
+    }
+
+    /// Writes a smaller copy (pictures above 150 dpi re-encoded as JPEG, streams compressed),
+    /// or the document unchanged if that isn't smaller. Returns the sizes before and after.
+    pub fn compress(&self, id: DocId, path: &Path) -> Result<(u64, u64), PdfError> {
+        let path = path.to_path_buf();
+        self.call(move |w| w.compress(id, &path))
     }
 
     /// Writes `page-001.png`, `page-002.png`, ... into `dir`, never overwriting a file.

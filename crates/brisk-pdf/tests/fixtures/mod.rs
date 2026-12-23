@@ -10,7 +10,7 @@ const FILE_ID: &str = "<0123456789ABCDEF0123456789ABCDEF>";
 
 /// Writes numbered objects (object 1 is the catalog) with a correct xref table,
 /// or with every offset wrong when `break_xref` is set.
-fn write_objects(objects: &[String], break_xref: bool) -> Vec<u8> {
+pub fn write_objects(objects: &[String], break_xref: bool) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {
@@ -118,4 +118,59 @@ pub fn webp(dir: &Path, name: &str, width: u32, height: u32) -> PathBuf {
         .save_with_format(&path, image::ImageFormat::WebP)
         .expect("webp written");
     path
+}
+
+fn form_stream(content: &str) -> String {
+    format!(
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length {} >>\nstream\n{content}\nendstream",
+        content.len()
+    )
+}
+
+/// One 300 × 300 page with a text field "name", a checkbox "agree" (on state /Yes, off) and a
+/// combo box "color" (Red, Green; Red chosen).
+pub fn form_pdf() -> Vec<u8> {
+    let objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R 6 0 R] \
+         /DA (/Helv 10 Tf 0 g) /DR << /Font << /Helv 7 0 R >> >> >> >>"
+            .to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R 5 0 R 6 0 R] >>".to_string(),
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [20 240 200 260] /P 3 0 R \
+         /DA (/Helv 10 Tf 0 g) /F 4 >>"
+            .to_string(),
+        "<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /Rect [20 200 40 220] /P 3 0 R \
+         /V /Off /AS /Off /AP << /N << /Yes 8 0 R /Off 9 0 R >> >> /F 4 >>"
+            .to_string(),
+        "<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /T (color) /Opt [(Red) (Green)] /V (Red) \
+         /Rect [20 160 200 180] /P 3 0 R /DA (/Helv 10 Tf 0 g) /F 4 >>"
+            .to_string(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        form_stream("0 g 2 2 16 16 re f"),
+        form_stream(""),
+    ];
+    write_objects(&objects, false)
+}
+
+/// A photo-like picture (smooth gradients plus grain), which flate compresses poorly.
+pub fn photo(dir: &Path, name: &str, width: u32, height: u32) -> PathBuf {
+    let path = dir.join(name);
+    let mut seed: u32 = 12345;
+    let img = image::RgbImage::from_fn(width, height, |x, y| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        let grain = ((seed >> 16) % 24) as i32 - 12;
+        let base = |v: u32, m: u32| ((v * 255 / m) as i32 + grain).clamp(0, 255) as u8;
+        image::Rgb([base(x, width), base(y, height), base(x + y, width + height)])
+    });
+    img.save_with_format(&path, image::ImageFormat::Png).expect("photo written");
+    path
+}
+
+/// A solid-colour PNG, as bytes.
+pub fn solid_png(width: u32, height: u32, rgb: [u8; 3]) -> Vec<u8> {
+    let mut out = Vec::new();
+    image::RgbImage::from_pixel(width, height, image::Rgb(rgb))
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .expect("png encoded");
+    out
 }

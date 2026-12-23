@@ -6,7 +6,7 @@ mod fixtures;
 
 use std::path::Path;
 
-use brisk_pdf::{split_ranges, DocInfo, PdfCommand, PdfEngine, PdfError};
+use brisk_pdf::{split_ranges, DocInfo, FieldKind, FormField, NumberPosition, PdfCommand, PdfEngine, PdfError};
 use fixtures::*;
 
 fn engine() -> Option<PdfEngine> {
@@ -324,4 +324,283 @@ fn save_is_atomic() {
     assert!(matches!(engine.save(info.id, &kept).unwrap_err(), PdfError::Io(_)));
     assert_eq!(std::fs::read(&kept).unwrap(), b"old contents");
     assert_eq!(engine.save(999, &out).unwrap_err(), PdfError::NotFound);
+}
+
+// ---- Task 12: editing, forms, signing, numbering, watermark, protect, compress ----
+
+/// The page rendered 1 px per point; `pixel(x, y)` takes PDF coordinates (origin bottom-left).
+struct Rendered(image::RgbImage);
+
+impl Rendered {
+    fn of(engine: &PdfEngine, id: u32, width: u32) -> Rendered {
+        let png = engine.render(id, 0, width).unwrap();
+        Rendered(image::load_from_memory(&png).unwrap().to_rgb8())
+    }
+    fn pixel(&self, x: u32, y: u32) -> [u8; 3] {
+        self.0.get_pixel(x, self.0.height() - 1 - y).0
+    }
+}
+
+fn blank(engine: &PdfEngine, pages: usize) -> DocInfo {
+    engine.open_bytes("blank.pdf", pdf_bytes(&vec![(300.0, 300.0); pages]), None).unwrap()
+}
+
+#[test]
+fn text_is_extractable_after_save() {
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    let info = blank(&engine, 1);
+    let cmd = PdfCommand::AddText {
+        page: 0,
+        x: 20.0,
+        y: 150.0,
+        text: "ñandú 東京".into(),
+        size_pt: 18.0,
+        color: "#0B1220".into(),
+    };
+    engine.apply(info.id, cmd).unwrap();
+    assert!(engine.page_text(info.id, 0).unwrap().contains("ñandú 東京"));
+    let out = dir.path().join("text.pdf");
+    engine.save(info.id, &out).unwrap();
+    let reopened = engine.open(&out, None).unwrap();
+    assert!(engine.page_text(reopened.id, 0).unwrap().contains("ñandú 東京"));
+    assert!(Rendered::of(&engine, reopened.id, 300).0.pixels().any(|p| p.0[0] < 100), "the text is drawn");
+
+    let bad = PdfCommand::AddText { page: 0, x: 0.0, y: 0.0, text: " ".into(), size_pt: 12.0, color: "#000000".into() };
+    assert_eq!(engine.apply(info.id, bad).unwrap_err(), PdfError::BadCommand);
+    let bad = PdfCommand::AddText { page: 0, x: 0.0, y: 0.0, text: "hi".into(), size_pt: 12.0, color: "red".into() };
+    assert_eq!(engine.apply(info.id, bad).unwrap_err(), PdfError::BadCommand);
+    let bad = PdfCommand::AddText { page: 3, x: 0.0, y: 0.0, text: "hi".into(), size_pt: 12.0, color: "#000000".into() };
+    assert_eq!(engine.apply(info.id, bad).unwrap_err(), PdfError::NotFound);
+}
+
+#[test]
+fn image_placed_at_rect() {
+    let engine = engine!();
+    let info = blank(&engine, 1);
+    let upload = engine.upload(info.id, solid_png(20, 20, [220, 20, 20])).unwrap();
+    engine
+        .apply(info.id, PdfCommand::AddImage { page: 0, x: 100.0, y: 100.0, w: 50.0, h: 50.0, upload })
+        .unwrap();
+    let page = Rendered::of(&engine, info.id, 300);
+    assert_eq!(page.pixel(125, 125), [220, 20, 20]);
+    assert_eq!(page.pixel(90, 125), [255, 255, 255]);
+    assert_eq!(page.pixel(125, 160), [255, 255, 255]);
+    let missing = PdfCommand::AddImage { page: 0, x: 0.0, y: 0.0, w: 10.0, h: 10.0, upload: 99 };
+    assert_eq!(engine.apply(info.id, missing).unwrap_err(), PdfError::NotFound);
+}
+
+#[test]
+fn highlight_and_ink_add_objects() {
+    let engine = engine!();
+    let info = blank(&engine, 1);
+    engine.apply(info.id, PdfCommand::Highlight { page: 0, rects: vec![[10.0, 10.0, 100.0, 20.0]] }).unwrap();
+    engine
+        .apply(
+            info.id,
+            PdfCommand::Ink {
+                page: 0,
+                strokes: vec![vec![[0.0, 150.0], [150.0, 150.0], [300.0, 150.0]]],
+                width_pt: 6.0,
+                color: "#0000FF".into(),
+            },
+        )
+        .unwrap();
+    let page = Rendered::of(&engine, info.id, 300);
+    let [r, g, b] = page.pixel(50, 20);
+    assert!(r > 240 && g > 230 && b < 230 && b > 150, "translucent yellow, got {:?}", [r, g, b]);
+    assert_eq!(page.pixel(50, 40), [255, 255, 255]);
+    let [r, _, b] = page.pixel(200, 150);
+    assert!(b > 200 && r < 60, "the ink line is blue");
+}
+
+fn form(engine: &PdfEngine) -> DocInfo {
+    engine.open_bytes("form.pdf", form_pdf(), None).unwrap()
+}
+
+#[test]
+fn fields_listed() {
+    let engine = engine!();
+    let info = form(&engine);
+    let fields = engine.fields(info.id).unwrap();
+    assert_eq!(
+        fields,
+        vec![
+            FormField { name: "name".into(), kind: FieldKind::Text, value: String::new(), options: vec![] },
+            FormField { name: "agree".into(), kind: FieldKind::Checkbox, value: "off".into(), options: vec![] },
+            FormField {
+                name: "color".into(),
+                kind: FieldKind::Choice,
+                value: "Red".into(),
+                options: vec!["Red".into(), "Green".into()]
+            },
+        ]
+    );
+    assert!(engine.fields(blank(&engine, 1).id).unwrap().is_empty());
+}
+
+#[test]
+fn fill_text_and_checkbox_fields() {
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    let info = form(&engine);
+    let fill = |name: &str, value: &str| PdfCommand::FillField { name: name.into(), value: value.into() };
+    engine.apply(info.id, fill("name", "Zoë Pérez")).unwrap();
+    engine.apply(info.id, fill("agree", "on")).unwrap();
+    engine.apply(info.id, fill("color", "Green")).unwrap();
+    assert_eq!(engine.apply(info.id, fill("missing", "x")).unwrap_err(), PdfError::NotFound);
+    assert_eq!(engine.apply(info.id, fill("agree", "maybe")).unwrap_err(), PdfError::BadCommand);
+    assert_eq!(engine.apply(info.id, fill("color", "Blue")).unwrap_err(), PdfError::BadCommand);
+
+    let page = Rendered::of(&engine, info.id, 300);
+    let dark = |x0: u32, x1: u32, y0: u32, y1: u32| {
+        (x0..x1).flat_map(|x| (y0..y1).map(move |y| (x, y))).filter(|&(x, y)| page.pixel(x, y)[0] < 128).count()
+    };
+    assert!(dark(20, 200, 240, 260) > 10, "the typed name is drawn in its field");
+    assert!(dark(20, 40, 200, 220) > 10, "the checkbox shows its tick");
+
+    let out = dir.path().join("filled.pdf");
+    engine.save(info.id, &out).unwrap();
+    let reopened = engine.open(&out, None).unwrap();
+    let values: Vec<(String, String)> =
+        engine.fields(reopened.id).unwrap().into_iter().map(|f| (f.name, f.value)).collect();
+    assert_eq!(
+        values,
+        vec![("name".into(), "Zoë Pérez".into()), ("agree".into(), "on".into()), ("color".into(), "Green".into())]
+    );
+    // Still a form: the fields can be changed again.
+    engine.apply(reopened.id, fill("agree", "off")).unwrap();
+    assert_eq!(engine.fields(reopened.id).unwrap()[1].value, "off");
+    let back = engine.undo(reopened.id).unwrap();
+    assert_eq!(back.rev, 2);
+    assert_eq!(engine.fields(reopened.id).unwrap()[1].value, "on");
+}
+
+#[test]
+fn sign_places_image() {
+    let engine = engine!();
+    let info = blank(&engine, 1);
+    let upload = engine.upload(info.id, solid_png(40, 10, [20, 20, 160])).unwrap();
+    engine.apply(info.id, PdfCommand::Sign { page: 0, x: 150.0, y: 30.0, w: 120.0, h: 30.0, upload }).unwrap();
+    let page = Rendered::of(&engine, info.id, 300);
+    assert_eq!(page.pixel(210, 45), [20, 20, 160]);
+    assert_eq!(page.pixel(140, 45), [255, 255, 255]);
+}
+
+#[test]
+fn upload_rejects_non_image_and_oversize() {
+    let engine = engine!();
+    let info = blank(&engine, 1);
+    assert_eq!(engine.upload(info.id, b"GIF89a not allowed".to_vec()).unwrap_err(), PdfError::BadImage);
+    assert_eq!(engine.upload(info.id, pdf_pages(1)).unwrap_err(), PdfError::BadImage);
+    let mut big = solid_png(10, 10, [0, 0, 0]);
+    big.resize(20 * 1024 * 1024 + 1, 0);
+    assert_eq!(engine.upload(info.id, big).unwrap_err(), PdfError::BadImage);
+    assert_eq!(engine.upload(999, solid_png(2, 2, [0, 0, 0])).unwrap_err(), PdfError::NotFound);
+    let first = engine.upload(info.id, solid_png(2, 2, [0, 0, 0])).unwrap();
+    let second = engine.upload(info.id, solid_png(2, 2, [0, 0, 0])).unwrap();
+    assert_ne!(first, second);
+}
+
+#[test]
+fn page_numbers_skip_first() {
+    let engine = engine!();
+    let info = blank(&engine, 3);
+    let cmd = PdfCommand::PageNumbers { start_at: 1, skip_first: true, position: NumberPosition::BottomCenter };
+    engine.apply(info.id, cmd).unwrap();
+    assert_eq!(engine.page_text(info.id, 0).unwrap().trim(), "");
+    assert_eq!(engine.page_text(info.id, 1).unwrap().trim(), "1");
+    assert_eq!(engine.page_text(info.id, 2).unwrap().trim(), "2");
+
+    let other = blank(&engine, 2);
+    let cmd = PdfCommand::PageNumbers { start_at: 7, skip_first: false, position: NumberPosition::TopRight };
+    engine.apply(other.id, cmd).unwrap();
+    assert_eq!(engine.page_text(other.id, 0).unwrap().trim(), "7");
+    assert_eq!(engine.page_text(other.id, 1).unwrap().trim(), "8");
+}
+
+#[test]
+fn watermark_on_every_page() {
+    let engine = engine!();
+    let info = blank(&engine, 2);
+    engine.apply(info.id, PdfCommand::Watermark { text: "DRAFT".into(), opacity: 0.3 }).unwrap();
+    for page in 0..2 {
+        assert!(engine.page_text(info.id, page).unwrap().contains("DRAFT"));
+    }
+    let page = Rendered::of(&engine, info.id, 300);
+    assert!(page.0.pixels().any(|p| p.0[0] < 250), "the watermark is drawn");
+    assert!(page.0.pixels().all(|p| p.0[0] > 150), "and stays light");
+    let bad = PdfCommand::Watermark { text: "".into(), opacity: 0.3 };
+    assert_eq!(engine.apply(info.id, bad).unwrap_err(), PdfError::BadCommand);
+}
+
+#[test]
+fn protect_requires_password() {
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    let info = blank(&engine, 2);
+    let out = dir.path().join("locked.pdf");
+    engine.protect(info.id, "pa55 wörd", &out).unwrap();
+    assert!(!dir.path().join("locked.pdf.part").exists());
+    assert_eq!(engine.open(&out, None).unwrap_err(), PdfError::Password);
+    assert_eq!(engine.open(&out, Some("nope")).unwrap_err(), PdfError::Password);
+    let opened = engine.open(&out, Some("pa55 wörd")).unwrap();
+    assert_eq!(opened.pages.len(), 2);
+    assert!(opened.encrypted_input);
+    assert_eq!(engine.protect(info.id, "", &out).unwrap_err(), PdfError::BadCommand);
+}
+
+#[test]
+fn saving_never_removes_a_password() {
+    // Brisk has no "remove password" feature: a locked file stays locked through edits
+    // that rebuild the document (move) or rewrite it (form filling).
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    let locked = write(dir.path(), "locked.pdf", &encrypted_pdf());
+    let info = engine.open(&locked, Some("secret")).unwrap();
+    engine.apply(info.id, PdfCommand::Rotate { pages: vec![0], quarter_turns: 1 }).unwrap();
+    let plain = engine.open_bytes("p.pdf", pdf_bytes(&[(100.0, 100.0)]), None).unwrap();
+    engine.apply(info.id, PdfCommand::Merge { other: plain.id }).unwrap();
+    engine.apply(info.id, PdfCommand::Move { from: vec![1], to: 0 }).unwrap();
+    let out = dir.path().join("edited.pdf");
+    engine.save(info.id, &out).unwrap();
+    assert_eq!(engine.open(&out, None).unwrap_err(), PdfError::Password);
+    assert_eq!(sizes(&engine.open(&out, Some("secret")).unwrap()), vec![(100, 100), (400, 300)]);
+
+    let squeezed = dir.path().join("small.pdf");
+    engine.compress(info.id, &squeezed).unwrap();
+    assert_eq!(engine.open(&squeezed, None).unwrap_err(), PdfError::Password);
+    assert!(engine.open(&squeezed, Some("secret")).is_ok());
+}
+
+#[test]
+fn compress_reduces_image_heavy_file() {
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    // 2,200 px across about 19 cm of page: roughly 300 dpi.
+    let big = photo(dir.path(), "photo.png", 2200, 1500);
+    let id = engine.images_to_pdf(&[big]).unwrap();
+    let original = dir.path().join("photo.pdf");
+    engine.save(id, &original).unwrap();
+    let info = engine.open(&original, None).unwrap();
+    let out = dir.path().join("photo (compressed).pdf");
+    let (before, after) = engine.compress(info.id, &out).unwrap();
+    assert_eq!(after, std::fs::metadata(&out).unwrap().len());
+    assert!(after * 3 < before, "{before} → {after}");
+    let small = engine.open(&out, None).unwrap();
+    assert_eq!(sizes(&small), sizes(&info));
+    let page = Rendered::of(&engine, small.id, 842);
+    assert!(page.pixel(421, 297)[2] < 250, "the picture is still there");
+}
+
+#[test]
+fn compress_keeps_original_when_not_smaller() {
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    let info = blank(&engine, 1);
+    let out = dir.path().join("same.pdf");
+    let (before, after) = engine.compress(info.id, &out).unwrap();
+    assert_eq!(before, after);
+    assert_eq!(std::fs::metadata(&out).unwrap().len(), before);
+    assert!(engine.open(&out, None).is_ok());
 }

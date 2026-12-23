@@ -10,7 +10,7 @@ use crate::{DocId, DocInfo, PdfError, MAX_PAGES, UNDO_MAX_BYTES, UNDO_STEPS};
 
 /// A change to an open document. Page indexes are 0-based; any out of range refuses the
 /// whole command with `NotFound`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum PdfCommand {
     /// Turns each page clockwise by `quarter_turns` × 90° (negative turns go the other way).
@@ -22,6 +22,31 @@ pub enum PdfCommand {
     Move { from: Vec<u32>, to: u32 },
     /// Appends every page of another open document (or of this one).
     Merge { other: DocId },
+    /// Text in Segoe UI (or a Windows font that has every character), embedded; the
+    /// baseline of the first line starts at `x`, `y`. Lines split on `\n`.
+    AddText { page: u32, x: f32, y: f32, text: String, size_pt: f32, color: String },
+    /// An uploaded picture stretched to the rectangle `x`, `y` (bottom-left), `w` × `h`.
+    AddImage { page: u32, x: f32, y: f32, w: f32, h: f32, upload: u32 },
+    /// Translucent yellow rectangles, each `[x, y, width, height]`.
+    Highlight { page: u32, rects: Vec<[f32; 4]> },
+    /// Freehand lines through each stroke's points.
+    Ink { page: u32, strokes: Vec<Vec<[f32; 2]>>, width_pt: f32, color: String },
+    /// Sets a form field: text, checkbox (`"on"`/`"off"`) or one of a choice's options.
+    FillField { name: String, value: String },
+    /// A signature picture (drawn, typed or picked, uploaded first) placed like AddImage.
+    Sign { page: u32, x: f32, y: f32, w: f32, h: f32, upload: u32 },
+    /// Numbers every page (or every page after the first) from `start_at`.
+    PageNumbers { start_at: u32, skip_first: bool, position: NumberPosition },
+    /// Gray text across the middle of every page at 45°.
+    Watermark { text: String, opacity: f32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NumberPosition {
+    BottomCenter,
+    BottomRight,
+    TopRight,
 }
 
 /// Parses ranges as typed, 1-based: `"1-3, 5, 8-"` → `[[0,1,2],[4],[7,8,9]]`. An open end
@@ -112,6 +137,7 @@ impl Worker {
                     return Err(PdfError::TooManyPages);
                 }
             }
+            edit => self.validate_edit(id, edit, count)?,
         }
         self.snapshot(id)?;
         if let Err(e) = self.run_command(id, &cmd) {
@@ -152,7 +178,8 @@ impl Worker {
                 let mut order: Vec<u32> = (0..count).filter(|p| !moved.contains(p)).collect();
                 let at = *to as usize;
                 order.splice(at..at, moved);
-                d.doc = rebuild(pdfium, &d.doc, &order)?;
+                let rebuilt = rebuild(pdfium, &d.doc, &order)?;
+                d.replace(rebuilt);
             }
             PdfCommand::Merge { other } if *other == id => {
                 let d = self.doc(id)?;
@@ -169,12 +196,13 @@ impl Worker {
                 self.docs.insert(id, target);
                 appended?;
             }
+            edit => self.run_edit(id, edit)?,
         }
         Ok(())
     }
 
     /// Saves the document's current bytes for undo, keeping at most 20 steps and 500 MB.
-    fn snapshot(&mut self, id: DocId) -> Result<(), PdfError> {
+    pub(crate) fn snapshot(&mut self, id: DocId) -> Result<(), PdfError> {
         let d = self.doc_mut(id)?;
         let bytes = d.doc.save_to_bytes().map_err(damaged)?;
         d.undo.push_back(bytes);
@@ -194,7 +222,7 @@ impl Worker {
         let restored = self.load(bytes, d.password.as_deref())?;
         let d = self.doc_mut(id)?;
         d.undo.pop_back();
-        d.doc = restored;
+        d.replace(restored);
         d.rev += 1;
         self.info(id)
     }

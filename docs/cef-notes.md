@@ -226,3 +226,11 @@ Scratch exe: AppUserModelID + Start menu shortcut + HKCU protocol + `ScheduledTo
     used, and a saved copy stays encrypted.
   - Not `Document::load` + `decrypt`: on an encrypted file this produced a document with no objects.
 - A plain lopdf load/save round trip of a PDFium-made file opens fine in PDFium.
+- Brisk Lite ships **no Unlock** (the owner's decision, Task 12). A file written from a document
+  opened with a password is locked with that password again: PDFium keeps the original
+  encryption when it can, and Brisk re-locks with AES-256 after edits that rebuild the file
+  (moving pages, filling forms, Compress).
+- Form fields are read and set with lopdf (`/V`, `/AS`, `/NeedAppearances true`), since
+  pdfium-render can't set a choice field. PDFium redraws the filled fields from those values.
+- PDFium reports AES-256 files (security handler revision 6) as an unknown revision, not as
+  unprotected.

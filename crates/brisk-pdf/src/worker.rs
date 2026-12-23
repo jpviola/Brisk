@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{mpsc, OnceLock};
 
 use pdfium_render::prelude::*;
@@ -51,6 +51,38 @@ pub(crate) struct Doc {
     pub encrypted_input: bool,
     /// Saved bytes from before each command, newest last.
     pub undo: VecDeque<Vec<u8>>,
+    /// Pictures uploaded for AddImage and Sign, by id (they outlive undo).
+    pub uploads: HashMap<u32, Vec<u8>>,
+    pub next_upload: u32,
+    /// Fonts already embedded in `doc`, by file, so repeated text reuses them.
+    pub fonts: HashMap<PathBuf, PdfFontToken>,
+}
+
+impl Doc {
+    /// Swaps in a new PDFium document (after undo or a rebuild); its fonts start over.
+    pub fn replace(&mut self, doc: PdfDocument<'static>) {
+        self.doc = doc;
+        self.fonts.clear();
+    }
+
+    /// The document as bytes, as PDFium saves it.
+    pub fn bytes(&self) -> Result<Vec<u8>, PdfError> {
+        self.doc.save_to_bytes().map_err(damaged)
+    }
+
+    /// The bytes to write for the user: a file opened with a password is written locked with
+    /// it, even after edits that rebuilt it unencrypted (Brisk never removes a password).
+    pub fn output_bytes(&self) -> Result<Vec<u8>, PdfError> {
+        let bytes = self.bytes()?;
+        let still_locked = !matches!(
+            self.doc.permissions().security_handler_revision(),
+            Ok(PdfSecurityHandlerRevision::Unprotected)
+        );
+        match &self.password {
+            Some(password) if !still_locked => crate::secure::encrypt_bytes(&bytes, None, password),
+            _ => Ok(bytes),
+        }
+    }
 }
 
 pub(crate) struct Worker {
@@ -140,11 +172,24 @@ impl Worker {
         }
         let encrypted_input = !matches!(
             doc.permissions().security_handler_revision(),
-            Ok(PdfSecurityHandlerRevision::Unprotected) | Err(_)
+            Ok(PdfSecurityHandlerRevision::Unprotected)
         );
         let id = self.next_id;
         self.next_id += 1;
-        self.docs.insert(id, Doc { name, doc, password, rev: 0, encrypted_input, undo: VecDeque::new() });
+        self.docs.insert(
+            id,
+            Doc {
+                name,
+                doc,
+                password,
+                rev: 0,
+                encrypted_input,
+                undo: VecDeque::new(),
+                uploads: HashMap::new(),
+                next_upload: 1,
+                fonts: HashMap::new(),
+            },
+        );
         self.info(id)
     }
 
@@ -174,6 +219,8 @@ impl Worker {
         let (width, height) = render_size(page.width().value, page.height().value, width_px);
         let config = PdfRenderConfig::new().set_target_size(width, height);
         let bitmap = page.render_with_config(&config).map_err(damaged)?;
+        // Bound to a local so the bitmap's borrow of `page` ends before `page` drops.
+        #[allow(clippy::let_and_return)]
         let image = bitmap.as_image().map_err(damaged);
         image
     }
@@ -188,22 +235,27 @@ impl Worker {
     }
 
     pub fn save(&self, id: DocId, path: &Path) -> Result<(), PdfError> {
-        let bytes = self.doc(id)?.doc.save_to_bytes().map_err(damaged)?;
-        let mut part_name = path.file_name().ok_or_else(|| PdfError::Io("no file name".into()))?.to_os_string();
-        part_name.push(".part");
-        let part = path.with_file_name(part_name);
-        let written = (|| {
-            let mut file = std::fs::File::create(&part)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            drop(file);
-            std::fs::rename(&part, path)
-        })();
-        written.map_err(|e| {
-            if part.is_file() {
-                let _ = std::fs::remove_file(&part);
-            }
-            PdfError::Io(e.to_string())
-        })
+        let bytes = self.doc(id)?.output_bytes()?;
+        write_atomic(path, &bytes)
     }
+}
+
+/// Writes `<path>.part`, then renames it over `path`; a failure leaves `path` untouched.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), PdfError> {
+    let mut part_name = path.file_name().ok_or_else(|| PdfError::Io("no file name".into()))?.to_os_string();
+    part_name.push(".part");
+    let part = path.with_file_name(part_name);
+    let written = (|| {
+        let mut file = std::fs::File::create(&part)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&part, path)
+    })();
+    written.map_err(|e| {
+        if part.is_file() {
+            let _ = std::fs::remove_file(&part);
+        }
+        PdfError::Io(e.to_string())
+    })
 }
