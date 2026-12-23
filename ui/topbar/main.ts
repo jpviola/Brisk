@@ -6,6 +6,7 @@ import { renderTabs } from "./tabstrip";
 import { speedB } from "../shared/logo";
 import { setupMenu } from "./menu";
 import { setupTools } from "./tools";
+import { setupLens } from "./lens";
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -67,10 +68,18 @@ function renderAddressBar() {
 }
 
 const menu = $<HTMLUListElement>("menu");
+const lensButton = $<HTMLButtonElement>("lens");
+const lensPop = $<HTMLDivElement>("lenspop");
+/** Space below the Lens popover inside the overlay. */
+const POP_GAP = 8;
 
-/** The overlay grows to fit the open suggestion list or menu. */
+/** The overlay grows to fit the open suggestion list, menu or Lens popover. */
 function updateHeight() {
-  const height = BAR_HEIGHT + (list.hidden ? 0 : list.offsetHeight) + (menu.hidden ? 0 : menu.offsetHeight);
+  const height =
+    BAR_HEIGHT +
+    (list.hidden ? 0 : list.offsetHeight) +
+    (menu.hidden ? 0 : menu.offsetHeight) +
+    (lensPop.hidden ? 0 : lensPop.offsetHeight + POP_GAP);
   if (height !== lastHeight) {
     lastHeight = height;
     send({ type: "setUiHeight", px: height });
@@ -86,16 +95,33 @@ function renderNav() {
   reload.setAttribute("aria-label", t?.loading ? "Stop" : "Reload");
 }
 
+let lensTab: TabId | null = null;
+
+/** The badge follows the active tab; hidden while the address is being edited. */
+function renderLens() {
+  if (activeId !== lensTab) {
+    lensTab = activeId;
+    lens.close();
+  }
+  const t = tabs.find((x) => x.id === activeId);
+  lens.show(t?.lens, t?.url ?? "", ab.open || document.activeElement === address);
+}
+
 function render() {
   renderTabs(tabsRoot, tabs, activeId, send);
   renderNav();
   const t = tabs.find((x) => x.id === activeId);
   dispatch({ kind: "urlChanged", url: shownUrl(t?.url ?? "") });
   tools.editPdf(t?.isPdf ?? false);
+  renderLens();
 }
 
 const find = setupFindBar(send);
 const tools = setupTools($("tools"), send);
+const lens = setupLens(lensButton, lensPop, send, () => {
+  lensPop.style.left = `${Math.max(8, lensButton.getBoundingClientRect().left - 8)}px`;
+  updateHeight();
+});
 
 onMessage((msg: RustMessage) => {
   switch (msg.type) {
@@ -135,6 +161,7 @@ onMessage((msg: RustMessage) => {
 address.addEventListener("focus", () => {
   address.select();
   dispatch({ kind: "focus" });
+  renderLens();
 });
 address.addEventListener("input", () => dispatch({ kind: "input", text: address.value }));
 address.addEventListener("keydown", (e) => {
@@ -146,6 +173,7 @@ address.addEventListener("keydown", (e) => {
 });
 address.addEventListener("blur", () => {
   if (ab.open) dispatch({ kind: "key", key: "Escape" });
+  renderLens();
 });
 
 const click = (el: HTMLElement, msg: () => UiMessage) => el.addEventListener("click", () => send(msg()));

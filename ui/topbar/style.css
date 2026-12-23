@@ -40,11 +40,13 @@ button { font: inherit; color: inherit; }
 
 #toolbar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
 #omnibox { flex: 1; display: flex; justify-content: center; min-width: 0; }
+#field { position: relative; display: flex; width: 100%; max-width: 860px; }
 #address, #find {
-  width: 100%; max-width: 860px; height: 30px; padding: 0 12px;
+  width: 100%; height: 30px; padding: 0 12px;
   border: 1px solid var(--border); border-radius: 15px; background: var(--field); color: var(--text);
   font: inherit; font-size: 14px; font-weight: 450; outline: none;
 }
+#find { max-width: 860px; }
 #address:focus, #find:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 #findbar { display: flex; align-items: center; gap: 6px; width: 320px; }
 #findbar[hidden] { display: none; }
@@ -98,3 +100,32 @@ button { font: inherit; color: inherit; }
 #menu[hidden] { display: none; }
 #menu button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
 #menu button:hover { background: var(--hover); }
+
+/* Lens: a 16 px mark inside the address field's left edge. Never says "safe". */
+#lens {
+  position: absolute; left: 6px; top: 50%; translate: 0 -50%; z-index: 1;
+  display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 11px; background: none; cursor: pointer;
+  transition: background-color var(--m-out) var(--ease);
+}
+#lens[hidden] { display: none; }
+#lens:hover { background: var(--hover); transition-duration: var(--m-in); }
+#lens svg { width: 16px; height: 16px; }
+#lens[data-state="rated"] { color: var(--success); }
+#lens[data-state="caution"] { color: var(--warning); }
+#lens[data-state="mixed"], #lens[data-state="unknown"] { color: var(--muted); }
+#field:has(#lens:not([hidden])) #address { padding-left: 32px; }
+@media (prefers-color-scheme: dark) {
+  /* The brand's Success and Muted are too dark on Graphite: lift them for 3:1. */
+  #lens[data-state="rated"] { color: color-mix(in srgb, var(--success) 70%, var(--white)); }
+  #lens[data-state="mixed"], #lens[data-state="unknown"] { color: var(--mist); }
+}
+#lenspop {
+  position: absolute; top: calc(var(--bar-h) - 4px); width: 320px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+#lenspop[hidden] { display: none; }
+#lenspop .lens-heading { margin: 0 0 4px; font: 600 14px/1.3 var(--font-ui); font-variation-settings: "ROND" var(--rond-chrome); }
+#lenspop .lens-detail { margin: 0 0 10px; font-size: 13px; }
+#lenspop .lens-note { margin: 0 0 4px; color: var(--text-muted); font-size: 12px; }
+#lenspop .lens-suggest { margin-top: 8px; }
