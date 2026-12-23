@@ -15,6 +15,11 @@ if (-not (Select-String -Path (Join-Path $root 'data/ratings.txt') -Pattern '^# 
     Write-Output 'data/ratings.txt is not approved: the owner must review it and set the line "# status: approved YYYY-MM-DD" before a release bundle.'
     exit 1
 }
+# Likewise the Brisk blocked-sites list.
+if (-not (Select-String -Path (Join-Path $root 'data/blocked-sites.txt') -Pattern '^# status: approved \d{4}-\d{2}-\d{2}\s*$' -Quiet)) {
+    Write-Output 'data/blocked-sites.txt is not approved: the owner must review it and set the line "# status: approved YYYY-MM-DD" before a release bundle.'
+    exit 1
+}
 
 . (Join-Path $PSScriptRoot 'dev-env.ps1') 2>$null
 Push-Location (Join-Path $root 'ui')
