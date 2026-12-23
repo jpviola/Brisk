@@ -49,6 +49,8 @@ pub(crate) struct Doc {
     pub password: Option<String>,
     pub rev: u32,
     pub encrypted_input: bool,
+    /// Set when the file was encrypted at opening: every output is locked again with it.
+    pub relock: Option<crate::secure::Relock>,
     /// Saved bytes from before each command, newest last.
     pub undo: VecDeque<Vec<u8>>,
     /// Pictures uploaded for AddImage and Sign, by id (they outlive undo).
@@ -70,17 +72,15 @@ impl Doc {
         self.doc.save_to_bytes().map_err(damaged)
     }
 
-    /// The bytes to write for the user: a file opened with a password is written locked with
-    /// it, even after edits that rebuilt it unencrypted (Brisk never removes a password).
+    /// The bytes to write for the user: a file that was encrypted at opening is written
+    /// locked again, with the same open password and permissions, after any edit. PDFium's
+    /// save can drop the encryption while the open document still reports it, so the bytes
+    /// are always locked afresh rather than trusted (Brisk never removes a password).
     pub fn output_bytes(&self) -> Result<Vec<u8>, PdfError> {
         let bytes = self.bytes()?;
-        let still_locked = !matches!(
-            self.doc.permissions().security_handler_revision(),
-            Ok(PdfSecurityHandlerRevision::Unprotected)
-        );
-        match &self.password {
-            Some(password) if !still_locked => crate::secure::encrypt_bytes(&bytes, None, password),
-            _ => Ok(bytes),
+        match &self.relock {
+            Some(r) => crate::secure::relock_bytes(&bytes, r),
+            None => Ok(bytes),
         }
     }
 }
@@ -162,6 +162,7 @@ impl Worker {
         name: String,
         doc: PdfDocument<'static>,
         password: Option<String>,
+        inherited: Option<crate::secure::Relock>,
     ) -> Result<DocInfo, PdfError> {
         let pages = doc.pages().len() as usize;
         if pages == 0 {
@@ -174,6 +175,7 @@ impl Worker {
             doc.permissions().security_handler_revision(),
             Ok(PdfSecurityHandlerRevision::Unprotected)
         );
+        let relock = crate::secure::Relock::of(&doc, password.as_deref()).or(inherited);
         let id = self.next_id;
         self.next_id += 1;
         self.docs.insert(
@@ -183,7 +185,8 @@ impl Worker {
                 doc,
                 password,
                 rev: 0,
-                encrypted_input,
+                encrypted_input: encrypted_input || relock.is_some(),
+                relock,
                 undo: VecDeque::new(),
                 uploads: HashMap::new(),
                 next_upload: 1,
@@ -195,7 +198,7 @@ impl Worker {
 
     pub fn open(&mut self, name: String, bytes: Vec<u8>, password: Option<String>) -> Result<DocInfo, PdfError> {
         let doc = self.load(bytes, password.as_deref())?;
-        self.insert(name, doc, password)
+        self.insert(name, doc, password, None)
     }
 
     pub fn info(&self, id: DocId) -> Result<DocInfo, PdfError> {

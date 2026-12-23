@@ -20,7 +20,10 @@ const UPDATE_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(6
 const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 const DOWNLOAD_CAP: u64 = 50 * 1024 * 1024;
 const HOUR_MS: u64 = 3_600_000;
-const LIST_FILES: [&str; 3] = ["social.txt", "strangers-chat.txt", "dating.txt"];
+/// The category lists, built into brisk.dll so deleting a file can't empty a category.
+const SOCIAL_LIST: &str = include_str!("../assets/lists/social.txt");
+const STRANGERS_LIST: &str = include_str!("../assets/lists/strangers-chat.txt");
+const DATING_LIST: &str = include_str!("../assets/lists/dating.txt");
 
 /// Why first-run setup was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,7 +102,7 @@ pub struct FamilyRuntime {
     filter: Arc<RwLock<Filter>>,
     /// token → (browser id, expires ms)
     tokens: HashMap<String, (i32, u64)>,
-    /// Social sites, strangers-chat and dating lists shipped next to brisk.exe.
+    /// Social sites, strangers-chat and dating lists (built in).
     categories: CategoryLists,
 }
 
@@ -114,7 +117,7 @@ impl FamilyRuntime {
                 crate::log("no blocklist snapshot found; only DNS filtering until the list downloads");
                 String::new()
             });
-        Self::load_with(data_dir, now_ms, &snapshot, load_categories(&list_dirs()))
+        Self::load_with(data_dir, now_ms, &snapshot, built_in_categories())
     }
 
     #[cfg(test)]
@@ -200,7 +203,9 @@ impl FamilyRuntime {
 
     /// Saves the parent PIN and the age group, then rebuilds the filter. Refused once
     /// setup is complete; an earlier build's file with a PIN but no age group may set both.
-    pub fn complete_setup(&mut self, pin: &str, age: AgeGroup, _now_ms: u64) -> Result<(), SetupError> {
+    /// Every setup records its date, so settings made again after a deleted family.json
+    /// show the parent a "set up" date they don't recognise.
+    pub fn complete_setup(&mut self, pin: &str, age: AgeGroup, now_ms: u64) -> Result<(), SetupError> {
         {
             let mut cfg = self.config.lock().unwrap();
             if !cfg.needs_setup() {
@@ -211,6 +216,7 @@ impl FamilyRuntime {
             }
             cfg.pin = Some(hash_pin(pin, new_salt()));
             cfg.set_age_group(age);
+            cfg.last_reset_ms = Some(now_ms);
         }
         self.save();
         self.rebuild_filter();
@@ -368,28 +374,9 @@ fn count_entries(text: &str) -> usize {
     }).count()
 }
 
-/// Where the category lists live: next to brisk.exe, then (debug) the source tree.
-fn list_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
-        dirs.push(dir.join("lists"));
-    }
-    if cfg!(debug_assertions) {
-        dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("lists"));
-    }
-    dirs
-}
-
-/// Reads the three category lists from the first folder that has each one. A missing
-/// list is empty (logged), so the filter still runs.
-pub fn load_categories(dirs: &[PathBuf]) -> CategoryLists {
-    let [social, strangers, dating] = LIST_FILES.map(|name| {
-        dirs.iter().find_map(|d| std::fs::read_to_string(d.join(name)).ok()).unwrap_or_else(|| {
-            crate::log(&format!("category list {name} not found; treated as empty"));
-            String::new()
-        })
-    });
-    CategoryLists::parse(&social, &strangers, &dating)
+/// The social sites, chat-with-strangers and dating lists built into Brisk.
+pub fn built_in_categories() -> CategoryLists {
+    CategoryLists::parse(SOCIAL_LIST, STRANGERS_LIST, DATING_LIST)
 }
 
 fn snapshot_paths() -> Vec<PathBuf> {
@@ -603,10 +590,33 @@ mod tests {
         std::fs::write(dir.join("blocklist.txt"), "tiny.example\n").unwrap();
         let rt = FamilyRuntime::load_with_snapshot(&dir, 0, &snapshot);
         assert_eq!(rt.filter().read().unwrap().blocklist.len(), 1500);
-        let bigger: String = (0..2000).map(|i| format!("d{i}.example\n")).collect();
+        let bigger: String = (0..120_000).map(|i| format!("d{i}.example\n")).collect();
         std::fs::write(dir.join("blocklist.txt"), bigger).unwrap();
         let rt = FamilyRuntime::load_with_snapshot(&dir, 0, &snapshot);
-        assert_eq!(rt.filter().read().unwrap().blocklist.len(), 2000);
+        assert_eq!(rt.filter().read().unwrap().blocklist.len(), 120_000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_snapshot_does_not_lower_the_floor() {
+        let dir = temp_dir("nosnap");
+        let small: String = (0..2000).map(|i| format!("d{i}.example\n")).collect();
+        std::fs::write(dir.join("blocklist.txt"), small).unwrap();
+        let rt = FamilyRuntime::load_with_snapshot(&dir, 0, "");
+        assert_eq!(rt.filter().read().unwrap().blocklist.len(), 0, "a 2,000-domain file is refused");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn setup_stamps_the_reset_date() {
+        // Deleting family.json and running setup again must leave a date the parent can see.
+        let dir = temp_dir("stamp");
+        let mut rt = FamilyRuntime::load_with_snapshot(&dir, 0, "");
+        assert_eq!(rt.config().last_reset_ms, None);
+        assert_eq!(rt.complete_setup("1234", AgeGroup::Child, 77_000), Ok(()));
+        assert_eq!(rt.config().last_reset_ms, Some(77_000));
+        let again = FamilyRuntime::load_with_snapshot(&dir, 80_000, "");
+        assert_eq!(again.config().last_reset_ms, Some(77_000), "saved");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -725,13 +735,11 @@ mod tests {
     }
 
     #[test]
-    fn missing_lists_mean_empty_categories() {
-        let dir = temp_dir("nolists");
-        let c = load_categories(&[dir.join("absent")]);
-        assert!(c.social.is_empty() && c.strangers.is_empty() && c.dating.is_empty());
-        let shipped = load_categories(&[Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("lists")]);
-        assert!(shipped.social.len() >= 12, "the shipped lists load");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn category_lists_are_built_in() {
+        // No loose files: deleting lists next to brisk.exe can't empty a category.
+        let c = built_in_categories();
+        assert!(c.social.len() >= 12, "social sites");
+        assert!(!c.strangers.is_empty() && !c.dating.is_empty());
     }
 
     #[test]

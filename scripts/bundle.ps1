@@ -27,10 +27,9 @@ try {
 foreach ($f in 'blocklist-snapshot.txt', 'blocklist-NOTICE.txt') {
     Copy-Item -Force (Join-Path $root "crates/brisk/assets/$f") $out
 }
-# The category lists (social sites, chat with strangers, dating) go in lists/.
-$lists = Join-Path $out 'lists'
-New-Item -ItemType Directory -Force $lists | Out-Null
-Copy-Item -Force (Join-Path $root 'crates/brisk/assets/lists/*.txt') $lists
+# The category lists (social sites, chat with strangers, dating) are built into brisk.dll;
+# remove a lists/ folder left by an earlier bundle.
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $out 'lists')
 # PDFium (the PDF tools' engine, BSD-3-Clause) loads from next to brisk.exe.
 Copy-Item -Force $env:PDFIUM_DYNAMIC_LIB_PATH $out
 # The licences of every bundled part (bundle-cef-app already copies Chromium's CREDITS.html).

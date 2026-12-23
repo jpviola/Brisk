@@ -12,10 +12,14 @@ pub fn update_due(last_ms: Option<u64>, now_ms: u64) -> bool {
     }
 }
 
-/// A new list must have at least 1,000 domains and at least half as many as the
-/// current one (a truncated download must not weaken the filter).
+/// The fewest domains a blocklist may have to replace another (the HaGeZi NSFW list has
+/// about 315,000). It holds even when there is no current list to compare with.
+pub const MIN_ENTRIES: usize = 100_000;
+
+/// A new list must have at least `MIN_ENTRIES` domains and at least half as many as the
+/// current one (a truncated download or a hand-made file must not weaken the filter).
 pub fn accept_update(current_len: usize, new: &DomainSet) -> bool {
-    new.len() >= 1000 && new.len() * 2 >= current_len
+    new.len() >= MIN_ENTRIES && new.len() * 2 >= current_len
 }
 
 #[cfg(test)]
@@ -31,12 +35,22 @@ mod tests {
         assert!(!update_due(Some(10_000), 5_000), "a clock that went backwards is not a reason to download");
     }
 
+    fn list(n: usize) -> DomainSet {
+        DomainSet::parse(&(0..n).map(|i| format!("d{i}.example\n")).collect::<String>())
+    }
+
     #[test]
     fn rejects_tiny_or_halved_list() {
-        let list = |n: usize| DomainSet::parse(&(0..n).map(|i| format!("d{i}.example\n")).collect::<String>());
-        assert!(!accept_update(0, &list(999)));
-        assert!(accept_update(0, &list(1000)));
-        assert!(accept_update(4000, &list(2000)));
-        assert!(!accept_update(4002, &list(2000)));
+        assert!(accept_update(0, &list(MIN_ENTRIES)));
+        assert!(accept_update(2 * MIN_ENTRIES, &list(MIN_ENTRIES)));
+        assert!(!accept_update(2 * MIN_ENTRIES + 2, &list(MIN_ENTRIES)));
+    }
+
+    #[test]
+    fn floor_holds_without_a_current_list() {
+        // A missing snapshot (current 0) must not let a small list replace the adult list.
+        assert_eq!(MIN_ENTRIES, 100_000);
+        assert!(!accept_update(0, &list(MIN_ENTRIES - 1)));
+        assert!(!accept_update(0, &list(2000)));
     }
 }

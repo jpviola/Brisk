@@ -75,9 +75,9 @@ test("pinRejected with retryAtMs shows wait message", () => {
 
 test("reset date shown when present", () => {
   const { root, p } = unlocked();
-  expect(root.textContent).not.toContain("Last reset");
+  expect(root.textContent).not.toContain("Settings set up");
   p.receive({ type: "familyUnlocked", token: "tok", view: view({ lastResetMs: Date.UTC(2026, 11, 20, 12) }) });
-  expect(root.textContent).toContain("Last reset");
+  expect(root.textContent).toContain("Settings set up: ");
   expect(root.textContent).toContain("2026");
 });
 

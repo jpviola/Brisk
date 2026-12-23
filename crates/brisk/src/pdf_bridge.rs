@@ -58,15 +58,18 @@ fn range_label(pages: &[u32]) -> String {
     }
 }
 
-/// A Save as path always ends in `.pdf`.
+/// A Save as path always ends in `.pdf`. When the extension is added here, the dialog never
+/// asked about replacing that name, so an existing file keeps it and the save gets " (2)".
 fn with_pdf_extension(path: PathBuf) -> PathBuf {
     let has = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
     if has {
-        path
-    } else {
-        let mut s = path.into_os_string();
-        s.push(".pdf");
-        PathBuf::from(s)
+        return path;
+    }
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(".pdf");
+    match path.parent() {
+        Some(dir) => unique_path(dir, &name.to_string_lossy()),
+        None => PathBuf::from(name),
     }
 }
 
@@ -737,6 +740,19 @@ mod tests {
         assert_eq!(with_pdf_extension(PathBuf::from("C:/x/report")), PathBuf::from("C:/x/report.pdf"));
         assert_eq!(with_pdf_extension(PathBuf::from("C:/x/report.PDF")), PathBuf::from("C:/x/report.PDF"));
         assert_eq!(with_pdf_extension(PathBuf::from("C:/x/v1.2")), PathBuf::from("C:/x/v1.2.pdf"));
+    }
+
+    #[test]
+    fn save_as_never_replaces_a_file_the_dialog_did_not_name() {
+        // Typing "report" in the dialog: the dialog checked "report", not "report.pdf",
+        // so an existing report.pdf is kept and the save gets " (2)".
+        let dir = std::env::temp_dir().join(format!("brisk-saveas-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("report.pdf"), b"keep me").unwrap();
+        assert_eq!(with_pdf_extension(dir.join("report")), dir.join("report (2).pdf"));
+        // A name the dialog showed with .pdf was confirmed there, so it is used as chosen.
+        assert_eq!(with_pdf_extension(dir.join("report.pdf")), dir.join("report.pdf"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

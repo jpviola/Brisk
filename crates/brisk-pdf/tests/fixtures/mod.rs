@@ -174,3 +174,41 @@ pub fn solid_png(width: u32, height: u32, rgb: [u8; 3]) -> Vec<u8> {
         .expect("png encoded");
     out
 }
+
+/// Two 300 × 400 pages with only an owner password ("boss"): it opens without a password,
+/// but allows printing only (no changes, no copying).
+pub fn owner_only_pdf() -> Vec<u8> {
+    let mut doc = lopdf::Document::load_mem(&pdf_bytes(&[(300.0, 400.0), (300.0, 400.0)])).expect("sample loads");
+    let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V2 {
+        document: &doc,
+        owner_password: "boss",
+        user_password: "",
+        key_length: 128,
+        permissions: lopdf::Permissions::PRINTABLE,
+    })
+    .expect("encryption state");
+    doc.encrypt(&state).expect("encrypts");
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("saves");
+    out
+}
+
+/// The permission bits (/P) of a saved file's encryption, or None when it isn't encrypted.
+/// Read from the raw bytes: the encryption dictionary is never itself encrypted, and lopdf
+/// drops it from the trailer once it decrypts a file.
+pub fn permission_bits(path: &Path) -> Option<i64> {
+    let bytes = std::fs::read(path).unwrap();
+    if !bytes.windows(8).any(|w| w == b"/Encrypt") {
+        return None;
+    }
+    (0..bytes.len().saturating_sub(3)).find_map(|i| {
+        let rest = &bytes[i..];
+        if !rest.starts_with(b"/P") {
+            return None;
+        }
+        let tail = String::from_utf8_lossy(&rest[2..rest.len().min(24)]);
+        let tail = tail.trim_start();
+        let end = tail.find(|c: char| !(c == '-' || c.is_ascii_digit())).unwrap_or(tail.len());
+        tail[..end].parse::<i64>().ok()
+    })
+}

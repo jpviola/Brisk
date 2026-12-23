@@ -238,7 +238,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
 
     // Dates, limits and the data-folder note.
     const about = section(main, "About these settings");
-    if (v.lastResetMs !== null) about.append(el("p", "date", `Last reset: ${formatDate(v.lastResetMs)}`));
+    if (v.lastResetMs !== null) about.append(el("p", "date", `Settings set up: ${formatDate(v.lastResetMs)}`));
     about.append(el("p", "date", `List updated: ${v.listUpdatedMs !== null ? formatDate(v.listUpdatedMs) : "not yet"}`));
     about.append(el("p", "limits", LIMITS), el("p", "note", DATA_NOTE));
   }

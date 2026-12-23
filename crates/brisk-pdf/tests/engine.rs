@@ -671,3 +671,44 @@ fn first_screen_of_300_pages_under_2_s() {
     eprintln!("300-page file: open + 24 thumbnails in {} ms", took.as_millis());
     assert!(took < std::time::Duration::from_secs(2), "took {took:?}");
 }
+
+#[test]
+fn owner_restrictions_survive_every_save() {
+    // A file with only an owner password opens freely but forbids changes and copying.
+    // Saving it from Brisk, by any path, must not hand back an unrestricted file.
+    let engine = engine!();
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "restricted.pdf", &owner_only_pdf());
+    let info = engine.open(&path, None).unwrap();
+    assert!(info.encrypted_input);
+    let restricted = |out: &Path, password: Option<&str>| {
+        let bits = permission_bits(out).unwrap_or_else(|| panic!("{} lost its encryption", out.display()));
+        assert_ne!(bits & (1 << 2), 0, "printing stays allowed");
+        assert_eq!(bits & ((1 << 3) | (1 << 4)), 0, "changes and copying stay forbidden: {bits:b}");
+        assert!(engine.open(out, password).is_ok());
+    };
+
+    engine.apply(info.id, PdfCommand::Rotate { pages: vec![0], quarter_turns: 1 }).unwrap();
+    let turned = dir.path().join("turned.pdf");
+    engine.save(info.id, &turned).unwrap();
+    restricted(&turned, None);
+
+    engine.apply(info.id, PdfCommand::Move { from: vec![1], to: 0 }).unwrap();
+    let moved = dir.path().join("moved.pdf");
+    engine.save(info.id, &moved).unwrap();
+    restricted(&moved, None);
+
+    let squeezed = dir.path().join("small.pdf");
+    engine.compress(info.id, &squeezed).unwrap();
+    restricted(&squeezed, None);
+
+    let part = engine.extract(info.id, &[0]).unwrap();
+    let split = dir.path().join("part.pdf");
+    engine.save(part.id, &split).unwrap();
+    restricted(&split, None);
+
+    let locked = dir.path().join("locked.pdf");
+    engine.protect(info.id, "mine", &locked).unwrap();
+    assert_eq!(engine.open(&locked, None).unwrap_err(), PdfError::Password);
+    restricted(&locked, Some("mine"));
+}

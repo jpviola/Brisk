@@ -61,7 +61,7 @@ impl Worker {
             object.translate(PdfPoints::new(corner.0), PdfPoints::new(corner.1)).map_err(damaged)?;
             page.objects_mut().add_image_object(object).map_err(damaged)?;
         }
-        Ok(self.insert("Pictures.pdf".into(), doc, None)?.id)
+        Ok(self.insert("Pictures.pdf".into(), doc, None, None)?.id)
     }
 
     pub fn pdf_to_images(&self, id: DocId, dir: &Path, dpi: u32) -> Result<Vec<PathBuf>, PdfError> {

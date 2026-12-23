@@ -578,10 +578,10 @@ impl Worker {
             }
             PdfCommand::FillField { name, value } => {
                 let d = self.doc(id)?;
-                let password = d.password.clone();
+                let (password, relock) = (d.password.clone(), d.relock.clone());
                 let mut doc = open_lopdf(&d.bytes()?, password.as_deref())?;
                 fill(&mut doc, name, value)?;
-                let bytes = finish(doc, password.as_deref())?;
+                let bytes = finish(doc, relock.as_ref())?;
                 let reloaded = self.load(bytes, password.as_deref())?;
                 self.doc_mut(id)?.replace(reloaded);
             }

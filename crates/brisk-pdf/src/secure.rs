@@ -1,6 +1,7 @@
 //! Protect (AES-256 through lopdf), Compress, and the byte-level helpers that keep a locked
 //! file locked. Brisk has no "remove password" feature: every file written from a document
-//! opened with a password is locked with it again.
+//! that was encrypted when opened is locked again with the same open password and the same
+//! permissions, and a random owner password, so no save lifts a restriction.
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -50,10 +51,73 @@ fn check_password(password: &str) -> Result<(), PdfError> {
     Ok(())
 }
 
+/// How to lock again what a document encrypted at opening writes: its open password
+/// (empty for a file with only an owner password) and the permissions it was opened with.
+#[derive(Clone, Debug)]
+pub(crate) struct Relock {
+    pub user: String,
+    pub permissions: Permissions,
+}
+
+impl Relock {
+    /// None for a file that wasn't encrypted. PDFium reports the permissions the file grants
+    /// to whoever opened it (all of them when opened with the owner password).
+    pub fn of(doc: &PdfDocument<'_>, password: Option<&str>) -> Option<Relock> {
+        let p = doc.permissions();
+        if matches!(p.security_handler_revision(), Ok(PdfSecurityHandlerRevision::Unprotected)) {
+            return None;
+        }
+        let mut bits = Permissions::COPYABLE_FOR_ACCESSIBILITY;
+        let flags = [
+            (p.can_print_high_quality(), Permissions::PRINTABLE | Permissions::PRINTABLE_IN_HIGH_QUALITY),
+            (p.can_print_only_low_quality(), Permissions::PRINTABLE),
+            (p.can_modify_document_content(), Permissions::MODIFIABLE),
+            (p.can_extract_text_and_graphics(), Permissions::COPYABLE),
+            (p.can_add_or_modify_text_annotations(), Permissions::ANNOTABLE),
+            (p.can_fill_existing_interactive_form_fields(), Permissions::FILLABLE),
+            (p.can_assemble_document(), Permissions::ASSEMBLABLE),
+        ];
+        for (allowed, flag) in flags {
+            if allowed.unwrap_or(false) {
+                bits |= flag;
+            }
+        }
+        Some(Relock { user: password.unwrap_or("").to_owned(), permissions: bits })
+    }
+
+    /// The open password to read this document's bytes with (None for an empty one).
+    pub fn password(&self) -> Option<&str> {
+        Some(self.user.as_str()).filter(|u| !u.is_empty())
+    }
+}
+
+/// An owner password nobody knows, so no reader grants more than the kept permissions.
+fn random_password() -> String {
+    let mut bytes = [0u8; 24];
+    rand::rng().fill_bytes(&mut bytes);
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Locks a decrypted lopdf document with `password` (as both user and owner password),
 /// AES-256 with a random file key, printing and copying allowed, and returns its bytes.
-pub(crate) fn lock(mut doc: Document, password: &str) -> Result<Vec<u8>, PdfError> {
+pub(crate) fn lock(doc: Document, password: &str) -> Result<Vec<u8>, PdfError> {
     check_password(password)?;
+    let permissions = Permissions::PRINTABLE | Permissions::COPYABLE | Permissions::COPYABLE_FOR_ACCESSIBILITY;
+    lock_with(doc, password, password, permissions)
+}
+
+/// Locks a decrypted lopdf document again as `relock` says.
+pub(crate) fn relock(doc: Document, relock: &Relock) -> Result<Vec<u8>, PdfError> {
+    lock_with(doc, &relock.user, &random_password(), relock.permissions)
+}
+
+/// `bytes` (encrypted or not) locked again as `relock` says.
+pub(crate) fn relock_bytes(bytes: &[u8], r: &Relock) -> Result<Vec<u8>, PdfError> {
+    relock(open_lopdf(bytes, r.password())?, r)
+}
+
+/// AES-256 with a random file key.
+fn lock_with(mut doc: Document, user: &str, owner: &str, permissions: Permissions) -> Result<Vec<u8>, PdfError> {
     let mut key = [0u8; 32];
     rand::rng().fill_bytes(&mut key);
     let filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
@@ -63,9 +127,9 @@ pub(crate) fn lock(mut doc: Document, password: &str) -> Result<Vec<u8>, PdfErro
         file_encryption_key: &key,
         stream_filter: b"StdCF".to_vec(),
         string_filter: b"StdCF".to_vec(),
-        owner_password: password,
-        user_password: password,
-        permissions: Permissions::PRINTABLE | Permissions::COPYABLE | Permissions::COPYABLE_FOR_ACCESSIBILITY,
+        owner_password: owner,
+        user_password: user,
+        permissions,
     })
     .map_err(lopdf_error)?;
     doc.encrypt(&state).map_err(lopdf_error)?;
@@ -74,15 +138,10 @@ pub(crate) fn lock(mut doc: Document, password: &str) -> Result<Vec<u8>, PdfErro
     Ok(out)
 }
 
-/// `bytes` (readable with `current`) locked with `password`.
-pub(crate) fn encrypt_bytes(bytes: &[u8], current: Option<&str>, password: &str) -> Result<Vec<u8>, PdfError> {
-    lock(open_lopdf(bytes, current)?, password)
-}
-
-/// A decrypted lopdf document's bytes, locked again when the document had a password.
-pub(crate) fn finish(mut doc: Document, password: Option<&str>) -> Result<Vec<u8>, PdfError> {
-    match password {
-        Some(password) => lock(doc, password),
+/// A decrypted lopdf document's bytes, locked again when the document was encrypted.
+pub(crate) fn finish(mut doc: Document, relock_as: Option<&Relock>) -> Result<Vec<u8>, PdfError> {
+    match relock_as {
+        Some(r) => relock(doc, r),
         None => {
             let mut out = Vec::new();
             doc.save_to(&mut out).map_err(|e| PdfError::Io(e.to_string()))?;
@@ -162,7 +221,12 @@ impl Worker {
     pub fn protect(&self, id: DocId, password: &str, path: &Path) -> Result<(), PdfError> {
         check_password(password)?;
         let d = self.doc(id)?;
-        let bytes = encrypt_bytes(&d.bytes()?, d.password.as_deref(), password)?;
+        let doc = open_lopdf(&d.bytes()?, d.password.as_deref())?;
+        // A file that came in restricted keeps its restrictions under the new password.
+        let bytes = match &d.relock {
+            Some(r) => lock_with(doc, password, &random_password(), r.permissions)?,
+            None => lock(doc, password)?,
+        };
         write_atomic(path, &bytes)
     }
 
@@ -170,7 +234,7 @@ impl Worker {
         let d = self.doc(id)?;
         // Both sides go through lopdf's writer, so "smaller" means the pictures and streams
         // shrank, not that one writer is terser than the other.
-        let original = finish(open_lopdf(&d.bytes()?, d.password.as_deref())?, d.password.as_deref())?;
+        let original = finish(open_lopdf(&d.bytes()?, d.password.as_deref())?, d.relock.as_ref())?;
         let before = original.len() as u64;
         let copy = self.load(d.bytes()?, d.password.as_deref())?;
         shrink_pictures(&copy)?;
@@ -179,7 +243,7 @@ impl Worker {
         doc.prune_objects();
         doc.delete_zero_length_streams();
         doc.compress();
-        let smaller = finish(doc, d.password.as_deref())?;
+        let smaller = finish(doc, d.relock.as_ref())?;
         if (smaller.len() as u64) < before {
             write_atomic(path, &smaller)?;
             Ok((before, smaller.len() as u64))

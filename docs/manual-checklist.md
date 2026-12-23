@@ -117,7 +117,7 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | Ask a parent, right PIN, "For 1 hour" | The blocked site loads in the same tab | Not checked by eye yet |
 | Ask a parent, wrong PIN 5 times | "Too many tries. Try again in 5 minutes" | Not checked by eye yet (covered by `allow_with_wrong_pin_counts_toward_lockout`) |
 | Family page: switch Instagram on for a child | instagram.com loads without a restart; TikTok stays blocked | Not checked by eye yet (covered by `social_switch_rebuilds_filter`) |
-| Delete `family.json` | Setup runs again; the family page shows "Last reset" | Not checked by eye yet |
+| Delete `family.json` | Setup runs again; the family page shows "Settings set up:" with today's date | Not checked by eye yet |
 
 ## Side panel and tools (Lite)
 
@@ -257,7 +257,7 @@ Request filtering (Task 15) isn't wired yet here, so these checks see only the D
 
 ## Performance (Lite release bundle, 2026-12-22)
 
-`scripts/bundle.ps1` output in `C:/brisk-build/bundle/Brisk/`: `brisk.exe`, `pdfium.dll`, `lists/*.txt`,
+`scripts/bundle.ps1` output in `C:/brisk-build/bundle/Brisk/`: `brisk.exe`, `pdfium.dll`,
 `blocklist-snapshot.txt`, `blocklist-NOTICE.txt`, `THIRD-PARTY-NOTICES.txt` and Chromium's `CREDITS.html`.
 
 | Check | Target | Measured | Result |
