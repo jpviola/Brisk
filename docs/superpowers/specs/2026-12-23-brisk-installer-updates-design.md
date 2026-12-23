@@ -219,6 +219,16 @@ Authenticode signing.
 - **Other accounts.** Copies of Brisk open in other Windows accounts during an update are closed
   by the installer (Restart Manager). If one can't be closed, the installer asks to retry, or to
   finish after a reboot.
+- **How Inno Setup elevates (found in the final review).** Inno's loader starts *without*
+  administrator rights, unpacks its setup program into the temp folder and asks for an
+  administrator part way through. So Brisk doesn't close itself after starting the installer.
+  It keeps the installer file locked and waits for the installer to exit, and Restart Manager
+  (`CloseApplications=force`) closes Brisk once setup really runs. If the installer exits while
+  Brisk is still open (a declined administrator prompt, or an error), nothing was installed:
+  Brisk deletes the file and shows the failure bar. Known limit: the copy Inno unpacks and runs
+  as administrator lives in the user's temp folder, which Brisk can't lock.
+- **A found update is kept.** A verified newer manifest is saved with its signature in the data
+  folder, checked again at each start and offered, until that version is installed.
 
 ## Left to the builder
 

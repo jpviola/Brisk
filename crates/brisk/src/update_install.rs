@@ -2,7 +2,9 @@
 //!
 //! The installer goes into a folder made fresh for it under the user's temp folder, is written
 //! up to the size the signed manifest promises and no further, then is hashed and started
-//! through a handle that lets nobody else write to or delete it until it is running.
+//! through a handle that lets nobody else write to or delete it while it runs. Brisk waits for
+//! the installer: a successful install closes Brisk first (the installer's Restart Manager);
+//! an installer that exits while Brisk still runs installed nothing.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -22,6 +24,9 @@ pub enum InstallError {
     Size,
     Hash,
     Io(std::io::Error),
+    /// The installer exited while Brisk was still running (a declined administrator prompt,
+    /// or an error): nothing was installed. Carries its exit code.
+    NotInstalled(u32),
 }
 
 impl std::fmt::Display for InstallError {
@@ -31,6 +36,7 @@ impl std::fmt::Display for InstallError {
             InstallError::Size => f.write_str("the size doesn't match the manifest"),
             InstallError::Hash => f.write_str("the SHA-256 doesn't match the manifest"),
             InstallError::Io(e) => write!(f, "{e}"),
+            InstallError::NotInstalled(code) => write!(f, "the installer exited (code {code}) without installing"),
         }
     }
 }
@@ -131,10 +137,29 @@ pub fn discard(path: &Path) {
     }
 }
 
-/// Starts the installer. Its manifest asks for an administrator, so Windows shows UAC.
-pub fn launch_installer(path: &Path) -> std::io::Result<()> {
+/// Runs the installer with `launch`, which returns its exit code once it has finished, while
+/// `held` keeps the file locked. A successful install closes Brisk (Restart Manager) before the
+/// installer exits, so if `launch` returns at all, nothing was installed: the file and its
+/// folder are deleted and the result is an error.
+pub fn run_and_wait(path: &Path, held: File, launch: impl FnOnce(&Path) -> std::io::Result<u32>) -> Result<(), InstallError> {
+    let outcome = launch(path);
+    drop(held);
+    discard(path);
+    match outcome {
+        Ok(code) => Err(InstallError::NotInstalled(code)),
+        Err(e) => Err(InstallError::Io(e)),
+    }
+}
+
+/// Starts the installer and waits for it to exit; returns its exit code.
+///
+/// Inno Setup's loader starts without administrator rights and asks for them (UAC) part way
+/// through, so a declined prompt shows up here as the process exiting early.
+pub fn launch_installer(path: &Path) -> std::io::Result<u32> {
     use windows::core::{w, HSTRING};
-    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
     // ShellExecuteEx wants COM on the calling thread; an "already initialised" result is fine.
     // SAFETY: no pointers are passed.
@@ -143,7 +168,7 @@ pub fn launch_installer(path: &Path) -> std::io::Result<()> {
     let params = HSTRING::from(INSTALLER_ARGS);
     let mut info = SHELLEXECUTEINFOW {
         cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS,
         lpVerb: w!("open"),
         lpFile: windows::core::PCWSTR(file.as_ptr()),
         lpParameters: windows::core::PCWSTR(params.as_ptr()),
@@ -151,7 +176,21 @@ pub fn launch_installer(path: &Path) -> std::io::Result<()> {
         ..Default::default()
     };
     // SAFETY: `info` and the strings it points to live until the call returns.
-    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| std::io::Error::other(e.to_string()))
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| std::io::Error::other(e.to_string()))?;
+    let process = info.hProcess;
+    if process.is_invalid() {
+        return Err(std::io::Error::other("the installer started without a process handle"));
+    }
+    let mut code = 0u32;
+    // SAFETY: `process` is the handle ShellExecuteExW returned; it is closed once, here.
+    let got = unsafe {
+        WaitForSingleObject(process, INFINITE);
+        let got = GetExitCodeProcess(process, &mut code);
+        let _ = CloseHandle(process);
+        got
+    };
+    got.map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(code)
 }
 
 
@@ -251,6 +290,38 @@ mod tests {
         assert!(std::fs::remove_file(&path).is_err());
         drop(held);
         assert!(std::fs::OpenOptions::new().write(true).open(&path).is_ok());
+    }
+
+    #[test]
+    fn installer_exit_while_brisk_runs_means_not_installed() {
+        // Inno's loader asks for an administrator only after it starts: a declined prompt makes
+        // it exit while Brisk is still running. The file stays locked the whole time it runs.
+        let base = tempfile::tempdir().unwrap();
+        let dir = fresh_dir(base.path()).unwrap();
+        let path = dir.join("setup.exe");
+        std::fs::write(&path, b"abc").unwrap();
+        let held = verify_and_hold(&path, &asset(3, ABC_SHA)).unwrap();
+        let mut locked_while_running = false;
+        let r = run_and_wait(&path, held, |p| {
+            locked_while_running = std::fs::OpenOptions::new().write(true).open(p).is_err();
+            Ok(1223) // ERROR_CANCELLED
+        });
+        assert!(locked_while_running);
+        assert!(matches!(r, Err(InstallError::NotInstalled(1223))), "{r:?}");
+        assert!(!path.exists());
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn installer_that_fails_to_start_leaves_no_file() {
+        let base = tempfile::tempdir().unwrap();
+        let dir = fresh_dir(base.path()).unwrap();
+        let path = dir.join("setup.exe");
+        std::fs::write(&path, b"abc").unwrap();
+        let held = verify_and_hold(&path, &asset(3, ABC_SHA)).unwrap();
+        let r = run_and_wait(&path, held, |_| Err(std::io::Error::other("no")));
+        assert!(matches!(r, Err(InstallError::Io(_))), "{r:?}");
+        assert!(!path.exists());
     }
 
     #[test]

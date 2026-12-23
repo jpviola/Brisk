@@ -43,7 +43,8 @@ Compression={#Compression}
 SolidCompression=yes
 WizardStyle=modern
 ; Restart Manager closes Brisk, also in other Windows accounts, before files are replaced.
-CloseApplications=yes
+; force: Brisk waits for the installer to finish, so it must be closed even if it doesn't answer.
+CloseApplications=force
 ; [Run] starts Brisk again as the person who was using it.
 RestartApplications=no
 

@@ -234,6 +234,7 @@
   - `pub fn save_capped(body: &mut impl Read, dest: &Path, size: u64, progress: impl FnMut(u8)) -> Result<(), InstallError>`: writes at most `size` bytes. It fails with `Size` if the body is shorter, or still has bytes after `size`. It reports whole percents only when they change. On error it deletes `dest`.
   - `pub fn verify_and_hold(path: &Path, asset: &Asset) -> Result<std::fs::File, InstallError>`: opens with `share_mode(FILE_SHARE_READ)` (std `OpenOptionsExt`, value 1), checks the length, then `sha256_hex` through that handle. On a mismatch it drops the handle, deletes the file and its folder, and returns `Size` or `Hash`. On success it returns the handle, which the caller keeps open until the installer has started.
   - `pub fn launch_installer(path: &Path) -> std::io::Result<()>`: `ShellExecuteExW` with verb `open` (the installer's manifest asks for elevation, so Windows shows UAC). Parameters: `/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`.
+    - *Corrected in the final review:* Inno's loader is `asInvoker` and elevates part way through, so `launch_installer` waits for the process and returns its exit code. `run_and_wait` keeps the file locked meanwhile and treats any exit while Brisk runs as "not installed". Brisk no longer closes itself; Restart Manager (`CloseApplications=force`) does.
   - `updater::install()` (UI thread):
     1. take the pending manifest;
     2. spawn thread `brisk-update`: `fresh_dir(temp_dir)`, GET `installer.url` with `net::agent(30 min)`, `save_capped` with progress posted as `UpdateProgress`;

@@ -201,6 +201,8 @@ dependencies = [
  "brisk-pdf",
  "cef",
  "dirs",
+ "ed25519-dalek",
+ "hex",
  "include_dir",
  "serde_json",
  "tempfile",

@@ -380,8 +380,9 @@ the owner's real key back.
 | Uninstall as administrator, then reinstall | `%LOCALAPPDATA%\Brisk` kept; the PIN and settings still work | Not checked by eye yet |
 | Start Brisk with the test release published (or remove `update-checked.txt` from `%LOCALAPPDATA%\Brisk`) | Bar under the toolbar: "Brisk <v> is ready." with the notes, **Update now**, **Later**; menu and Lens popover open below it | Not checked by eye yet |
 | **Later**, then restart Brisk the same day | No bar; it comes back the next day | Not checked by eye yet |
-| **Update now** | "Downloading the update… n%", then "Windows will ask for an administrator's permission to install it."; UAC; Brisk closes, installs, and opens again as the same user | Not checked by eye yet |
-| **Update now**, then No at the UAC prompt | "The update couldn't be downloaded. Brisk will try again later." with **Close**; no file left in `%TEMP%\brisk-update-*` | Not checked by eye yet |
+| Close Brisk without answering the bar, start it again | The bar shows again (the found update is kept in `update-found.json`) | Not checked by eye yet |
+| **Update now** | "Downloading the update… n%", then "Windows will ask for an administrator's permission to install it."; UAC; after Yes the installer closes Brisk itself (Restart Manager), installs, and opens Brisk again as the same user | Not checked by eye yet |
+| **Update now**, then No at the UAC prompt (or a child's account) | Brisk stays open; "The update couldn't be downloaded. Brisk will try again later." with **Close**; no file left in `%TEMP%\brisk-update-*` | Not checked by eye yet |
 | Edit one byte of the published `latest.json` | No bar; `brisk.log`: `update manifest rejected: BadSignature` | Not checked by eye yet |
 | Brisk open in a second Windows account during an update | The installer closes it (or asks to retry / finish after a reboot) | Not checked by eye yet |
 | Portable zip on a USB stick | Runs; a `Data` folder appears beside `brisk.exe`; setup page shows "Portable copy: for adults and teachers. For a child, install Brisk and use Microsoft Family Safety." | Not checked by eye yet |
