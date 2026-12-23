@@ -30,6 +30,10 @@ release ships Spanish the owner hasn't reviewed.
   mark (as `data/ratings.txt` works today).
 - **Format: Fluent** (Mozilla's localisation format, `.ftl` files), on both the interface
   (TypeScript) and the Rust side.
+- **Uruguay and Paraguay get the Argentine (voseo) version** (confirmed 2026-12-23).
+- **The installer's standard text is Inno Setup's own Spanish, as it ships** (owner, 2026-12-23):
+  Brisk's own installer lines still come from the reviewed files; Inno's stock lines ("Siguiente",
+  "Cancelar", "Haz clic…") are not reviewed and not gated.
 
 ## Goals
 
@@ -67,8 +71,8 @@ release ships Spanish the owner hasn't reviewed.
 ### Choosing the language
 
 - **First start:** from the Windows user's locale (`GetUserDefaultLocaleName`):
-  - `es-AR`, `es-UY`, `es-PY` → Español (Argentina) (voseo is standard in all three; builder's
-    call, owner to confirm);
+  - `es-AR`, `es-UY`, `es-PY` → Español (Argentina) (voseo is standard in all three; owner
+    confirmed 2026-12-23);
   - `es-ES` → Español (España);
   - any other `es-*` → Español (Latinoamérica), the base;
   - anything else → English.
@@ -78,9 +82,14 @@ release ships Spanish the owner hasn't reviewed.
   language weakens nothing.
 - **Names in the selector**, each in its own language: "English", "Español (Argentina)",
   "Español (Latinoamérica)", "Español (España)".
-- **When it applies:** Brisk's own pages switch at once (open internal pages reload). Chromium's
-  menus and error pages and the language header switch at the next start; the selector says so
-  in one line ("Los menús de Chromium cambian al reiniciar Brisk.").
+- **When it applies (builder's call):** changing the language never discards work. The top bar
+  and the setup screen switch at once. Other open Brisk pages (a PDF being edited, a drawing, a
+  half-written note) switch the next time they are opened or reloaded; nothing reloads by itself.
+  Chromium's menus and error pages and the language header switch at the next start; the
+  selector says so in one line ("Los menús de Chromium cambian al reiniciar Brisk.").
+- **Windows in a language Brisk doesn't have yet (builder's call):** Brisk shows English and
+  Chromium's menus stay English (no mixed screens), but websites are asked for the Windows
+  language first: on Portuguese (Brazil) Windows the header is `pt-BR,pt,en-US,en`.
 
 ### What follows the choice
 
@@ -91,10 +100,11 @@ release ships Spanish the owner hasn't reviewed.
 | Things Rust makes itself: reminder toasts, the notes export header and file name, the Start-menu shortcut description | Fluent on the Rust side |
 | Dates and times (23/12/2026, 14:30) | `Intl` with the chosen language instead of the system default |
 | Chromium: context menu, error pages, dialogs | CEF's `locale` setting (the bundle's `locales` folder already has Spanish) |
-| Websites | CEF's `accept_language_list`: `es-AR,es,en` (Argentina), `es-419,es,en` (base), `es-ES,es,en` (Spain), `en-US,en` (English) |
+| Websites | CEF's `accept_language_list`: `es-AR,es,en` (Argentina), `es-419,es,en` (base), `es-ES,es,en` (Spain), `en-US,en` (English on English Windows); on any other Windows language, that language first (`pt-BR,pt,en-US,en`) |
 | Search | With the default DuckDuckGo template only: region `kl` from the Windows locale (`ar-es`, `mx-es`, `es-es`, …; `xl-es` when unknown); a parent's custom template is left alone. `kp=1` (strict) is unchanged |
 | Drawing tool | Excalidraw's own `langCode` (`es-ES` for every Spanish choice: it has only one Spanish) |
-| Installer | Inno Setup `[Languages]` English and Spanish (`compiler:Languages\Spanish.isl`), chosen from the Windows display language |
+| Installer | Inno Setup `[Languages]` English and Spanish (`compiler:Languages\Spanish.isl`, as it ships), chosen from the Windows display language; Brisk's own installer lines ("Add a desktop shortcut", "Start Brisk") in Spanish from the reviewed text |
+| Portable copy's `README-portable.txt` | A Spanish copy beside the English one, under the same reviewed mark (builder's call) |
 
 ## Files and the reviewed mark
 
@@ -103,11 +113,15 @@ release ships Spanish the owner hasn't reviewed.
   both sides.
 - `en.ftl` is the source: every message exists there first.
 - `es.ftl` holds every message. `es-AR.ftl` and `es-ES.ftl` hold only messages that differ.
-- **The reviewed mark.** Each Spanish file starts with
-  `# status: reviewed YYYY-MM-DD sha256:<hash of the rest of the file>`.
+- **The reviewed mark.** Each reviewed Spanish file (the three `.ftl` files, the Spanish
+  installer lines and the Spanish portable README) starts with
+  `# status: reviewed YYYY-MM-DD sha256:<hash>`, where the hash covers the rest of the file
+  **and the English text of the messages it translates** (builder's call: rewording English can
+  change what the Spanish should say).
   - The owner adds it with a small script (`python -I scripts/l10n_review.py es-AR`), which
-    prints the file's changed lines since the last mark, then writes the mark.
-  - Any later edit makes the hash stop matching, so the mark goes stale by itself.
+    prints the Spanish lines and English lines changed since the last mark, then writes the mark.
+  - Any later edit to the file, or to the English it covers, makes the hash stop matching, so
+    the mark goes stale by itself.
   - `scripts/bundle.ps1` (and so `release.ps1`) refuses to build when any Spanish file's mark is
     missing or stale, naming the file.
   - Development builds run with unreviewed Spanish and say so in `brisk.log`.
