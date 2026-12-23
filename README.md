@@ -36,7 +36,7 @@ Trust Layer Phase 1 plan: [docs/superpowers/plans/2026-12-23-brisk-trust-layer-p
 
 - Windows 11 x64
 - Visual Studio 2022 or later with the "Desktop development with C++" workload
-- Rust (stable) and Node.js 20+
+- Rust (stable), Node.js 20+ and Python 3 (puts the Brisk icon into `brisk.exe`)
 - CEF binaries in `%USERPROFILE%\.local\share\cef`, and the `bundle-cef-app` tool in
   `C:\brisk-build\tools` (one-time setup: see [docs/cef-notes.md](docs/cef-notes.md))
 - PDFium for the PDF tools: `scripts/dev-env.ps1` downloads the prebuilt `pdfium.dll`
@@ -59,6 +59,7 @@ For development:
 cd ui; npm ci; npm run build; npm test; cd ..
 cargo test --workspace
 C:/brisk-build/tools/bin/bundle-cef-app.exe brisk -o C:/brisk-build/bundle   # debug bundle
+python scripts/exe_icon.py C:/brisk-build/bundle/brisk.exe                    # its Brisk icon
 ```
 
 Debug builds accept `--start-url=<url>` and allow `chrome://sandbox`. The development log is

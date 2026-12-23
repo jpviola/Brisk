@@ -27,6 +27,8 @@ Push-Location $root
 try {
     Invoke-Step 'cargo build --release' { cargo build --release -p brisk }
     Invoke-Step 'bundle' { & 'C:/brisk-build/tools/bin/bundle-cef-app.exe' brisk --release -o $out }
+    # bundle-cef-app copies CEF's bootstrap.exe, which carries Windows' generic icon.
+    Invoke-Step 'icon' { python (Join-Path $root 'scripts/exe_icon.py') (Join-Path $out 'brisk.exe') }
 } finally { Pop-Location }
 
 # The blocklist snapshot (GPL-3.0) ships as a separate data file next to brisk.exe.
