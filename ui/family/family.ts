@@ -2,10 +2,11 @@ import type { AgeGroup, DnsChoice, FamilyChange, FamilyView, RustMessage, UiMess
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import { lockup } from "../shared/logo";
 
-const AGES: { age: AgeGroup; label: string }[] = [
-  { age: "child", label: "A child under 13: blocks adult sites, social media, chat with strangers and dating sites." },
-  { age: "teen", label: "A teenager: blocks adult sites, chat with strangers and dating sites." },
-  { age: "adult", label: "Adults: blocks adult sites." },
+// The same sentences as setup, with the same opening words in bold.
+const AGES: { age: AgeGroup; label: string; rest: string }[] = [
+  { age: "child", label: "A child under 13", rest: ": blocks adult sites, social media, chat with strangers and dating sites." },
+  { age: "teen", label: "A teenager", rest: ": blocks adult sites, chat with strangers and dating sites." },
+  { age: "adult", label: "Adults", rest: ": blocks adult sites." },
 ];
 
 const DNS: { dns: DnsChoice; label: string; line: string }[] = [
@@ -83,7 +84,15 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     return s;
   }
 
-  function radio(name: string, value: string, checked: boolean, label: string, line: string | undefined, onPick: (value: string) => void): HTMLLabelElement {
+  function radio(
+    name: string,
+    value: string,
+    checked: boolean,
+    label: string,
+    line: string | undefined,
+    onPick: (value: string) => void,
+    rest = "",
+  ): HTMLLabelElement {
     const l = el("label", "choice");
     const input = el("input");
     input.type = "radio";
@@ -94,7 +103,9 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
       if (input.checked) onPick(value);
     });
     const text = el("span", "choice-text");
-    text.append(el("strong", undefined, label));
+    const head = el("span", "choice-head");
+    head.append(el("strong", undefined, label), rest);
+    text.append(head);
     if (line) text.append(el("span", "line", line));
     l.append(input, text);
     return l;
@@ -113,7 +124,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     }
     if (sites.length === 0) ul.append(el("li", "empty", "None"));
     const form = el("form", "add");
-    const input = el("input");
+    const input = el("input", "field");
     input.type = "text";
     input.placeholder = placeholder;
     input.setAttribute("aria-label", placeholder);
@@ -156,7 +167,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
       });
       confirm.append(ok, cancel);
     };
-    for (const a of AGES) ages.append(radio("age", a.age, v.ageGroup === a.age, a.label, undefined, askAge));
+    for (const a of AGES) ages.append(radio("age", a.age, v.ageGroup === a.age, a.label, undefined, askAge, a.rest));
     ageCard.append(ages, confirm);
 
     // Social sites.
@@ -181,7 +192,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     for (const d of DNS) {
       dnsChoices.append(radio("dns", d.dns, v.dns === d.dns, d.label, d.line, (value) => change({ type: "setDns", dns: value as DnsChoice })));
     }
-    dns.append(dnsChoices, el("p", "line", "A change of network filter applies the next time Brisk starts."));
+    dns.append(dnsChoices, el("p", "line footnote", "A change of network filter applies the next time Brisk starts."));
 
     // Local blocking.
     const local = section(main, "Brisk's adult-site list");

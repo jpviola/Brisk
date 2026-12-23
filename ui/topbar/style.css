@@ -51,7 +51,10 @@ button { font: inherit; color: inherit; }
 #findcount { color: var(--muted); min-width: 48px; text-align: right; }
 #nav { display: flex; gap: 2px; }
 .icon { width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; font-size: 18px; line-height: 1; }
-.icon:hover:not(:disabled) { background: var(--hover); }
+.icon { transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease); }
+.icon:hover:not(:disabled) { background: var(--hover); transition-duration: var(--m-in); }
+.icon:active:not(:disabled) { transform: translateY(1px) scale(.96); transition-duration: var(--m-press); }
+@media (prefers-reduced-motion: reduce) { .icon:active:not(:disabled) { transform: none; } }
 .icon:disabled { opacity: 0.35; }
 
 #suggestions {

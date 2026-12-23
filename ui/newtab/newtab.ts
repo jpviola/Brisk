@@ -75,7 +75,7 @@ function makeTile(item: HistoryEntry): HTMLAnchorElement | null {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   const a = document.createElement("a");
-  a.className = "tile";
+  a.className = "tile lift";
   a.href = item.url;
   a.title = item.title || url.host;
 

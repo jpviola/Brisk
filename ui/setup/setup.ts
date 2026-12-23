@@ -8,6 +8,26 @@ const AGES: { age: AgeGroup; title: string; text: string }[] = [
   { age: "adult", title: "Adults", text: "Adults: blocks adult sites." },
 ];
 
+/** A right arrow that slides 3px when its card is hovered. */
+function arrow(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "arrow");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("width", "20");
+  svg.setAttribute("height", "20");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", "M4 10h11M11 5l5 5-5 5");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.8");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
 export interface SetupPage {
   receive(msg: RustMessage): void;
 }
@@ -32,14 +52,14 @@ export function setupSetup(root: HTMLElement, send: (m: UiMessage) => void): Set
     for (const a of AGES) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "age";
+      b.className = "age lift";
       b.dataset.age = a.age;
       // The spec's sentence, with its opening words in bold.
       const title = document.createElement("strong");
       title.textContent = a.title;
       const text = document.createElement("span");
       text.append(title, a.text.slice(a.title.length));
-      b.append(text);
+      b.append(text, arrow());
       b.addEventListener("click", () => {
         age = a.age;
         pinStep(null);

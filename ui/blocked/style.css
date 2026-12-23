@@ -1,23 +1,23 @@
 @import "../shared/brand.css";
 @import "../shared/pinpad.css";
 
-:root { font: 15px/1.5 var(--font-ui); color: var(--text); }
+:root { font: 16px/1.5 var(--font-ui); color: var(--text); }
 html, body { margin: 0; min-height: 100%; background: var(--bg); }
 .blocked {
-  max-width: 520px; margin: 16vh auto 0; padding: 32px 32px 28px;
-  text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  max-width: 540px; margin: 16vh auto 0; padding: var(--s-6);
+  text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
 }
-.blocked svg { display: block; margin: 0 auto 20px; }
-h1 { font: 600 22px/1.3 var(--font-display); margin: 0 0 12px; color: var(--text); }
+.blocked svg { display: block; margin: 0 auto var(--s-5); }
+h1 { font: 700 24px/1.3 var(--font-display); margin: 0 0 var(--s-3); color: var(--text); }
 .domain {
-  display: inline-block; margin: 0 0 20px; padding: 4px 12px; border-radius: 8px;
+  display: inline-block; margin: 0 0 var(--s-5); padding: var(--s-1) var(--s-3); border-radius: var(--r-sm);
   background: var(--bg); font-family: "Cascadia Mono", Consolas, monospace; font-size: 14px;
   overflow-wrap: anywhere;
 }
 .domain:empty { display: none; }
 .note { color: var(--text-muted); margin: 0; }
 .ask-area { margin-top: 4px; }
-.ask-area .lead { color: var(--text-muted); margin: 0 0 12px; }
-.duration { border: 0; padding: 0; margin: 0 0 4px; display: flex; gap: 20px; justify-content: center; }
+.ask-area .lead { color: var(--text-muted); margin: 0 0 var(--s-3); }
+.duration { border: 0; padding: 0; margin: 0 0 4px; display: flex; gap: var(--s-5); justify-content: center; }
 .duration legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .duration input { accent-color: var(--action); }

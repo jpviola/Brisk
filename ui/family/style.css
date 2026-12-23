@@ -1,37 +1,46 @@
 @import "../shared/brand.css";
 @import "../shared/pinpad.css";
 
-:root { font: 15px/1.5 var(--font-ui); color: var(--text); }
+:root { font: 16px/1.5 var(--font-ui); color: var(--text); }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); }
-.family { max-width: 720px; margin: 40px auto 64px; padding: 0 24px; }
+.family { max-width: 720px; margin: var(--s-7) auto var(--s-8); padding: 0 var(--s-5); }
 .family.locked { text-align: center; margin-top: 12vh; }
-.brand { display: flex; margin-bottom: 20px; }
+.brand { display: flex; margin-bottom: var(--s-5); }
 .locked .brand { justify-content: center; }
-h1 { font: 600 26px/1.25 var(--font-display); margin: 0 0 16px; }
-h2 { font: 600 17px/1.3 var(--font-display); margin: 0 0 12px; }
-.lead, .line { color: var(--text-muted); margin: 0 0 12px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin: 0 0 16px; }
-.choices { display: grid; gap: 10px; }
-.choice { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
-.choice input { margin-top: 4px; accent-color: var(--action); }
-.choice-text { display: grid; }
-.choice-text .line { margin: 0; font-size: 14px; }
-.confirm { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--tint); color: var(--ink); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+h1 { font: 700 28px/1.25 var(--font-display); margin: 0 0 var(--s-5); }
+h2 { font: 600 18px/1.3 var(--font-display); margin: 0 0 var(--s-3); }
+.lead, .line { color: var(--text-muted); margin: 0 0 var(--s-3); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s-5); margin: 0 0 var(--s-4); }
+.choices { display: grid; gap: var(--s-3); }
+.choice { display: flex; gap: var(--s-3); align-items: flex-start; cursor: pointer; }
+.choice input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--action); flex: none; }
+.choice-text { display: grid; gap: 2px; }
+.choice-head { color: var(--text-muted); }
+.choice-head strong { color: var(--text); font-weight: 600; }
+.choice-text .line { margin: 0; font-size: 15px; }
+.footnote { margin: var(--s-4) 0 0; font-size: 14px; }
+.confirm { margin-top: var(--s-4); padding: var(--s-3) var(--s-4); border-radius: var(--r-sm); background: var(--tint); color: var(--ink); display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
 .confirm[hidden] { display: none; }
 .confirm p { margin: 0; flex: 1 1 100%; }
-.switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 16px; }
-.switch { display: flex; gap: 10px; align-items: center; cursor: pointer; }
-.switch input { width: 18px; height: 18px; accent-color: var(--action); }
-.sites { list-style: none; margin: 0 0 12px; padding: 0; }
-.sites li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
-.sites .site { font-family: "Cascadia Mono", Consolas, monospace; font-size: 14px; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) {
+  .confirm { background: color-mix(in srgb, var(--brisk-teal) 18%, var(--graphite)); color: var(--text); }
+}
+.switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s-2) var(--s-4); }
+.switch { display: flex; gap: var(--s-3); align-items: center; min-height: 32px; cursor: pointer; }
+.switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--action); flex: none; }
+.sites { list-style: none; margin: 0 0 var(--s-3); padding: 0; }
+.sites li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--border); }
+.sites .site { font-family: "Cascadia Mono", Consolas, monospace; font-size: 15px; overflow-wrap: anywhere; }
 .sites .empty { color: var(--text-muted); }
-.add { display: flex; gap: 8px; }
-.add input { flex: 1; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
-.bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 140px; align-items: end; }
-.bar { display: grid; grid-template-rows: auto 1fr auto; height: 100%; text-align: center; font-size: 13px; color: var(--text-muted); }
-.bar .fill { align-self: end; display: block; background: var(--brisk-teal); border-radius: 4px 4px 0 0; min-height: 2px; }
-.date { margin: 0 0 6px; }
-.limits, .note { color: var(--text-muted); font-size: 14px; margin: 12px 0 0; }
-.family.locked .pinpad { margin-top: 16px; }
+.add { display: flex; gap: var(--s-2); }
+.add .field { flex: 1; min-width: 0; }
+.bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--s-2); height: 140px; align-items: end; }
+.bar { display: grid; grid-template-rows: auto 1fr auto; gap: var(--s-1); height: 100%; text-align: center; font-size: 13px; color: var(--text-muted); }
+.bar .fill { align-self: end; display: block; background: var(--brisk-teal); border-radius: var(--s-1) var(--s-1) 0 0; min-height: 2px; }
+.date { margin: 0 0 var(--s-2); }
+.limits, .note { color: var(--text); font-size: 16px; margin: var(--s-3) 0 0; max-width: 62ch; }
+.note { color: var(--text-muted); font-size: 15px; }
+.family.locked .pinpad { margin-top: var(--s-4); }
+/* Inside a settings card the PIN pad sits on the card's left line, like everything else. */
+.card .pinpad { margin-left: 0; }

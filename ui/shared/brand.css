@@ -76,28 +76,108 @@ h1, h2, .wordmark { font-variation-settings: "ROND" var(--rond-brand); }
   outline-offset: 2px;
 }
 
+/* Shared controls: one button pair, one field, one card hover, one press, for every page.
+   Motion numbers follow the design-taste motion spec: hover 150ms in / 120ms out, press 90ms,
+   transform, scale, opacity and colours only, no overshoot. */
+:root {
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-field: 140ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  /* One radius scale: controls, panels and cards, page frames. */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  /* One spacing scale. */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
+  --btn-h: 44px;
+  --field-h: 48px;
+  --ring: color-mix(in srgb, var(--focus) 28%, transparent);
+}
+
 .btn-primary,
 .btn-quiet {
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 8px;
-  font: 600 14px var(--font-ui);
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--btn-h);
+  padding: 0 var(--s-5);
+  border-radius: var(--r-sm);
+  font: 600 16px var(--font-ui);
   cursor: pointer;
+  transition: background-color var(--m-out) var(--ease), border-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
 }
 .btn-primary {
   border: 0;
   background: var(--action);
   color: var(--on-action);
 }
-.btn-primary:hover { background: color-mix(in srgb, var(--action) 88%, var(--ink)); }
-.btn-primary:active { background: var(--pressed); }
-.btn-primary:disabled { opacity: 0.45; cursor: default; }
 .btn-quiet {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
 }
-.btn-quiet:hover { background: var(--hover); }
+.btn-primary:disabled,
+.btn-quiet:disabled { opacity: 0.45; cursor: default; }
+
+/* Pressable keys that aren't buttons of the pair (PIN keys) share the press. */
+.press { transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease); }
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled),
+  .btn-quiet:hover:not(:disabled) {
+    transform: translateY(-1px);
+    transition-duration: var(--m-in);
+  }
+  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 86%, var(--ink)); }
+  .btn-quiet:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--surface) 92%, var(--text));
+    border-color: color-mix(in srgb, var(--border) 60%, var(--text));
+  }
+  .press:hover:not(:disabled) { background: color-mix(in srgb, var(--surface) 92%, var(--text)); transition-duration: var(--m-in); }
+}
+.btn-primary:active:not(:disabled),
+.btn-quiet:active:not(:disabled),
+.press:active:not(:disabled) {
+  transform: translateY(1px) scale(.985);
+  transition-duration: var(--m-press);
+}
+.btn-primary:active:not(:disabled) { background: var(--pressed); }
+
+/* One field: the action border and a soft 3px ring on focus. */
+.field {
+  height: var(--field-h);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px var(--font-ui);
+  outline: none;
+  transition: border-color var(--m-field) var(--ease), box-shadow var(--m-field) var(--ease);
+}
+.field:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
+
+/* A card that is one big control (new-tab tiles, setup's age cards) lifts 2px and its border darkens. */
+.lift {
+  transition: transform var(--m-out) var(--ease), border-color var(--m-out) var(--ease), box-shadow var(--m-out) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--border) 50%, var(--text));
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 10%, transparent);
+    transition-duration: 180ms;
+  }
+  .lift:hover .arrow { transform: translateX(3px); transition-duration: var(--m-in); }
+}
+.arrow { flex: none; transition: transform var(--m-out) var(--ease); }
+
+/* Reduced motion: colours still change; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary, .btn-quiet, .press, .lift, .arrow, .field { transition-property: background-color, border-color, color, box-shadow; }
+  .btn-primary:hover, .btn-quiet:hover, .lift:hover, .lift:hover .arrow,
+  .btn-primary:active, .btn-quiet:active, .press:active { transform: none !important; }
+}
 
 /* The "Brisk" wordmark next to the Speed-B symbol. */
 .wordmark {

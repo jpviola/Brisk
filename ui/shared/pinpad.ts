@@ -34,7 +34,7 @@ export function createPinPad(onSubmit: (pin: string) => void, label = "PIN"): HT
   for (const d of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "digit";
+    b.className = "digit press";
     b.dataset.digit = d;
     b.textContent = d;
     b.addEventListener("click", () => {
@@ -46,7 +46,7 @@ export function createPinPad(onSubmit: (pin: string) => void, label = "PIN"): HT
   }
   const del = document.createElement("button");
   del.type = "button";
-  del.className = "back";
+  del.className = "back press";
   del.textContent = "⌫";
   del.setAttribute("aria-label", "Delete last digit");
   del.addEventListener("click", () => {
