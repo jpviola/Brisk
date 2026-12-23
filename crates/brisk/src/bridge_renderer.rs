@@ -1,11 +1,11 @@
 //! Renderer side of the bridge: defines `window.brisk` in internal pages only. Web pages get
-//! only Shield's capped `__briskShieldIds`, which can do nothing but hide elements in the
-//! same frame.
+//! nothing on `window`: Shield's watcher receives its capped native function as an argument,
+//! and that function can do nothing but hide elements in the same frame.
 
 use crate::bridge_browser::MESSAGE_NAME;
 use brisk_core::pages::bridge_page;
 use brisk_core::protocol::MAX_MESSAGE_BYTES;
-use brisk_core::shield::{IDS_MESSAGE, MAX_ID_CALLS, PAGE_MESSAGE};
+use brisk_core::shield::{IDS_MESSAGE, MAX_ID_CALLS, OBSERVER_SCRIPT, PAGE_MESSAGE, RUN_MESSAGE};
 use cef::*;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -26,7 +26,7 @@ wrap_render_process_handler! {
             let url = CefString::from(&frame.url()).to_string();
             if bridge_page(&url).is_none() {
                 if url.starts_with("https://") || url.starts_with("http://") {
-                    shield_setup(frame, context);
+                    shield_setup(frame);
                 }
                 return;
             }
@@ -54,27 +54,41 @@ wrap_render_process_handler! {
             _source_process: ProcessId,
             message: Option<&mut ProcessMessage>,
         ) -> i32 {
+            let (mut frame, mut message) = (frame, message);
+            if let (Some(f), Some(m)) = (frame.as_deref_mut(), message.as_deref_mut()) {
+                if CefString::from(&m.name()).to_string() == RUN_MESSAGE {
+                    start_watcher(f);
+                    return 1;
+                }
+            }
             crate::media::answer_probe(frame, message) as i32
         }
     }
 }
 
-/// Defines `__briskShieldIds` (read-only, hidden from enumeration) and asks the browser
-/// process for this frame's hiding script.
-fn shield_setup(frame: &mut Frame, context: &mut V8Context) {
-    if let Some(global) = context.global() {
-        let mut handler = IdsHandler::new(Arc::new(AtomicU32::new(0)));
-        let mut f = v8_value_create_function(Some(&CefString::from("__briskShieldIds")), Some(&mut handler));
-        global.set_value_bykey(Some(&CefString::from("__briskShieldIds")), f.as_mut(), attributes(&[
-            sys::cef_v8_propertyattribute_t::V8_PROPERTY_ATTRIBUTE_READONLY,
-            sys::cef_v8_propertyattribute_t::V8_PROPERTY_ATTRIBUTE_DONTENUM,
-            sys::cef_v8_propertyattribute_t::V8_PROPERTY_ATTRIBUTE_DONTDELETE,
-        ]));
-    }
+/// Asks the browser process for this frame's hiding script.
+fn shield_setup(frame: &mut Frame) {
     let mut message = process_message_create(Some(&CefString::from(PAGE_MESSAGE)));
     if let Some(msg) = message.as_mut() {
         frame.send_process_message(ProcessId::BROWSER, Some(msg));
     }
+}
+
+/// Runs the watcher in the frame's script context, handing it a fresh capped native function
+/// as its argument; nothing is stored on `window`.
+fn start_watcher(frame: &mut Frame) {
+    let Some(context) = frame.v8_context() else { return };
+    if context.enter() == 0 {
+        return;
+    }
+    let (mut watcher, mut exception) = (None, None);
+    context.eval(Some(&CefString::from(OBSERVER_SCRIPT)), None, 1, Some(&mut watcher), Some(&mut exception));
+    if let Some(watcher) = watcher.filter(|w| w.is_function() != 0) {
+        let mut handler = IdsHandler::new(Arc::new(AtomicU32::new(0)));
+        let send = v8_value_create_function(Some(&CefString::from("send")), Some(&mut handler));
+        watcher.execute_function(None, Some(&[send]));
+    }
+    context.exit();
 }
 
 /// The first `max` bytes of `s`, cut back to a character boundary.

@@ -53,6 +53,8 @@ pub struct FamilyConfig {
     pub shield_on: bool,
     /// Sites where a parent allowed ads (normalised, no leading `www.`).
     pub ads_allowed: Vec<String>,
+    /// Fingerprints of the Shield downloads and engine cache Brisk wrote itself.
+    pub shield_trust: crate::shield::ShieldTrust,
 }
 
 impl Default for FamilyConfig {
@@ -73,6 +75,7 @@ impl Default for FamilyConfig {
             kind_choices: Vec::new(),
             shield_on: true,
             ads_allowed: Vec::new(),
+            shield_trust: Default::default(),
         }
     }
 }
@@ -539,6 +542,7 @@ mod tests {
         let c: FamilyConfig = serde_json::from_str(r#"{"dns":"cloudflare","localBlocking":true}"#).unwrap();
         assert!(c.shield_on);
         assert!(c.ads_allowed.is_empty());
+        assert_eq!(c.shield_trust, crate::shield::ShieldTrust::default());
     }
 
     #[test]

@@ -193,13 +193,16 @@ The lists are built into `brisk.dll` from `crates/brisk/assets/lists/shield/` (c
 | EasyList Spanish | GPL-3.0 or CC BY-SA 3.0 | `https://easylist-downloads.adblockplus.org/easylistspanish.txt` |
 
 - Installed copies download the three lists weekly. A download is kept only if it has at least
-  half the current list's rules, and it applies at the next start. At start Brisk uses a
-  downloaded list only if its `! Version:` is newer than the built-in one's and it has at least
-  half its rules, so an emptied or edited file falls back to the built-in list. The downloads
-  send nothing about the user (the same User-Agent as the other lists, no cookies).
+  half the current list's rules, and it applies at the next start. Its SHA-256 goes into the
+  sealed family settings. At start Brisk uses a downloaded list only if it matches that
+  fingerprint, its `! Version:` is newer than the built-in one's and it has at least half its
+  rules, so an emptied or edited file falls back to the built-in list. The downloads send
+  nothing about the user (the same User-Agent as the other lists, no cookies).
 - The engine is Brave's `adblock` crate (MPL-2.0). It is saved in the data folder's `shield`
-  folder and rebuilt when the lists change (about 0.2 s; loading the saved one takes about
-  20 ms).
+  folder, with its fingerprint in the sealed settings, and rebuilt when the lists change or the
+  saved file doesn't match (about 0.2 s; loading the saved one takes about 20 ms).
+- Hiding adds only `display: none` rules: a list selector that could add other CSS is dropped,
+  and nothing Brisk-specific is put on a web page's `window`.
 - Refresh the built-in lists before a release with `python -I scripts/shield_snapshot.py`.
 - Not promised: YouTube's video ads (some are caught, YouTube changes how it serves them
   often). Out of scope: cookie banners, newsletter pop-ups and other annoyances.

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::Engine;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// Changes whenever the engine crate or the way lists are built changes, so an old cache is
@@ -134,6 +135,8 @@ pub fn ads_allowed_on(host: &str, allowed: &[String]) -> bool {
 pub const PAGE_MESSAGE: &str = "brisk-shield-page";
 /// The process message carrying a page's class and id names.
 pub const IDS_MESSAGE: &str = "brisk-shield-ids";
+/// Browser to renderer: start the class and id watcher in this frame.
+pub const RUN_MESSAGE: &str = "brisk-shield-run";
 /// Most class names, and most ids, taken from one call.
 pub const MAX_CLASS_IDS: usize = 2000;
 /// Longer names are dropped.
@@ -162,13 +165,58 @@ pub fn parse_class_ids(classes: &str, ids: &str) -> (Vec<String>, Vec<String>) {
     (names(classes), names(ids))
 }
 
-/// JS that adds one `<style data-brisk-shield>` hiding `selectors`, one rule each so a bad
-/// selector can't void the rest. `None` when there is nothing to hide.
+/// Whether `selector` stays inside its own `selector{display:none!important}` rule: no
+/// braces, `;`, `@` or comment outside quotes, no control character, a backslash only as an
+/// escape of the next character, quotes closed and `()` / `[]` balanced outside them.
+/// Anything else could add CSS of its own or swallow the rules after it.
+pub fn safe_selector(selector: &str) -> bool {
+    let (mut quote, mut parens, mut brackets) = (None::<char>, 0i32, 0i32);
+    let mut prev = '\0';
+    let mut chars = selector.chars();
+    while let Some(ch) = chars.next() {
+        if ch.is_control() {
+            return false;
+        }
+        if ch == '\\' {
+            // An escape stands for one literal character; a trailing one would escape the
+            // `{` Brisk appends.
+            match chars.next() {
+                Some(next) if !next.is_control() => {
+                    prev = next;
+                    continue;
+                }
+                _ => return false,
+            }
+        }
+        match quote {
+            Some(q) if ch == q => quote = None,
+            Some(_) => {}
+            None => match ch {
+                '"' | '\'' => quote = Some(ch),
+                '{' | '}' | ';' | '@' => return false,
+                '*' if prev == '/' => return false,
+                '(' => parens += 1,
+                ')' => parens -= 1,
+                '[' => brackets += 1,
+                ']' => brackets -= 1,
+                _ => {}
+            },
+        }
+        if parens < 0 || brackets < 0 {
+            return false;
+        }
+        prev = ch;
+    }
+    quote.is_none() && parens == 0 && brackets == 0 && !selector.trim().is_empty()
+}
+
+/// JS that adds one `<style data-brisk-shield>` hiding `selectors`, one rule each, leaving
+/// out any selector that isn't `safe_selector`. `None` when there is nothing to hide.
 pub fn hide_style_script(selectors: &[String]) -> Option<String> {
-    if selectors.is_empty() {
+    let css: String = selectors.iter().filter(|s| safe_selector(s)).map(|s| format!("{s}{{display:none!important}}\n")).collect();
+    if css.is_empty() {
         return None;
     }
-    let css: String = selectors.iter().map(|s| format!("{s}{{display:none!important}}\n")).collect();
     let css = serde_json::to_string(&css).ok()?;
     Some(format!(
         "(function(css){{var add=function(){{var s=document.createElement('style');\
@@ -177,11 +225,13 @@ if(document.documentElement){{add();}}else{{document.addEventListener('readystat
     ))
 }
 
-/// JS that reports the page's class and id names to Brisk (now, at DOMContentLoaded and after
-/// DOM changes, 300 ms apart), each name once, so generic hiding rules can be matched.
-pub const OBSERVER_SCRIPT: &str = r#"(function(){
-if (typeof window.__briskShieldIds === "function") {
-  var send = window.__briskShieldIds, seenC = new Set(), seenI = new Set(), timer = null;
+/// A function expression the renderer calls with Brisk's capped native function: it reports
+/// the page's class and id names (now, at DOMContentLoaded and after DOM changes, 300 ms
+/// apart), each name once, so generic hiding rules can be matched. The native function is
+/// never stored on `window`, so pages can neither call it nor see it.
+pub const OBSERVER_SCRIPT: &str = r#"(function (send) {
+  "use strict";
+  var seenC = new Set(), seenI = new Set(), timer = null;
   var scan = function () {
     var c = [], i = [], els = document.querySelectorAll("[class],[id]");
     for (var k = 0; k < els.length; k++) {
@@ -208,8 +258,7 @@ if (typeof window.__briskShieldIds === "function") {
   } else {
     watch();
   }
-}
-})();"#;
+})"#;
 
 /// Rules in a list: non-empty lines that are not comments (`!`) or the `[Adblock ...]` header.
 pub fn rule_count(list: &str) -> usize {
@@ -254,6 +303,37 @@ pub fn accept_download(current: &str, new: &str) -> bool {
     n > 0 && n * 2 >= rule_count(current)
 }
 
+/// SHA-256 of `bytes`, as lowercase hex.
+pub fn fingerprint(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+/// What the sealed family settings vouch for: the downloads Brisk accepted and the saved
+/// engine. Files in the data folder that don't match are ignored, so editing them can't
+/// weaken Shield.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ShieldTrust {
+    /// (list file name, fingerprint of the accepted download)
+    pub lists: Vec<(String, String)>,
+    /// (cache key of the lists the engine was built from, fingerprint of engine.dat)
+    pub cache: Option<(String, String)>,
+}
+
+impl ShieldTrust {
+    /// The saved download of `file`, only when it is the one Brisk accepted.
+    pub fn trusted<'a>(&self, file: &str, saved: Option<&'a str>) -> Option<&'a str> {
+        let saved = saved?;
+        let print = fingerprint(saved.as_bytes());
+        self.lists.iter().any(|(f, p)| f == file && *p == print).then_some(saved)
+    }
+
+    /// Records an accepted download of `file`, replacing the previous one.
+    pub fn record(&mut self, file: &str, print: String) {
+        self.lists.retain(|(f, _)| f != file);
+        self.lists.push((file.to_string(), print));
+    }
+}
+
 /// Names the exact lists and engine format a cache was built from.
 pub fn cache_key(lists: &[&str]) -> String {
     let mut hash = Sha256::new();
@@ -267,9 +347,9 @@ pub fn cache_key(lists: &[&str]) -> String {
 
 /// Loads the cached engine when its key matches these lists; otherwise builds from the lists.
 /// The flag says whether the cache should be written again.
-pub fn load_cached(cache: Option<&[u8]>, key_file: Option<&str>, lists: &[&str]) -> (ShieldEngine, bool) {
-    if let (Some(bytes), Some(key)) = (cache, key_file) {
-        if key.trim() == cache_key(lists) {
+pub fn load_cached(cache: Option<&[u8]>, trusted: Option<&(String, String)>, lists: &[&str]) -> (ShieldEngine, bool) {
+    if let (Some(bytes), Some((key, print))) = (cache, trusted) {
+        if *key == cache_key(lists) && *print == fingerprint(bytes) {
             if let Some(engine) = ShieldEngine::deserialize(bytes) {
                 return (engine, false);
             }
@@ -399,15 +479,42 @@ news.example#@#.ad-banner
     #[test]
     fn corrupt_cache_is_rebuilt() {
         let key = cache_key(&[RULES]);
-        let (e, rewrite) = load_cached(Some(b"junk"), Some(&key), &[RULES]);
+        let good = engine().serialize();
+        let trusted = (key.clone(), fingerprint(&good));
+        let (e, rewrite) = load_cached(Some(b"junk"), Some(&trusted), &[RULES]);
         assert!(rewrite);
         assert!(e.blocks("https://ads.example/x.js", "https://news.example/", RequestKind::Script));
-        let good = engine().serialize();
-        let (_, rewrite) = load_cached(Some(&good), Some("old-key"), &[RULES]);
+        let (_, rewrite) = load_cached(Some(&good), Some(&("old-key".to_string(), fingerprint(&good))), &[RULES]);
         assert!(rewrite);
-        let (e, rewrite) = load_cached(Some(&good), Some(&key), &[RULES]);
+        let (_, rewrite) = load_cached(Some(&good), None, &[RULES]);
+        assert!(rewrite, "an engine the settings don't vouch for");
+        let (e, rewrite) = load_cached(Some(&good), Some(&trusted), &[RULES]);
         assert!(!rewrite);
         assert!(e.blocks("https://ads.example/x.js", "https://news.example/", RequestKind::Script));
+    }
+
+    #[test]
+    fn swapped_cache_with_the_right_key_is_not_loaded() {
+        let good = engine().serialize();
+        let trusted = (cache_key(&[RULES]), fingerprint(&good));
+        let empty = ShieldEngine::from_lists(&[""]).serialize();
+        let (e, rewrite) = load_cached(Some(&empty), Some(&trusted), &[RULES]);
+        assert!(rewrite);
+        assert!(e.blocks("https://ads.example/x.js", "https://news.example/", RequestKind::Script));
+    }
+
+    #[test]
+    fn edited_download_is_not_trusted() {
+        let accepted = list(9, 10);
+        let mut trust = ShieldTrust::default();
+        trust.record("easylist.txt", fingerprint(accepted.as_bytes()));
+        assert_eq!(trust.trusted("easylist.txt", Some(&accepted)), Some(accepted.as_str()));
+        let edited = format!("{accepted}@@*\n");
+        assert_eq!(trust.trusted("easylist.txt", Some(&edited)), None);
+        assert_eq!(trust.trusted("easyprivacy.txt", Some(&accepted)), None);
+        assert_eq!(trust.trusted("easylist.txt", None), None);
+        trust.record("easylist.txt", fingerprint(edited.as_bytes()));
+        assert_eq!(trust.lists.len(), 1, "a new download replaces the old fingerprint");
     }
 
     const EASYLIST: &str = include_str!("../../brisk/assets/lists/shield/easylist.txt");
@@ -469,8 +576,14 @@ news.example#@#.ad-banner
     }
 
     #[test]
-    fn observer_script_guards_the_function() {
-        assert!(OBSERVER_SCRIPT.contains("typeof window.__briskShieldIds === \"function\""));
+    fn observer_gets_the_function_as_an_argument_only() {
+        assert!(OBSERVER_SCRIPT.starts_with("(function (send) {"));
+        assert!(OBSERVER_SCRIPT.trim_end().ends_with("})"), "an expression the renderer calls");
+        assert!(!OBSERVER_SCRIPT.contains("window"));
+        assert!(!OBSERVER_SCRIPT.contains("__brisk"));
+        assert!(OBSERVER_SCRIPT.contains("\"use strict\";"), "no .caller / .arguments path back to the function");
+        assert_ne!(RUN_MESSAGE, PAGE_MESSAGE);
+        assert_ne!(RUN_MESSAGE, IDS_MESSAGE);
     }
 
     #[test]
@@ -505,5 +618,31 @@ news.example#@#.ad-banner
         println!("average family + Shield check: {avg:.2} us ({blocked} of {} blocked)", urls.len());
         assert!(blocked >= 6_000, "ads and trackers blocked: {blocked}");
         assert!(avg < 50.0, "average {avg} us");
+    }
+
+    #[test]
+    fn selectors_that_could_leave_their_rule_are_dropped() {
+        let hostile = [
+            "div}body{display:none",
+            "div;x",
+            "@import url(x)",
+            ".a/*",
+            "p\\",
+            "div:not(.x",
+            "a[title=x",
+            "a[title=\"x]",
+            "div)",
+            "a\nb",
+        ];
+        for s in hostile {
+            assert!(!safe_selector(s), "{s:?}");
+        }
+        for s in [".ad", "#top > .banner", "a[href*=\"(ads)\"]", "div:not([class*=\"x]\"])", "a[title='{x}']", ".\\!min-h-\\[250px\\]", "a[title=\"\\\"\"]"] {
+            assert!(safe_selector(s), "{s:?}");
+        }
+        let script = hide_style_script(&["div}body{x:y".into(), ".ok".into()]).expect("a script");
+        assert!(script.contains(".ok{display:none!important}"));
+        assert!(!script.contains("body{"));
+        assert_eq!(hide_style_script(&["div}body{x:y".into()]), None);
     }
 }

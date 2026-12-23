@@ -385,7 +385,11 @@ impl FamilyRuntime {
             crate::trust_runtime::update_if_due(&dir, crate::controller::now_ms());
             crate::kind_lists::update_if_due(&dir, crate::controller::now_ms());
             crate::updater::check_if_due(&dir);
-            crate::shield_runtime::update_if_due(&dir, crate::controller::now_ms());
+            let trust = config.lock().unwrap().shield_trust.clone();
+            let written = crate::shield_runtime::update_if_due(&dir, crate::controller::now_ms(), &trust);
+            if !written.is_empty() {
+                update_sealed(&config, &dir, |c| written.into_iter().for_each(|(file, print)| c.shield_trust.record(&file, print)));
+            }
             std::thread::sleep(UPDATE_CHECK_EVERY);
         });
         if let Err(e) = spawned {
@@ -428,6 +432,16 @@ fn save_sealed(dir: &Path, bytes: &[u8]) {
         return;
     }
     write_atomic(&dir.join("family.json"), bytes);
+}
+
+/// Changes the shared settings and writes them sealed (from a background thread).
+fn update_sealed(config: &Mutex<FamilyConfig>, dir: &Path, change: impl FnOnce(&mut FamilyConfig)) {
+    let bytes = {
+        let mut cfg = config.lock().unwrap();
+        change(&mut cfg);
+        seal(&cfg, &DpapiProtector)
+    };
+    save_sealed(dir, &bytes);
 }
 
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) {
@@ -528,7 +542,9 @@ pub fn start(data_dir: &Path) {
     rt.apply_doh();
     crate::trust_runtime::start(data_dir);
     rt.push_shield();
-    crate::shield_runtime::start(data_dir);
+    let trust = rt.config.lock().unwrap().shield_trust.clone();
+    let (config, dir) = (rt.config.clone(), data_dir.to_path_buf());
+    crate::shield_runtime::start(data_dir, trust, move |entry| update_sealed(&config, &dir, |c| c.shield_trust.cache = Some(entry)));
     rt.start_updater();
     let _ = FILTER.set(rt.filter());
     RUNTIME.with(|r| *r.borrow_mut() = Some(rt));
