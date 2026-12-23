@@ -1,6 +1,7 @@
 //! The family settings, stored encrypted (DPAPI on Windows) in family.json.
 
 use crate::family::ages::{social_default_on, AgeGroup, CategoryLists, SocialSite};
+use crate::family::kinds::Kind;
 use crate::family::matcher::{normalize_domain, DomainSet, Filter};
 use crate::family::pin::{PinGuard, PinHash};
 use serde::{Deserialize, Serialize};
@@ -157,15 +158,17 @@ impl FamilyConfig {
             .filter(|site| !self.social_on(site))
             .flat_map(|site| site.domains.iter().map(String::as_str))
             .collect();
-        let mut category_blocked = DomainSet::default();
-        if self.effective_age() != AgeGroup::Adult {
-            category_blocked.extend(&cats.strangers);
-            category_blocked.extend(&cats.dating);
-        }
+        let switched = if self.effective_age() != AgeGroup::Adult {
+            [Kind::Dating, Kind::Strangers].into_iter().map(|k| (k, cats.kinds.get(k).clone())).collect()
+        } else {
+            Vec::new()
+        };
+        let harmful = Kind::ALWAYS[1..].iter().map(|&k| (k, cats.kinds.get(k).clone())).collect();
         Filter {
             blocklist,
+            harmful,
+            switched,
             social_blocked: DomainSet::parse(&off.join("\n")),
-            category_blocked,
             extra_blocked: DomainSet::parse(&self.blocked.join("\n")),
             allowed: DomainSet::parse(&self.allowed.join("\n")),
             temp_allowed: self.temp_allowed.iter().cloned().collect(),
@@ -335,8 +338,8 @@ mod tests {
         assert_eq!(reason(&f, "https://www.tiktok.com/"), Some(BlockReason::Social));
         assert_eq!(reason(&f, "https://v16.tiktokcdn.com/x.mp4"), Some(BlockReason::Social));
         assert_eq!(reason(&f, "https://instagram.com/"), Some(BlockReason::Social));
-        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Category));
-        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Switched(Kind::Strangers)));
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Switched(Kind::Dating)));
         assert_eq!(reason(&f, "https://school.example/"), None);
     }
 
@@ -353,19 +356,19 @@ mod tests {
         c.set_age_group(AgeGroup::Teen);
         let f = c.to_filter(DomainSet::default(), &cats());
         assert_eq!(reason(&f, "https://tiktok.com/"), None);
-        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
-        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Switched(Kind::Dating)));
+        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Switched(Kind::Strangers)));
     }
 
     #[test]
-    fn adult_blocks_only_adult_list() {
+    fn adult_blocks_only_harmful_lists() {
         let mut c = FamilyConfig::default();
         c.set_age_group(AgeGroup::Adult);
-        let f = c.to_filter(DomainSet::parse("adult.example"), &cats());
+        let f = c.to_filter(DomainSet::parse("porn.example"), &cats());
         assert_eq!(reason(&f, "https://dating.example/"), None);
         assert_eq!(reason(&f, "https://strangers.example/"), None);
         assert_eq!(reason(&f, "https://tiktok.com/"), None);
-        assert_eq!(reason(&f, "https://adult.example/"), Some(BlockReason::Adult));
+        assert_eq!(reason(&f, "https://porn.example/"), Some(BlockReason::Harmful(Kind::Porn)));
     }
 
     #[test]
@@ -410,7 +413,7 @@ mod tests {
         c.set_age_group(AgeGroup::Teen);
         c.local_blocking = false;
         let f = c.to_filter(DomainSet::parse("adult.example"), &cats());
-        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Switched(Kind::Dating)));
         assert_eq!(reason(&f, "https://adult.example/"), None);
     }
 

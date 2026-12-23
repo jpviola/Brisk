@@ -741,7 +741,8 @@ mod tests {
         // No loose files: deleting lists next to brisk.exe can't empty a category.
         let c = built_in_categories();
         assert!(c.social.len() >= 12, "social sites");
-        assert!(!c.strangers.is_empty() && !c.dating.is_empty());
+        use brisk_core::family::kinds::Kind;
+        assert!(!c.kinds.get(Kind::Strangers).is_empty() && !c.kinds.get(Kind::Dating).is_empty());
     }
 
     #[test]

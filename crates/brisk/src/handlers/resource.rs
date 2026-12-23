@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn main_frame_block_shows_page() {
-        assert_eq!(decide(&filter(), "https://www.adult.example/x", true, 0), RequestDecision::BlockPage("www.adult.example".into(), BlockReason::Adult));
+        assert_eq!(decide(&filter(), "https://www.adult.example/x", true, 0), RequestDecision::BlockPage("www.adult.example".into(), BlockReason::Harmful(brisk_core::family::kinds::Kind::Porn)));
     }
 
     #[test]
