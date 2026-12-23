@@ -1,8 +1,9 @@
 //! Shield at run time: the shared ad-blocking engine and the parent's settings, read by the
 //! request check (IO thread), the pop-up check and the tabs' menu state.
 
+use brisk_core::family::blocklist::update_due;
 use brisk_core::shield::{
-    ads_allowed_on, cache_key, choose_list, hide_style_script, load_cached, parse_class_ids, ShieldEngine, IDS_MESSAGE,
+    accept_download, ads_allowed_on, cache_key, choose_list, hide_style_script, load_cached, parse_class_ids, ShieldEngine, IDS_MESSAGE,
     OBSERVER_SCRIPT, PAGE_MESSAGE,
 };
 use cef::*;
@@ -24,6 +25,10 @@ pub const SHIELD_LISTS: [(&str, &str, &str); 3] = [
 const DIR: &str = "shield";
 const CACHE: &str = "engine.dat";
 const KEY: &str = "engine.key";
+/// When the lists were last updated, in decimal milliseconds since 1970.
+const UPDATED: &str = "updated.txt";
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const DOWNLOAD_CAP: u64 = 10 * 1024 * 1024;
 
 /// The engine once loaded; requests pass until then.
 static ENGINE: OnceLock<ShieldEngine> = OnceLock::new();
@@ -190,6 +195,64 @@ pub fn tab_state(url: &str) -> ShieldTab {
     with_settings(|on, allowed| state_for(url, on, allowed))
 }
 
+/// True when the lists were never updated (or the date can't be read) or were updated a
+/// week or more ago.
+fn update_due_at(data_dir: &Path, now_ms: u64) -> bool {
+    let last = std::fs::read_to_string(data_dir.join(DIR).join(UPDATED)).ok().and_then(|s| s.trim().parse().ok());
+    update_due(last, now_ms)
+}
+
+/// Writes a downloaded list to the shield folder when it has at least half the current
+/// list's rules; true if it was written.
+fn apply_download(data_dir: &Path, name: &str, current: &str, new: &str) -> bool {
+    if !accept_download(current, new) {
+        return false;
+    }
+    let dir = data_dir.join(DIR);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        crate::log(&format!("shield: can't create {}: {e}", dir.display()));
+        return false;
+    }
+    crate::family_runtime::write_atomic(&dir.join(name), new.as_bytes());
+    true
+}
+
+/// Weekly: downloads the three lists and keeps each one that passes the size check. They
+/// apply at the next start. A pass where every download failed or was rejected is tried
+/// again at the next check.
+pub fn update_if_due(data_dir: &Path, now_ms: u64) {
+    if !update_due_at(data_dir, now_ms) {
+        return;
+    }
+    let dir = data_dir.join(DIR);
+    let (mut accepted, mut unchanged) = (0, 0);
+    for (file, url, snapshot) in SHIELD_LISTS {
+        let saved = std::fs::read_to_string(dir.join(file)).ok();
+        let current = choose_list(snapshot, saved.as_deref());
+        let text = match crate::net::agent(DOWNLOAD_TIMEOUT).get(url).call().and_then(|mut r| r.body_mut().with_config().limit(DOWNLOAD_CAP).read_to_string()) {
+            Ok(text) => text,
+            Err(e) => {
+                crate::log(&format!("shield: {file} download failed: {e}"));
+                continue;
+            }
+        };
+        if text == current {
+            unchanged += 1;
+        } else if apply_download(data_dir, file, current, &text) {
+            accepted += 1;
+            crate::log(&format!("shield: {file} updated; applies at the next start"));
+        } else {
+            crate::log(&format!("shield: {file} download rejected ({} rules)", brisk_core::shield::rule_count(&text)));
+        }
+    }
+    if accepted > 0 || unchanged == SHIELD_LISTS.len() {
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            return crate::log(&format!("shield: can't create {}: {e}", dir.display()));
+        }
+        crate::family_runtime::write_atomic(&dir.join(UPDATED), now_ms.to_string().as_bytes());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,5 +341,36 @@ mod tests {
         assert!(js.contains(".ad-banner{display:none!important}"));
         assert!(!js.contains("story"));
         assert_eq!(ids_script(&e, "https://other.example/", "https://other.example/", "story", "", true, &[]), None);
+    }
+
+    fn rules(n: usize) -> String {
+        (0..n).map(|i| format!("||ads{i}.example^\n")).collect()
+    }
+
+    #[test]
+    fn rejected_download_keeps_the_file() {
+        let d = temp_dir("rejected");
+        assert!(!apply_download(&d, "easylist.txt", &rules(10), &rules(1)));
+        assert!(!d.join("shield").join("easylist.txt").exists());
+    }
+
+    #[test]
+    fn accepted_download_is_written() {
+        let d = temp_dir("accepted");
+        assert!(apply_download(&d, "easylist.txt", &rules(10), &rules(8)));
+        assert_eq!(std::fs::read_to_string(d.join("shield").join("easylist.txt")).unwrap(), rules(8));
+    }
+
+    #[test]
+    fn update_due_weekly() {
+        let d = temp_dir("due");
+        let week = 7 * 86_400_000;
+        assert!(update_due_at(&d, 1_000), "never updated");
+        std::fs::create_dir_all(d.join("shield")).unwrap();
+        std::fs::write(d.join("shield").join("updated.txt"), "1000").unwrap();
+        assert!(!update_due_at(&d, 1_000 + week - 1));
+        assert!(update_due_at(&d, 1_000 + week));
+        std::fs::write(d.join("shield").join("updated.txt"), "junk").unwrap();
+        assert!(update_due_at(&d, 1_000), "an unreadable date counts as never");
     }
 }

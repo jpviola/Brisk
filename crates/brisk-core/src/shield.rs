@@ -472,4 +472,38 @@ news.example#@#.ad-banner
     fn observer_script_guards_the_function() {
         assert!(OBSERVER_SCRIPT.contains("typeof window.__briskShieldIds === \"function\""));
     }
+
+    #[test]
+    #[ignore]
+    fn shield_check_under_50us() {
+        use crate::family::matcher::{DomainSet, Filter};
+        let lists = [
+            include_str!("../../brisk/assets/lists/shield/easylist.txt"),
+            include_str!("../../brisk/assets/lists/shield/easyprivacy.txt"),
+            include_str!("../../brisk/assets/lists/shield/easylist-spanish.txt"),
+        ];
+        let engine = ShieldEngine::from_lists(&lists);
+        let text: String = (0..500_000).map(|i| format!("site{i}.adult{}.example\n", i % 100)).collect();
+        let filter = Filter { blocklist: DomainSet::parse(&text), ..Filter::default() };
+        let page = "https://elpais.com/espana/";
+        let urls: Vec<(String, RequestKind)> = (0..10_000)
+            .map(|i| match i % 3 {
+                0 => (format!("https://securepubads.g.doubleclick.net/tag/js/gpt.js?v={i}"), RequestKind::Script),
+                1 => (format!("https://www.google-analytics.com/collect?v=1&cid={i}"), RequestKind::Ping),
+                _ => (format!("https://static.elpais.com/dist/img/photo{i}.jpg"), RequestKind::Image),
+            })
+            .collect();
+        let start = std::time::Instant::now();
+        let mut blocked = 0;
+        for (u, kind) in &urls {
+            let family = filter.check(u, false, 0);
+            if matches!(family, crate::family::matcher::Verdict::Allow) && engine.blocks(u, page, *kind) {
+                blocked += 1;
+            }
+        }
+        let avg = start.elapsed().as_secs_f64() * 1e6 / urls.len() as f64;
+        println!("average family + Shield check: {avg:.2} us ({blocked} of {} blocked)", urls.len());
+        assert!(blocked >= 6_000, "ads and trackers blocked: {blocked}");
+        assert!(avg < 50.0, "average {avg} us");
+    }
 }

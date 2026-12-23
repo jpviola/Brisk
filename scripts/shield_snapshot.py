@@ -49,8 +49,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     notice = ["Brisk Shield lists",
               "",
-              "Brisk blocks ads and trackers with these filter lists. They ship unmodified as",
-              "separate data files and are refreshed weekly from the addresses below.",
+              "Brisk blocks ads and trackers with these filter lists. They are built into Brisk",
+              "unmodified and refreshed weekly from the addresses below.",
               ""]
     for file, name, url in LISTS:
         req = urllib.request.Request(url, headers={"User-Agent": "Brisk-list-snapshot"})

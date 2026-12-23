@@ -168,6 +168,42 @@ page's "Kinds of sites" section changes them.
 - The UT1 lists are fetched over plain HTTP (the university's only method): review the git diff
   of `lists/open/` before committing a refresh.
 
+## Shield (ads and trackers)
+
+Shield blocks ads and trackers on every web page, for every age group, and hides the empty
+boxes the ads leave behind. It checks each picture, script and frame a page loads (including
+ads served from the site's own address, like `elpais.com/ads/…`), drops ad pop-ups that open on
+a click, and adds `display: none` rules for ad boxes. It runs after the family filter and never
+turns a family block into a load. Brisk's own pages (`brisk://`) are never touched.
+
+Only a parent with the PIN can change it:
+
+- Family page, "Ads and trackers": the "Block ads and trackers" switch, and "Sites where ads
+  are allowed" (a site and its subdomains).
+- On a site that breaks, the ⋯ menu's "Site not working? Allow ads here…" asks for the PIN,
+  adds the site and reloads it. A wrong PIN counts toward the usual lockout.
+
+The lists are built into `brisk.dll` from `crates/brisk/assets/lists/shield/` (credits in its
+`NOTICE.txt` and in THIRD-PARTY-NOTICES.txt):
+
+| List | Licence | Address |
+|---|---|---|
+| EasyList | GPL-3.0 or CC BY-SA 3.0 | `https://easylist.to/easylist/easylist.txt` |
+| EasyPrivacy | GPL-3.0 or CC BY-SA 3.0 | `https://easylist.to/easylist/easyprivacy.txt` |
+| EasyList Spanish | GPL-3.0 or CC BY-SA 3.0 | `https://easylist-downloads.adblockplus.org/easylistspanish.txt` |
+
+- Installed copies download the three lists weekly. A download is kept only if it has at least
+  half the current list's rules, and it applies at the next start. At start Brisk uses a
+  downloaded list only if its `! Version:` is newer than the built-in one's and it has at least
+  half its rules, so an emptied or edited file falls back to the built-in list. The downloads
+  send nothing about the user (the same User-Agent as the other lists, no cookies).
+- The engine is Brave's `adblock` crate (MPL-2.0). It is saved in the data folder's `shield`
+  folder and rebuilt when the lists change (about 0.2 s; loading the saved one takes about
+  20 ms).
+- Refresh the built-in lists before a release with `python -I scripts/shield_snapshot.py`.
+- Not promised: YouTube's video ads (some are caught, YouTube changes how it serves them
+  often). Out of scope: cookie banners, newsletter pop-ups and other annoyances.
+
 ## Ratings list
 
 `data/ratings.txt` is Brisk's hand-picked list of rated sites (CC BY 4.0). It is built into

@@ -385,6 +385,7 @@ impl FamilyRuntime {
             crate::trust_runtime::update_if_due(&dir, crate::controller::now_ms());
             crate::kind_lists::update_if_due(&dir, crate::controller::now_ms());
             crate::updater::check_if_due(&dir);
+            crate::shield_runtime::update_if_due(&dir, crate::controller::now_ms());
             std::thread::sleep(UPDATE_CHECK_EVERY);
         });
         if let Err(e) = spawned {
