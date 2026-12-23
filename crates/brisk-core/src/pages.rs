@@ -53,7 +53,7 @@ pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
                 && !is_pdf_message(msg)
                 && !matches!(msg, UiMessage::HideToolsHint)
         }
-        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::SuggestRating { .. } | UiMessage::AddDesktopShortcut | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf | UiMessage::UpdateNow | UiMessage::UpdateLater | UiMessage::UpdateDownload) => false,
+        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::SuggestRating { .. } | UiMessage::AddDesktopShortcut | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf | UiMessage::UpdateNow | UiMessage::UpdateLater | UiMessage::UpdateDownload | UiMessage::AllowAdsWithPin { .. }) => false,
         Page::Panel => is_panel_message(msg),
         Page::Draw => is_draw_message(msg),
         Page::Pdf => is_pdf_message(msg),
@@ -732,6 +732,15 @@ mod tests {
             for page in [Page::NewTab, Page::Panel, Page::Draw, Page::Pdf, Page::Setup, Page::Family, Page::Blocked] {
                 assert!(!message_allowed(page, &m), "{page:?} {m:?}");
             }
+        }
+    }
+
+    #[test]
+    fn allow_ads_with_pin_only_from_top_bar() {
+        let m = UiMessage::AllowAdsWithPin { pin: "1".into(), domain: "a.example".into() };
+        assert!(message_allowed(Page::TopBar, &m));
+        for page in [Page::NewTab, Page::Panel, Page::Draw, Page::Pdf, Page::Setup, Page::Family, Page::Blocked] {
+            assert!(!message_allowed(page, &m), "{page:?}");
         }
     }
 }

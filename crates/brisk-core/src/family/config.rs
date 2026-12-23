@@ -49,6 +49,12 @@ pub struct FamilyConfig {
     /// A parent's explicit switches for kinds of site: (kind, on). Kinds without one
     /// follow the age group's default.
     pub kind_choices: Vec<(Kind, bool)>,
+    /// Shield (ad and tracker blocking) is on; only a parent can switch it off.
+    pub shield_on: bool,
+    /// Sites where a parent allowed ads (normalised, no leading `www.`).
+    pub ads_allowed: Vec<String>,
+    /// Fingerprints of the Shield downloads and engine cache Brisk wrote itself.
+    pub shield_trust: crate::shield::ShieldTrust,
 }
 
 impl Default for FamilyConfig {
@@ -67,6 +73,9 @@ impl Default for FamilyConfig {
             age_group: None,
             social_choices: Vec::new(),
             kind_choices: Vec::new(),
+            shield_on: true,
+            ads_allowed: Vec::new(),
+            shield_trust: Default::default(),
         }
     }
 }
@@ -94,6 +103,23 @@ impl FamilyConfig {
             self.blocked.push(d);
         }
         true
+    }
+
+    /// Allows ads on `domain` and its subdomains; false if it isn't a valid domain or is
+    /// already allowed.
+    pub fn allow_ads(&mut self, domain: &str) -> bool {
+        let Some(d) = crate::shield::ads_domain(domain) else { return false };
+        if self.ads_allowed.contains(&d) {
+            return false;
+        }
+        self.ads_allowed.push(d);
+        true
+    }
+
+    /// Takes `domain` off the sites where ads are allowed.
+    pub fn remove_ads(&mut self, domain: &str) {
+        let d = crate::shield::ads_domain(domain).unwrap_or_else(|| domain.to_string());
+        self.ads_allowed.retain(|a| *a != d);
     }
 
     /// Takes `domain` off every list.
@@ -509,5 +535,32 @@ mod tests {
         c.set_kind(Kind::Dating, true);
         c.set_age_group(AgeGroup::Teen);
         assert!(c.kind_choices.is_empty());
+    }
+
+    #[test]
+    fn old_settings_load_with_shield_on() {
+        let c: FamilyConfig = serde_json::from_str(r#"{"dns":"cloudflare","localBlocking":true}"#).unwrap();
+        assert!(c.shield_on);
+        assert!(c.ads_allowed.is_empty());
+        assert_eq!(c.shield_trust, crate::shield::ShieldTrust::default());
+    }
+
+    #[test]
+    fn allow_ads_normalises() {
+        let mut c = FamilyConfig::default();
+        assert!(c.allow_ads("WWW.ElPais.com"));
+        assert_eq!(c.ads_allowed, vec!["elpais.com".to_string()]);
+        assert!(!c.allow_ads("elpais.com"), "no duplicates");
+        assert!(!c.allow_ads("not a domain"));
+        assert_eq!(c.ads_allowed.len(), 1);
+    }
+
+    #[test]
+    fn remove_ads_removes() {
+        let mut c = FamilyConfig::default();
+        c.allow_ads("elpais.com");
+        c.allow_ads("news.example");
+        c.remove_ads("www.elpais.com");
+        assert_eq!(c.ads_allowed, vec!["news.example".to_string()]);
     }
 }

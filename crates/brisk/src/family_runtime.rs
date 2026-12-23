@@ -315,10 +315,32 @@ impl FamilyRuntime {
                 FamilyChange::SetAgeGroup { age_group } => cfg.set_age_group(age_group),
                 FamilyChange::SetSocial { site_id, on } => cfg.set_social(&site_id, on),
                 FamilyChange::SetKind { kind, on } => cfg.set_kind(kind, on),
+                FamilyChange::SetShield { on } => cfg.shield_on = on,
+                FamilyChange::AllowAds { domain } => {
+                    cfg.allow_ads(&domain);
+                }
+                FamilyChange::RemoveAds { domain } => cfg.remove_ads(&domain),
             }
         }
         self.save();
         self.rebuild_filter();
+        self.push_shield();
+    }
+
+    /// "Allow ads here" in the top bar menu: with the right PIN, allows ads on `domain`
+    /// and its subdomains for good. Wrong PINs count toward the same lockout.
+    pub fn allow_ads_with_pin(&mut self, pin: &str, domain: &str, now_ms: u64) -> Result<(), Option<u64>> {
+        self.check_pin(pin, now_ms)?;
+        self.config.lock().unwrap().allow_ads(domain);
+        self.save();
+        self.push_shield();
+        Ok(())
+    }
+
+    /// Hands the Shield settings to the request check.
+    pub fn push_shield(&self) {
+        let cfg = self.config.lock().unwrap();
+        crate::shield_runtime::set_settings(cfg.shield_on, cfg.ads_allowed.clone());
     }
 
     /// Rebuilds the filter from the settings, keeping the loaded blocklist.
@@ -363,6 +385,11 @@ impl FamilyRuntime {
             crate::trust_runtime::update_if_due(&dir, crate::controller::now_ms());
             crate::kind_lists::update_if_due(&dir, crate::controller::now_ms());
             crate::updater::check_if_due(&dir);
+            let trust = config.lock().unwrap().shield_trust.clone();
+            let written = crate::shield_runtime::update_if_due(&dir, crate::controller::now_ms(), &trust);
+            if !written.is_empty() {
+                update_sealed(&config, &dir, |c| written.into_iter().for_each(|(file, print)| c.shield_trust.record(&file, print)));
+            }
             std::thread::sleep(UPDATE_CHECK_EVERY);
         });
         if let Err(e) = spawned {
@@ -405,6 +432,16 @@ fn save_sealed(dir: &Path, bytes: &[u8]) {
         return;
     }
     write_atomic(&dir.join("family.json"), bytes);
+}
+
+/// Changes the shared settings and writes them sealed (from a background thread).
+fn update_sealed(config: &Mutex<FamilyConfig>, dir: &Path, change: impl FnOnce(&mut FamilyConfig)) {
+    let bytes = {
+        let mut cfg = config.lock().unwrap();
+        change(&mut cfg);
+        seal(&cfg, &DpapiProtector)
+    };
+    save_sealed(dir, &bytes);
 }
 
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) {
@@ -504,6 +541,10 @@ pub fn start(data_dir: &Path) {
     ));
     rt.apply_doh();
     crate::trust_runtime::start(data_dir);
+    rt.push_shield();
+    let trust = rt.config.lock().unwrap().shield_trust.clone();
+    let (config, dir) = (rt.config.clone(), data_dir.to_path_buf());
+    crate::shield_runtime::start(data_dir, trust, move |entry| update_sealed(&config, &dir, |c| c.shield_trust.cache = Some(entry)));
     rt.start_updater();
     let _ = FILTER.set(rt.filter());
     RUNTIME.with(|r| *r.borrow_mut() = Some(rt));
@@ -772,6 +813,23 @@ mod tests {
         assert!(rt.view().kinds.iter().any(|k| k.id == Kind::Cults && k.on));
         let again = FamilyRuntime::load_with(&dir, 0, "", cats());
         assert!(!is_blocked(&again, "https://cults.example/", 0), "the switch is saved");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn allow_ads_with_pin_needs_the_pin() {
+        let (mut rt, dir) = rt_with("adspin", "");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        assert_eq!(rt.allow_ads_with_pin("0000", "www.elpais.com", 0), Err(None));
+        assert!(rt.view().ads_allowed.is_empty());
+        assert_eq!(rt.allow_ads_with_pin("1234", "www.elpais.com", 0), Ok(()));
+        assert_eq!(rt.view().ads_allowed, vec!["elpais.com".to_string()]);
+        for _ in 0..4 {
+            assert_eq!(rt.allow_ads_with_pin("0000", "news.example", 0), Err(None));
+        }
+        assert!(matches!(rt.allow_ads_with_pin("0000", "news.example", 0), Err(Some(_))));
+        assert!(matches!(rt.allow_ads_with_pin("1234", "news.example", 10), Err(Some(_))));
+        assert_eq!(rt.view().ads_allowed, vec!["elpais.com".to_string()]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

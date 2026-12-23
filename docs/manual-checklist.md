@@ -389,3 +389,33 @@ the owner's real key back.
 | Portable copy with the test release published | Bar shows **Download** / **Later**; Download opens the release page in a tab | Not checked by eye yet |
 | Copy `C:\Program Files\Brisk` to a user folder, add an empty `portable` file, run it | Still uses `%LOCALAPPDATA%\Brisk` (same PIN and settings); no `Data` folder | Not checked by eye yet |
 | Network: `brisk.log` and a traffic monitor during a check | Only `github.com/jpviola/Brisk/releases/latest/download/latest.json` and `.sig` (and their GitHub download host) | Not checked by eye yet |
+
+## Shield (2026-12-23)
+
+Child age group unless a row says otherwise. Each row is for the owner to check on screen.
+
+| Check | Expected | Result |
+|---|---|---|
+| elpais.com, front page and an article | No ads, and no empty boxes where they were; the page reads normally | Not checked by eye yet |
+| Two other news sites (for example bbc.com and lanacion.com.ar) | No ads or empty ad boxes; articles, photos and videos load | Not checked by eye yet |
+| A video host (for example dailymotion.com) | The video plays; fewer or no ads (YouTube's video ads are not promised) | Not checked by eye yet |
+| A link on a page that opens an ad pop-up on click | No ad window or tab opens; ordinary links in new tabs still open | Not checked by eye yet |
+| ⋯ menu on elpais.com | "Site not working? Allow ads here…" | Not checked by eye yet |
+| That item, wrong PIN, then the right one | "Allow ads on elpais.com?" / "A parent's PIN is needed."; wrong PIN shows the error; the right PIN closes the pad and the page reloads with its ads; the menu now says "Ads are allowed here" | Not checked by eye yet |
+| "Ads are allowed here", then Remove next to elpais.com in "Sites where ads are allowed" | Opens the Family page; after Remove and a reload the ads are gone again | Not checked by eye yet |
+| Family page: "Block ads and trackers" off, reload elpais.com, then back on | Ads show while off, the menu item is gone; gone again when on | Not checked by eye yet |
+| `brisk://` pages (new tab, Family page, PDF tools) | Look and work as before; no Shield menu item | Not checked by eye yet |
+| Allow ads on a site that the family filter blocks (for example pornhub.com typed into the list) | The block screen still shows | Not checked by eye yet |
+
+Measured on an optimised portable build in a scratch folder (deleted afterwards), so the
+runs used their own data folder:
+
+| Check | Target | Measured | Result |
+|---|---|---|---|
+| Family + Shield check, 10,000 mixed requests (`shield_check_under_50us`, release) | < 50 µs average | 3.76 µs (6,667 of 10,000 blocked: every ad and tracker) | Pass |
+| Warm start to the top bar's `ready` | < 1 s | 481, 514, 500, 515 ms (4 runs); 681 ms on the very first start with a fresh data folder | Pass |
+| `shield ready` with the saved engine | recorded | 18 ms (3 runs) | Recorded |
+| `shield ready` rebuilding from the lists | recorded | 196 ms (first start), 185 ms (after the weekly update) | Recorded |
+| The weekly update, first start | lists downloaded, applied at the next start | All three downloaded and kept; the next start rebuilt from them | Pass |
+| Memory added by Shield (a small program loading the same engine, against one that doesn't) | about 40 MB or less | +6.5 MB with the saved engine; +7.7 MB after a rebuild (peak working set 32 MB during the 0.2 s build) | Pass |
+| Browser process private memory with Shield | recorded | 70–77 MB (5 runs) | Recorded |

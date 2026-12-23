@@ -13,5 +13,6 @@ pub mod tools;
 pub mod files;
 pub mod activation;
 pub mod trust;
-pub mod update;
+pub mod update;
+pub mod shield;
 mod migrate;

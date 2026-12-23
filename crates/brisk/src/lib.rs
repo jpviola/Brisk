@@ -19,6 +19,7 @@ mod panel;
 mod pdf_bridge;
 mod portable;
 mod scheme;
+mod shield_runtime;
 mod trust_runtime;
 mod ui_task;
 mod update_install;

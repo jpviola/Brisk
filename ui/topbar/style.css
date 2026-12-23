@@ -1,4 +1,5 @@
 @import "../shared/brand.css";
+@import "../shared/pinpad.css";
 
 :root {
   --bar-h: 76px;
@@ -153,3 +154,12 @@ button { font: inherit; color: inherit; }
 #lenspop .lens-detail { margin: 0 0 10px; font-size: 13px; }
 #lenspop .lens-note { margin: 0 0 4px; color: var(--text-muted); font-size: 12px; }
 #lenspop .lens-suggest { margin-top: 8px; }
+/* "Allow ads on <site>?": opens under the ⋯ menu, like the Lens popover. */
+#adspop {
+  position: absolute; right: 8px; top: calc(var(--bar-h) + var(--update-h, 0px) - 4px); width: 280px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; text-align: center;
+}
+#adspop[hidden] { display: none; }
+#adspop .ads-heading { margin: 0 0 4px; font: 600 14px/1.3 var(--font-ui); font-variation-settings: "ROND" var(--rond-chrome); overflow-wrap: anywhere; }
+#adspop .ads-line { margin: 0 0 6px; color: var(--text-muted); font-size: 13px; }
+#adspop .error { margin: 6px 0 0; font-size: 13px; }

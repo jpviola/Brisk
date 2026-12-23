@@ -45,6 +45,8 @@ pub enum UiMessage {
     ChangePin { token: String, new_pin: String },
     /// Block screen: "Ask a parent".
     AllowDomain { pin: String, domain: String, duration: AllowFor },
+    /// Top bar ⋯ menu, "Allow ads here": allows ads on `domain` with a parent's PIN.
+    AllowAdsWithPin { pin: String, domain: String },
     /// Top bar: open the family page in a new tab.
     OpenFamily,
     /// Top bar: "Suggest a change" for the rating of this site.
@@ -170,6 +172,11 @@ pub enum FamilyChange {
     SetSocial { site_id: String, on: bool },
     /// A switch kind of site on (allowed) or off; always-blocked kinds are ignored.
     SetKind { kind: Kind, on: bool },
+    /// Shield (ad and tracker blocking) on or off.
+    SetShield { on: bool },
+    /// Allow ads on a site and its subdomains.
+    AllowAds { domain: String },
+    RemoveAds { domain: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -194,6 +201,8 @@ pub struct FamilyView {
     pub social: Vec<SocialView>,
     /// The parent switches for kinds of site, in `Kind::SWITCHES` order.
     pub kinds: Vec<KindView>,
+    pub shield_on: bool,
+    pub ads_allowed: Vec<String>,
 }
 
 /// One kind-of-site switch on the family page.
@@ -231,6 +240,8 @@ impl FamilyView {
             blocks_per_day: c.blocks_per_day.clone(),
             last_reset_ms: c.last_reset_ms,
             list_updated_ms: c.list_updated_ms,
+            shield_on: c.shield_on,
+            ads_allowed: c.ads_allowed.clone(),
         }
     }
 }
@@ -253,6 +264,8 @@ pub enum RustMessage {
     PinRejected { retry_at_ms: Option<u64> },
     PinSet,
     DomainAllowed,
+    /// To the top bar: the PIN was right and ads are now allowed on the site.
+    AdsAllowed,
     /// To the top bar and the panel: which panel tool is open, if any.
     PanelState { open: Option<PanelTool> },
     /// To the panel: the active tab's URL and title (`url` is `None` with no tab).
@@ -603,5 +616,30 @@ mod tests {
         assert_eq!(serde_json::to_string(&RustMessage::UpdateProgress { percent: 45 }).unwrap(), r#"{"type":"updateProgress","percent":45}"#);
         assert_eq!(serde_json::to_string(&RustMessage::UpdateInstalling).unwrap(), r#"{"type":"updateInstalling"}"#);
         assert_eq!(serde_json::to_string(&RustMessage::UpdateFailed).unwrap(), r#"{"type":"updateFailed"}"#);
+    }
+
+    #[test]
+    fn shield_messages_round_trip() {
+        assert_eq!(
+            parse_ui_message(r#"{"type":"allowAdsWithPin","pin":"2468","domain":"elpais.com"}"#),
+            Some(UiMessage::AllowAdsWithPin { pin: "2468".into(), domain: "elpais.com".into() })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setShield","on":false}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetShield { on: false } })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"allowAds","domain":"a.example"}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::AllowAds { domain: "a.example".into() } })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"removeAds","domain":"a.example"}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::RemoveAds { domain: "a.example".into() } })
+        );
+        assert_eq!(serde_json::to_value(RustMessage::AdsAllowed).unwrap(), serde_json::json!({"type":"adsAllowed"}));
+        let cfg = crate::family::config::FamilyConfig { ads_allowed: vec!["elpais.com".into()], ..Default::default() };
+        let view = serde_json::to_value(FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default())).unwrap();
+        assert_eq!(view["shieldOn"], true);
+        assert_eq!(view["adsAllowed"], serde_json::json!(["elpais.com"]));
     }
 }

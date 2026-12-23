@@ -1,6 +1,7 @@
 //! Browser lifetime: quitting after the last browser closes, and popups → tabs.
 
-use super::resource::{decide_now, post_block_page, RequestDecision};
+use super::resource::{decide_now, page_url_of, post_block_page, RequestDecision};
+use crate::shield_runtime::{self, RequestKind};
 use crate::controller;
 use brisk_core::pages::content_navigation_allowed;
 use brisk_core::tabs::TabId;
@@ -16,7 +17,7 @@ wrap_life_span_handler! {
     impl LifeSpanHandler {
         fn on_before_popup(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             _popup_id: i32,
             target_url: Option<&CefString>,
@@ -37,8 +38,13 @@ wrap_life_span_handler! {
                 return 1;
             }
             // A blocked site shows the block screen in the opener's tab, not a new tab.
-            if let (RequestDecision::BlockPage(domain, reason), Some(opener)) = (decide_now(&url, true), self.tab) {
+            if let (RequestDecision::BlockPage(domain, reason), Some(opener)) = (decide_now(&url, true, "", RequestKind::Other), self.tab) {
                 post_block_page(opener, url.clone(), domain, reason);
+                return 1;
+            }
+            // Ad pop-ups ($popup rules), even when opened by a click.
+            if shield_runtime::blocks_popup(&url, &page_url_of(browser)) {
+                crate::log(&format!("shield blocked a pop-up: {}", url.chars().take(80).collect::<String>()));
                 return 1;
             }
             // A page may not open internal pages, even as a popup.

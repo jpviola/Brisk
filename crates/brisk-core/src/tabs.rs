@@ -25,6 +25,23 @@ pub struct Tab {
     pub is_pdf: bool,
     /// The Lens badge for the page, from the ratings list.
     pub lens: crate::trust::Lens,
+    /// Shield's state for the page, for the menu's "Allow ads here" item.
+    pub shield: ShieldTab,
+}
+
+/// Shield's state for one tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShieldTab {
+    /// Not a web page (brisk:, file: and the like).
+    #[default]
+    None,
+    /// A parent switched Shield off.
+    Off,
+    /// Blocking ads on this page.
+    On,
+    /// A parent allowed ads on this site.
+    Allowed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -233,6 +250,7 @@ impl TabModel {
             last_viewed_ms: now_ms,
             is_pdf: false,
             lens: Default::default(),
+            shield: ShieldTab::None,
         };
         self.tabs.insert(index.min(self.tabs.len()), tab);
         id
@@ -445,5 +463,17 @@ mod tests {
         assert_eq!(t.lens, crate::trust::Lens::default());
         let json = serde_json::to_value(t).unwrap();
         assert_eq!(json["lens"], serde_json::json!({"state":"none","tags":[],"listDate":null,"canSuggest":false}));
+    }
+
+    #[test]
+    fn shield_defaults_to_none_and_serializes() {
+        let mut m = TabModel::new();
+        let id = m.open("https://a.test/", true, 0);
+        let t = m.tabs().iter().find(|t| t.id == id).unwrap();
+        assert_eq!(t.shield, ShieldTab::None);
+        assert_eq!(serde_json::to_value(t).unwrap()["shield"], "none");
+        let mut t2 = t.clone();
+        t2.shield = ShieldTab::Allowed;
+        assert_eq!(serde_json::to_value(&t2).unwrap()["shield"], "allowed");
     }
 }
