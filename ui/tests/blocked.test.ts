@@ -1,0 +1,52 @@
+import { blockedDomain } from "../blocked/domain";
+import { setupBlocked } from "../blocked/blocked";
+import type { UiMessage } from "../shared/protocol";
+import { enterPin } from "./pin-helpers";
+
+test("reads and trims the domain", () => {
+  expect(blockedDomain("?domain=www.adult.example")).toBe("www.adult.example");
+  expect(blockedDomain("?domain=%3Cb%3Ex%3C%2Fb%3E")).toBe("<b>x</b>");
+  expect(blockedDomain("")).toBe("");
+  expect(blockedDomain("?domain=" + "a".repeat(400)).length).toBe(253);
+});
+
+function page(search: string) {
+  const sent: UiMessage[] = [];
+  const root = document.createElement("div");
+  const p = setupBlocked(root, (m) => sent.push(m), search);
+  return { root, sent, p };
+}
+
+test("heading follows reason", () => {
+  expect(page("?domain=tiktok.com&reason=social").root.querySelector("h1")!.textContent).toBe("Social media is turned off on this computer");
+  expect(page("?domain=omegle.com&reason=category").root.querySelector("h1")!.textContent).toBe("This kind of site is turned off on this computer");
+  expect(page("?domain=x.example&reason=adult").root.querySelector("h1")!.textContent).toBe("This page isn't available in Brisk");
+  expect(page("?domain=x.example").root.querySelector("h1")!.textContent).toBe("This page isn't available in Brisk");
+  expect(page("?domain=%3Cb%3E&reason=social").root.querySelector(".domain")!.textContent).toBe("<b>");
+});
+
+test("ask a parent sends allowDomain with duration", () => {
+  const { root, sent } = page("?domain=tiktok.com&reason=social");
+  expect(root.querySelector("input.pin")).toBeNull();
+  root.querySelector<HTMLButtonElement>("button.ask")!.click();
+  enterPin(root, "1234");
+  expect(sent).toEqual([{ type: "allowDomain", pin: "1234", domain: "tiktok.com", duration: "hour" }]);
+  root.querySelector<HTMLInputElement>('input[name="duration"][value="always"]')!.checked = true;
+  enterPin(root, "1234");
+  expect(sent[1]).toEqual({ type: "allowDomain", pin: "1234", domain: "tiktok.com", duration: "always" });
+});
+
+test("wrong pin shows a message", () => {
+  const { root, p } = page("?domain=tiktok.com&reason=social");
+  root.querySelector<HTMLButtonElement>("button.ask")!.click();
+  p.receive({ type: "pinRejected", retryAtMs: null });
+  expect(root.textContent).toContain("Wrong PIN");
+});
+
+test("domainAllowed shows nothing more", () => {
+  const { root, p } = page("?domain=tiktok.com&reason=social");
+  root.querySelector<HTMLButtonElement>("button.ask")!.click();
+  p.receive({ type: "domainAllowed" });
+  expect(root.querySelector("input.pin")).toBeNull();
+  expect(root.querySelector("button.ask")).toBeNull();
+});

@@ -1,0 +1,524 @@
+# brisk-ratings 1
+# updated 2026-12-23
+# status: draft
+# Brisk ratings list. License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Brisk.
+# One site per line: domain, then tags. Tags: educational positive family-friendly
+# faith:<christian|catholic|jewish|muslim|hindu|buddhist|sikh|bahai|shinto|taoist|confucian|jain> ad-heavy untrusted mixed
+# A domain also covers its subdomains; a more specific line wins.
+# Ratings never loosen the family filter: a blocked site stays blocked whatever it says here.
+
+# == Encyclopedias, dictionaries and reference ==
+# source: hand-picked by Brisk
+wikipedia.org educational
+wiktionary.org educational
+wikibooks.org educational
+wikisource.org educational
+britannica.com educational
+worldhistory.org educational
+merriam-webster.com educational
+cambridge.org educational
+oxfordlearnersdictionaries.com educational
+collinsdictionary.com educational
+wordreference.com educational
+rae.es educational
+larousse.fr educational
+duden.de educational
+openstreetmap.org educational
+cia.gov educational
+europa.eu educational
+un.org educational
+unesco.org educational
+wolfram.com educational
+wolframalpha.com educational
+oeis.org educational
+ourworldindata.org educational
+gapminder.org educational
+census.gov educational
+data.gov educational
+bls.gov educational
+nobelprize.org educational
+artsandculture.google.com educational
+
+# == Museums, archives and libraries ==
+# source: hand-picked by Brisk
+si.edu educational
+metmuseum.org educational
+moma.org educational
+britishmuseum.org educational
+nhm.ac.uk educational
+louvre.fr educational
+rijksmuseum.nl educational
+amnh.org educational
+sciencemuseum.org.uk educational
+vam.ac.uk educational
+nga.gov educational
+getty.edu educational
+artic.edu educational
+exploratorium.edu educational
+fieldmuseum.org educational
+nationalgallery.org.uk educational
+tate.org.uk educational
+museodelprado.es educational
+guggenheim.org educational
+ushmm.org educational
+computerhistory.org educational
+nationalww2museum.org educational
+fi.edu educational
+mos.org educational
+calacademy.org educational
+kew.org educational
+rmg.co.uk educational
+iwm.org.uk educational
+nms.ac.uk educational
+australian.museum educational
+tepapa.govt.nz educational
+rom.on.ca educational
+deutsches-museum.de educational
+musee-orsay.fr educational
+annefrank.org educational
+911memorial.org educational
+loc.gov educational
+archives.gov educational
+bl.uk educational
+nationalarchives.gov.uk educational
+gutenberg.org educational
+europeana.eu educational
+dp.la educational
+openlibrary.org educational
+hathitrust.org educational
+nypl.org educational
+bnf.fr educational
+librivox.org educational
+standardebooks.org educational
+storycorps.org educational
+mountvernon.org educational
+monticello.org educational
+gilderlehrman.org educational
+docsteach.org educational
+
+# == Space, science and health agencies ==
+# source: hand-picked by Brisk
+nasa.gov educational
+esa.int educational
+jaxa.jp educational
+isro.gov.in educational
+asc-csa.gc.ca educational
+home.cern educational
+stsci.edu educational
+esahubble.org educational
+noaa.gov educational
+weather.gov educational
+climate.gov educational
+usgs.gov educational
+epa.gov educational
+nist.gov educational
+nsf.gov educational
+energy.gov educational
+nih.gov educational
+cdc.gov educational
+medlineplus.gov educational
+who.int educational
+nhs.uk educational
+metoffice.gov.uk educational
+ecmwf.int educational
+ipcc.ch educational
+ukri.org educational
+nps.gov educational
+parks.canada.ca educational
+globe.gov educational
+
+# == Science publishing and societies ==
+# source: hand-picked by Brisk
+nature.com educational
+science.org educational
+scientificamerican.com educational
+newscientist.com educational
+sciencenews.org educational
+snexplores.org educational
+quantamagazine.org educational
+eurekalert.org educational
+frontiersin.org educational
+plos.org educational
+arxiv.org educational
+royalsociety.org educational
+nationalacademies.org educational
+aaas.org educational
+aps.org educational
+iop.org educational
+rsc.org educational
+acs.org educational
+planetary.org educational
+skyandtelescope.org educational
+seti.org educational
+stellarium.org educational
+heavens-above.com educational
+smithsonianmag.com educational
+nationalgeographic.com educational
+nationalgeographic.org educational
+hhmi.org educational
+mbari.org educational
+inaturalist.org educational
+ebird.org educational
+allaboutbirds.org educational
+zooniverse.org educational
+mayoclinic.org educational
+
+# == Open courses (a university's curated learning site, never its whole domain) ==
+# source: hand-picked by Brisk
+ocw.mit.edu educational
+cs50.harvard.edu educational
+oyc.yale.edu educational
+plato.stanford.edu educational
+iep.utm.edu educational
+phet.colorado.edu educational
+learn.genetics.utah.edu educational
+owl.purdue.edu educational
+hyperphysics.phy-astr.gsu.edu educational
+open.edu educational
+openstax.org educational
+coursera.org educational
+edx.org educational
+futurelearn.com educational
+udacity.com educational
+saylor.org educational
+khanacademy.org educational
+ck12.org educational
+brilliant.org educational
+ted.com educational
+thecrashcourse.com educational
+perimeterinstitute.ca educational
+
+# == Learning tools, coding and maths ==
+# source: hand-picked by Brisk
+code.org educational
+hourofcode.com educational
+csunplugged.org educational
+codecademy.com educational
+freecodecamp.org educational
+w3schools.com educational
+developer.mozilla.org educational
+python.org educational
+rust-lang.org educational
+raspberrypi.org educational
+microbit.org educational
+arduino.cc educational
+makecode.com educational
+codecombat.com educational
+tynker.com educational
+codemonkey.com educational
+typing.com educational
+typingclub.com educational
+learn.microsoft.com educational
+classroom.google.com educational
+kahoot.com educational
+nearpod.com educational
+edpuzzle.com educational
+desmos.com educational
+geogebra.org educational
+mathsisfun.com educational
+purplemath.com educational
+artofproblemsolving.com educational
+maths.org educational
+nctm.org educational
+mathcounts.org educational
+illustrativemathematics.org educational
+zearn.org educational
+corbettmaths.com educational
+mathsgenie.co.uk educational
+mathigon.org educational
+ptable.com educational
+chemguide.co.uk educational
+physicsclassroom.com educational
+sciencebuddies.org educational
+duolingo.com educational
+edutopia.org educational
+readworks.org educational
+commonlit.org educational
+newsela.com educational
+readwritethink.org educational
+readingrockets.org educational
+colorincolorado.org educational
+poetryfoundation.org educational
+poets.org educational
+folger.edu educational
+shakespeare.org.uk educational
+litcharts.com educational
+icivics.org educational
+constitutioncenter.org educational
+oyez.org educational
+congress.gov educational
+supremecourt.gov educational
+parliament.uk educational
+ushistory.org educational
+federalreserveeducation.org educational
+econlib.org educational
+
+# == Learning sites made for children ==
+# source: hand-picked by Brisk
+pbskids.org educational family-friendly
+pbslearningmedia.org educational family-friendly
+sesamestreet.org educational family-friendly
+sesameworkshop.org educational family-friendly
+natgeokids.com educational family-friendly
+timeforkids.com educational family-friendly
+scholastic.com educational family-friendly
+starfall.com educational family-friendly
+brainpop.com educational family-friendly
+storylineonline.net educational family-friendly
+getepic.com educational family-friendly
+storyweaver.org.in educational family-friendly
+uniteforliteracy.com educational family-friendly
+oxfordowl.co.uk educational family-friendly
+wonderopolis.org educational family-friendly
+kiddle.co educational family-friendly
+ducksters.com educational family-friendly
+sciencekids.co.nz educational family-friendly
+mysteryscience.com educational family-friendly
+generationgenius.com educational family-friendly
+splashlearn.com educational family-friendly
+mathplayground.com educational family-friendly
+funbrain.com educational family-friendly
+education.minecraft.net educational family-friendly
+scratch.mit.edu educational family-friendly
+tinkercad.com educational family-friendly
+kidshealth.org educational family-friendly
+healthychildren.org educational family-friendly
+musiclab.chromeexperiments.com educational family-friendly
+rangerrick.org educational family-friendly
+dogonews.com educational family-friendly
+funkidslive.com educational family-friendly
+
+# == Online safety for families ==
+# source: hand-picked by Brisk
+childnet.com educational family-friendly
+thinkuknow.co.uk educational family-friendly
+netsmartz.org educational family-friendly
+saferinternet.org.uk educational family-friendly
+internetmatters.org educational family-friendly
+connectsafely.org educational family-friendly
+commonsensemedia.org educational family-friendly
+beinternetawesome.withgoogle.com educational family-friendly
+
+# == Family brands and publishers ==
+# source: hand-picked by Brisk
+lego.com family-friendly
+crayola.com family-friendly
+highlights.com family-friendly
+roalddahl.com family-friendly
+booktrust.org.uk family-friendly
+worldbookday.com family-friendly
+rif.org family-friendly
+
+# == Constructive news ==
+# source: hand-picked by Brisk
+positive.news positive
+goodnewsnetwork.org positive
+reasonstobecheerful.world positive
+fixthenews.com positive
+solutionsjournalism.org positive
+theoptimistdaily.com positive
+yesmagazine.org positive
+dailygood.org positive
+thebetterindia.com positive
+
+# == Charities, volunteering and nature ==
+# source: hand-picked by Brisk
+redcross.org positive
+ifrc.org positive
+unicef.org positive
+unhcr.org positive
+wfp.org positive
+msf.org positive
+doctorswithoutborders.org positive
+savethechildren.org positive
+habitat.org positive
+heifer.org positive
+roomtoread.org positive
+charitywater.org positive
+kiva.org positive
+givewell.org positive
+charitynavigator.org positive
+volunteermatch.org positive
+globalcitizen.org positive
+ashoka.org positive
+xprize.org positive
+randomactsofkindness.org positive
+youngminds.org.uk positive
+specialolympics.org positive
+scouting.org positive
+scout.org positive
+girlscouts.org positive
+wagggs.org positive
+worldwildlife.org positive
+panda.org positive
+nature.org positive
+audubon.org positive
+nwf.org positive
+rspb.org.uk positive
+nationaltrust.org.uk positive
+janegoodall.org positive
+oceana.org positive
+earthday.org positive
+montereybayaquarium.org positive
+zsl.org positive
+sandiegozoo.org positive
+bronxzoo.com positive
+
+# == Faith: Catholic (also Christian) ==
+# source: hand-picked by Brisk
+vatican.va faith:christian faith:catholic
+vaticannews.va faith:christian faith:catholic
+usccb.org faith:christian faith:catholic
+cbcew.org.uk faith:christian faith:catholic
+caritas.org faith:christian faith:catholic
+
+# == Faith: Christian ==
+# source: hand-picked by Brisk
+oikoumene.org faith:christian
+anglicancommunion.org faith:christian
+churchofengland.org faith:christian
+lutheranworld.org faith:christian
+umc.org faith:christian
+salvationarmy.org faith:christian
+worldea.org faith:christian
+biblegateway.com faith:christian
+bible.com faith:christian
+
+# == Faith: Jewish ==
+# source: hand-picked by Brisk
+chabad.org faith:jewish
+myjewishlearning.com faith:jewish
+sefaria.org faith:jewish
+reformjudaism.org faith:jewish
+ou.org faith:jewish
+jewishvirtuallibrary.org faith:jewish
+
+# == Faith: Muslim ==
+# source: hand-picked by Brisk
+quran.com faith:muslim
+sunnah.com faith:muslim
+islamic-relief.org faith:muslim
+isna.net faith:muslim
+mcb.org.uk faith:muslim
+
+# == Faith: Hindu ==
+# source: hand-picked by Brisk
+iskcon.org faith:hindu
+hinduamerican.org faith:hindu
+belurmath.org faith:hindu
+sivanandaonline.org faith:hindu
+baps.org faith:hindu
+
+# == Faith: Buddhist ==
+# source: hand-picked by Brisk
+plumvillage.org faith:buddhist
+accesstoinsight.org faith:buddhist
+dalailama.com faith:buddhist
+tricycle.org faith:buddhist
+lionsroar.com faith:buddhist
+buddhanet.net faith:buddhist
+
+# == Faith: Sikh ==
+# source: hand-picked by Brisk
+sikhnet.com faith:sikh
+sgpc.net faith:sikh
+sikhcoalition.org faith:sikh
+searchgurbani.com faith:sikh
+
+# == Faith: Bahá'í ==
+# source: hand-picked by Brisk
+bahai.org faith:bahai
+bahai.us faith:bahai
+bahaiteachings.org faith:bahai
+bic.org faith:bahai
+
+# == Faith: Shinto ==
+# source: hand-picked by Brisk
+# owner: please confirm each address
+jinjahoncho.or.jp faith:shinto
+meijijingu.or.jp faith:shinto
+isejingu.or.jp faith:shinto
+
+# == Faith: Taoist ==
+# source: hand-picked by Brisk
+# owner: please confirm each address
+taoist.org faith:taoist
+taoists.co.uk faith:taoist
+daoistfoundation.org faith:taoist
+siksikyuen.org.hk faith:taoist
+
+# == Faith: Confucian ==
+# source: hand-picked by Brisk
+# owner: please confirm each address; ctext.org is a library of the classics
+confucian.org.hk faith:confucian
+ct.taipei.gov.tw faith:confucian
+ctext.org faith:confucian
+
+# == Faith: Jain ==
+# source: hand-picked by Brisk
+# owner: please confirm each address
+jaina.org faith:jain
+jainworld.com faith:jain
+jainology.org faith:jain
+herenow4u.net faith:jain
+
+# == Hosts where content varies too much to rate ==
+# source: hand-picked by Brisk
+youtube.com mixed
+reddit.com mixed
+medium.com mixed
+tumblr.com mixed
+x.com mixed
+twitter.com mixed
+facebook.com mixed
+instagram.com mixed
+tiktok.com mixed
+pinterest.com mixed
+twitch.tv mixed
+discord.com mixed
+wordpress.com mixed
+blogspot.com mixed
+blogger.com mixed
+substack.com mixed
+vimeo.com mixed
+dailymotion.com mixed
+rumble.com mixed
+soundcloud.com mixed
+quora.com mixed
+fandom.com mixed
+wattpad.com mixed
+archive.org mixed
+github.io mixed
+netlify.app mixed
+vercel.app mixed
+pages.dev mixed
+neocities.org mixed
+wixsite.com mixed
+weebly.com mixed
+linkedin.com mixed
+
+# == Lots of ads or clickbait ==
+# source: hand-picked by Brisk
+dailymail.co.uk ad-heavy
+thesun.co.uk ad-heavy
+buzzfeed.com ad-heavy
+boredpanda.com ad-heavy
+brightside.me ad-heavy
+diply.com ad-heavy
+ranker.com ad-heavy
+answers.com ad-heavy
+ehow.com ad-heavy
+ladbible.com ad-heavy
+unilad.com ad-heavy
+thethings.com ad-heavy
+
+# == Known for false information ==
+# source: hand-picked by Brisk
+infowars.com untrusted
+naturalnews.com untrusted
+beforeitsnews.com untrusted
+newspunch.com untrusted
+worldnewsdailyreport.com untrusted
+nationalreport.net untrusted
+globalresearch.ca untrusted
+mercola.com untrusted

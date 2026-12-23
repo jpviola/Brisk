@@ -1,0 +1,42 @@
+[package]
+name = "brisk"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# With the sandbox on Windows, CEF's bootstrap.exe (renamed brisk.exe) loads
+# brisk.dll and calls its exported RunWinMain. The bin target only exists for
+# non-sandbox builds.
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "brisk"
+path = "src/main.rs"
+
+[features]
+default = ["sandbox"]
+sandbox = ["cef/sandbox"]
+
+[dependencies]
+cef = { version = "=158.1.1", default-features = false, features = ["build-util"] }
+brisk-core = { path = "../brisk-core" }
+brisk-pdf = { path = "../brisk-pdf" }
+include_dir = "0.7"
+serde_json = "1"
+dirs = "6"
+url = "2"
+ureq = "3"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+# Reminder toasts, the Start menu shortcut and the brisk-app: protocol (docs/cef-notes.md section 3).
+windows = { version = "0.62", features = [
+  "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections",
+  "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage", "Win32_Storage_EnhancedStorage",
+  "Win32_System_Registry", "Win32_Security", "Win32_Foundation", "Win32_System_Variant",
+  "Win32_Storage_FileSystem",
+] }
+windows-core = "0.62"
+
+[dev-dependencies]
+tempfile = "3"

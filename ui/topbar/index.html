@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Brisk</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="bar">
+      <div id="tabrow">
+        <span id="logo" aria-hidden="true"></span>
+        <div id="tabs" role="tablist" aria-label="Tabs"></div>
+        <button id="newtab" class="icon" title="New tab (Ctrl+T)" aria-label="New tab">+</button>
+      </div>
+      <div id="toolbar">
+        <div id="omnibox">
+          <div id="field">
+            <button id="lens" hidden></button>
+            <input id="address" type="text" spellcheck="false" autocomplete="off"
+                   placeholder="Search or type a web address" aria-label="Address and search bar" />
+          </div>
+        </div>
+        <div id="findbar" hidden>
+          <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="Find in page" aria-label="Find in page" />
+          <span id="findcount" aria-live="polite"></span>
+          <button id="findclose" class="icon" title="Close find bar (Esc)" aria-label="Close find bar">×</button>
+        </div>
+        <nav id="nav" aria-label="Navigation">
+          <button id="back" class="icon" title="Back (Alt+Left)" aria-label="Back">‹</button>
+          <button id="forward" class="icon" title="Forward (Alt+Right)" aria-label="Forward">›</button>
+          <button id="reload" class="icon" title="Reload (F5)" aria-label="Reload">↻</button>
+        </nav>
+        <div id="tools" role="toolbar" aria-label="Tools"></div>
+        <button id="menubutton" class="icon" title="Menu" aria-label="Menu">⋯</button>
+      </div>
+    </div>
+    <ul id="suggestions" role="listbox" aria-label="Suggestions" hidden></ul>
+    <ul id="menu" aria-label="Menu" hidden></ul>
+    <div id="lenspop" role="dialog" hidden></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

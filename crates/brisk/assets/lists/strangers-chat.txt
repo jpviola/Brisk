@@ -1,0 +1,31 @@
+# Brisk list: sites for chatting with random strangers (text or video).
+# One domain per line; a domain also covers its subdomains.
+omegle.com
+ome.tv
+chatroulette.com
+chatrandom.com
+emeraldchat.com
+chathub.cam
+camsurf.com
+shagle.com
+coomeet.com
+tinychat.com
+chatib.us
+chat-avenue.com
+321chat.com
+monkey.app
+yubo.live
+azarlive.com
+paltalk.com
+chatspin.com
+bazoocam.org
+joingy.com
+thundr.com
+flingster.com
+luckycrush.live
+minichat.com
+kik.com
+talkwithstranger.com
+chatki.com
+camgo.com
+holla.world

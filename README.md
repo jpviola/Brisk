@@ -1,0 +1,103 @@
+# Brisk
+
+A fast, minimal web browser for Windows 11, built on Chromium (CEF) with a Rust core and an
+HTML/CSS interface. Adult content is blocked by default: family DNS over HTTPS
+(CleanBrowsing Family), a local blocklist (HaGeZi NSFW), forced SafeSearch and YouTube
+Restricted Mode, and blocked pop-ups.
+
+Brisk Lite adds tools that work offline, each loading only when opened:
+
+- **First run and family:** an age-group question, a parent PIN, per-site switches for social
+  sites, and an "Ask a parent" unlock on the block screen.
+- **Side panel (360 px, right):** notes per page with search, and reminders that show as
+  Windows notifications.
+- **Drawing board:** Excalidraw in its own tab, saved locally, with PNG and SVG export.
+- **PDF tools:** open, reorder, rotate, delete, merge, split, pictures to PDF, PDF to pictures,
+  fill forms, add text, pictures, highlights, ink and a signature, page numbers, watermark,
+  password protection and compression, all on the computer. An "Edit PDF" button appears
+  when a tab shows a PDF. There is no tool that removes a password.
+
+**Brisk Lens** (Trust Layer, Phase 1) puts a small badge in the address bar that says what a
+site is, from Brisk's own ratings list: Rated (educational, positive, family-friendly, or a
+faith tradition), Be careful (lots of ads, or known for scams or false information), Content
+varies (big video, blog and forum hosts) or Not rated yet. It never says "safe", rates sites
+rather than pages, needs no network, and never loosens the family filter.
+
+Design: [docs/superpowers/specs/2026-12-22-cef-browser-design.md](docs/superpowers/specs/2026-12-22-cef-browser-design.md) ·
+Plan: [docs/superpowers/plans/2026-12-22-brisk-browser.md](docs/superpowers/plans/2026-12-22-brisk-browser.md) ·
+CEF findings: [docs/cef-notes.md](docs/cef-notes.md) ·
+Manual checks: [docs/manual-checklist.md](docs/manual-checklist.md) ·
+Lite design: [docs/superpowers/specs/2026-12-22-brisk-lite-design.md](docs/superpowers/specs/2026-12-22-brisk-lite-design.md) ·
+Lite plan: [docs/superpowers/plans/2026-12-22-brisk-lite.md](docs/superpowers/plans/2026-12-22-brisk-lite.md) ·
+Trust Layer design: [docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md](docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md) ·
+Trust Layer Phase 1 plan: [docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md](docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md)
+
+## Requirements
+
+- Windows 11 x64
+- Visual Studio 2022 or later with the "Desktop development with C++" workload
+- Rust (stable) and Node.js 20+
+- CEF binaries in `%USERPROFILE%\.local\share\cef`, and the `bundle-cef-app` tool in
+  `C:\brisk-build\tools` (one-time setup: see [docs/cef-notes.md](docs/cef-notes.md))
+- PDFium for the PDF tools: `scripts/dev-env.ps1` downloads the prebuilt `pdfium.dll`
+  (pdfium-binaries, chromium/8218, no JavaScript or XFA) into `C:\brisk-build\pdfium` on
+  first use and sets `PDFIUM_DYNAMIC_LIB_PATH`; the bundle script copies it next to `brisk.exe`
+
+Build output goes to `C:\brisk-build` (kept out of OneDrive by `.cargo/config.toml`).
+
+## Build and run
+
+```powershell
+pwsh -NoProfile -File scripts/bundle.ps1      # release bundle in C:\brisk-build\bundle\Brisk\
+C:\brisk-build\bundle\Brisk\brisk.exe
+```
+
+For development:
+
+```powershell
+. ./scripts/dev-env.ps1                       # MSVC + CEF_PATH for this session
+cd ui; npm ci; npm run build; npm test; cd ..
+cargo test --workspace
+C:/brisk-build/tools/bin/bundle-cef-app.exe brisk -o C:/brisk-build/bundle   # debug bundle
+```
+
+Debug builds accept `--start-url=<url>` and allow `chrome://sandbox`. The development log is
+`C:\brisk-build\brisk.log`. User data lives in `%LOCALAPPDATA%\Brisk\`.
+
+## Updating Chromium
+
+Chromium comes from the `cef` crate, pinned to an exact version in `crates/brisk/Cargo.toml`.
+To update: bump that version, download the matching CEF binaries into
+`%USERPROFILE%\.local\share\cef`, rebuild `bundle-cef-app` from the matching cef-rs checkout,
+run all tests and the manual checklist, and commit the bump on its own.
+
+## Blocklist
+
+`crates/brisk/assets/blocklist-snapshot.txt` is the HaGeZi NSFW list (GPL-3.0, see
+`blocklist-NOTICE.txt`), shipped as a separate file next to `brisk.exe`. Refresh it with
+`pwsh -File scripts/update-snapshot.ps1`. Installed copies download a fresh list weekly.
+
+## Ratings list
+
+`data/ratings.txt` is Brisk's hand-picked list of rated sites (CC BY 4.0). It is built into
+`brisk.dll`, and installed copies check weekly for a newer copy at
+`https://raw.githubusercontent.com/jpviola/Brisk/main/data/ratings.txt`. That download sends
+nothing about the user: no cookies, no identifier, and the same User-Agent for everyone,
+`Brisk/<version> (+https://github.com/jpviola/Brisk)` (the blocklist download uses it too). A
+download replaces the list only if it is marked approved, at most 1% of its lines are
+unreadable, and it has at least half as many sites as the built-in list. The release bundle
+script refuses to build until the list carries the line `# status: approved YYYY-MM-DD`, which
+the owner sets after reviewing it.
+
+## Licence
+
+Brisk is free software under the GNU General Public License, version 3 or (at your option) any
+later version: see `LICENSE`. The ratings list `data/ratings.txt` is licensed separately under
+CC BY 4.0, and each bundled third-party part keeps its own licence (see Notices).
+
+## Notices
+
+`THIRD-PARTY-NOTICES.txt` lists the licences of everything a release ships (CEF, PDFium, the
+blocklist, fonts, the npm packages in the interface and the Rust crates in `brisk.exe`); the
+bundle script copies it next to `brisk.exe`, beside Chromium's own `CREDITS.html`. After changing dependencies, regenerate it from the repo root with
+`python scripts/notices.py` (needs `CEF_PATH` set, as for cargo, and `npm ci` done in `ui/`).
