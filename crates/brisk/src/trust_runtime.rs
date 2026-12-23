@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn an_accepted_download_replaces_the_built_in_list() {
         let dir = temp_dir("rt-ok");
-        std::fs::write(dir.join("ratings.txt"), "# brisk-ratings 1\na.org positive\nb.org positive\nc.org positive\n").unwrap();
+        std::fs::write(dir.join("ratings.txt"), "# brisk-ratings 1\n# status: approved 2027-01-05\na.org positive\nb.org positive\nc.org positive\n").unwrap();
         let r = load_from(&dir, BUILT);
         assert_eq!(r.lookup("a.org"), Rating::Rated(vec![Tag::Positive]));
     }
@@ -139,7 +139,8 @@ mod tests {
     #[test]
     fn a_bad_file_in_the_data_folder_is_ignored() {
         let dir = temp_dir("rt-bad");
-        for bad in ["", "<html>error</html>", "# brisk-ratings 1\na.org positive\n"] {
+        let draft = "# brisk-ratings 1\n# status: draft\na.org positive\nb.org positive\nc.org positive\n";
+        for bad in ["", "<html>error</html>", "# brisk-ratings 1\n# status: approved 2027-01-05\na.org positive\n", draft] {
             std::fs::write(dir.join("ratings.txt"), bad).unwrap();
             assert_eq!(load_from(&dir, BUILT).lookup("b.org"), Rating::Rated(vec![Tag::Educational]), "{bad:?}");
         }
