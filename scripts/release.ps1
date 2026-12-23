@@ -55,11 +55,14 @@ $setup = Join-Path $dist "Brisk-Setup-$version.exe"
 # 5. The portable copy: the same bundle with a brisk.dll built with the portable feature.
 Push-Location $root
 try {
-    Invoke-Step 'portable build' { cargo build --release -p brisk --features portable --target-dir target/portable }
+    # Under cargo's own target folder (C:/brisk-build/target, from .cargo/config.toml): inside the
+    # repo the path gets too long for CEF's C++ build (C1083).
+    $portableTarget = Join-Path ((cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory) 'portable'
+    Invoke-Step 'portable build' { cargo build --release -p brisk --features portable --target-dir $portableTarget }
 } finally { Pop-Location }
 $stage = Join-Path $tmp 'Brisk'
 Copy-Item -Recurse $bundle $stage
-Copy-Item -Force (Join-Path $root 'target/portable/release/brisk.dll') (Join-Path $stage 'brisk.dll')
+Copy-Item -Force (Join-Path $portableTarget 'release/brisk.dll') (Join-Path $stage 'brisk.dll')
 New-Item -ItemType File (Join-Path $stage 'portable') | Out-Null
 Copy-Item (Join-Path $root 'installer/README-portable.txt') $stage
 $zip = Join-Path $dist "Brisk-Portable-$version.zip"
