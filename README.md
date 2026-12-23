@@ -30,7 +30,9 @@ Manual checks: [docs/manual-checklist.md](docs/manual-checklist.md) ·
 Lite design: [docs/superpowers/specs/2026-12-22-brisk-lite-design.md](docs/superpowers/specs/2026-12-22-brisk-lite-design.md) ·
 Lite plan: [docs/superpowers/plans/2026-12-22-brisk-lite.md](docs/superpowers/plans/2026-12-22-brisk-lite.md) ·
 Trust Layer design: [docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md](docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md) ·
-Trust Layer Phase 1 plan: [docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md](docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md)
+Trust Layer Phase 1 plan: [docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md](docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md) ·
+Installer design: [docs/superpowers/specs/2026-12-23-brisk-installer-updates-design.md](docs/superpowers/specs/2026-12-23-brisk-installer-updates-design.md) ·
+Installer plan: [docs/superpowers/plans/2026-12-23-brisk-installer-updates.md](docs/superpowers/plans/2026-12-23-brisk-installer-updates.md)
 
 ## Requirements
 
@@ -64,6 +66,57 @@ python scripts/exe_icon.py C:/brisk-build/bundle/brisk.exe                    # 
 
 Debug builds accept `--start-url=<url>` and allow `chrome://sandbox`. The development log is
 `C:\brisk-build\brisk.log`. User data lives in `%LOCALAPPDATA%\Brisk\`.
+
+## Installing and updating
+
+**Installing.** Download `Brisk-Setup-<version>.exe` from
+[Releases](https://github.com/jpviola/Brisk/releases) and run it. Windows asks for an
+administrator once; Brisk is installed for everyone on the computer in `C:\Program Files\Brisk`,
+with a Start menu entry and (ticked by default) a desktop shortcut. While the installer isn't
+code-signed, Windows SmartScreen may say "Windows protected your PC": choose **More info**, then
+**Run anyway**. Uninstalling (Settings, Installed apps) also needs an administrator, so a child
+can't remove Brisk; it removes the program only, and each person's settings, notes and drawings
+in `%LOCALAPPDATA%\Brisk` stay.
+
+**Updates.** Once a day Brisk asks GitHub whether a new version is out. It sends nothing about
+you: only a request for the release's `latest.json`, with Brisk's User-Agent. When a newer
+version is there and its signature checks out, a bar under the toolbar says
+"Brisk <version> is ready." with **Update now** and **Later**. **Update now** downloads the
+installer, checks its size and SHA-256 against the signed manifest, and starts it; Windows asks
+for an administrator, Brisk closes and opens again on the new version. **Later** hides the bar
+until tomorrow. A file that fails any check is deleted and never runs.
+
+**Portable copy.** `Brisk-Portable-<version>.zip` runs from any folder or USB stick and keeps
+its data in a `Data` folder beside `brisk.exe`. It is for adults and teachers: for a child,
+install Brisk and use Microsoft Family Safety. Its update bar offers **Download** (the release
+page) instead of installing.
+
+### Making a release (owner)
+
+**Once: the update key.** Brisk only accepts update manifests signed with the owner's key.
+
+```powershell
+cargo run -q -p brisk-release -- keygen D:\keys\brisk-release.key   # a path OUTSIDE the repository
+```
+
+Paste the line it prints into `crates/brisk/src/update_key.rs` and commit that file. Keep the
+private key file off the repository, with a backup (a USB stick or a password manager).
+Losing it means installed copies can't receive updates: people would have to reinstall by hand
+from a release signed with a new key. Leaking it means someone could sign a fake update: make a
+new key, and publish a release people install by hand. Until a key is pasted, Brisk never checks
+for updates.
+
+**Each release.**
+
+1. Raise `version` in the root `Cargo.toml` (`[workspace.package]`), run the tests and the
+   manual checklist, and commit.
+2. Install Inno Setup 6 once: `winget install --id JRSoftware.InnoSetup -e --scope user`.
+3. Run `pwsh -NoProfile -File scripts/release.ps1 -KeyPath D:\keys\brisk-release.key -Notes "One or two plain sentences on what changed."`
+   It runs `scripts/bundle.ps1` (its approval gates still apply), builds the installer and
+   the portable zip, writes `latest.json` with sizes and SHA-256s, signs it and checks the
+   signature against the key built into Brisk. Everything lands in `release/v<version>/`.
+4. Publish with the `gh release create` command it prints. Installed copies see the release
+   within a day.
 
 ## Updating Chromium
 

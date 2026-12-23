@@ -358,3 +358,33 @@ cults 145, esoteric 32, pseudoscience 5; faith sites dropped from open lists: 0.
 | Building the kind lists at startup | part of the above | 28 to 39 ms optimised; 139 to 258 ms debug | Pass |
 | Same, debug bundle (for comparison) | recorded | 1714, 1854, 1906 ms | Recorded |
 | Weekly Brisk list download before the list is on `main` | logged, built-in list kept | `blocked-sites.txt download failed: http status: 404` | Expected |
+
+## Installer and updates (2026-12-23)
+
+Built and checked so far: `installer/brisk.iss` compiles with Inno Setup 6.7.3 against the
+release bundle (fast test compression: `Brisk-Setup-0.1.0.exe`, 243 MB, 18 s; not run). The
+release script stops at its key check until the owner's key is in
+`crates/brisk/src/update_key.rs`. Everything below needs the owner at the screen.
+
+**A local test release.** Make a test key (`cargo run -q -p brisk-release -- keygen <scratch
+path>`), paste it into `update_key.rs`, build and install version A, then raise the version,
+run `scripts/release.ps1` with the same key and publish it as a GitHub release. Afterwards put
+the owner's real key back.
+
+| Check | Expected | Result |
+|---|---|---|
+| Run `Brisk-Setup-<v>.exe` | UAC asks for an administrator once; GPL licence page; "Add a desktop shortcut" ticked | Not checked by eye yet |
+| After installing | Brisk in `C:\Program Files\Brisk`; one Brisk entry in the Start menu; desktop shortcut; taskbar groups the window under the shortcut's icon | Not checked by eye yet |
+| Settings, Installed apps | "Brisk" with the brand icon and the version | Not checked by eye yet |
+| Uninstall from a standard (child) account | Asks for an administrator's password | Not checked by eye yet |
+| Uninstall as administrator, then reinstall | `%LOCALAPPDATA%\Brisk` kept; the PIN and settings still work | Not checked by eye yet |
+| Start Brisk with the test release published (or remove `update-checked.txt` from `%LOCALAPPDATA%\Brisk`) | Bar under the toolbar: "Brisk <v> is ready." with the notes, **Update now**, **Later**; menu and Lens popover open below it | Not checked by eye yet |
+| **Later**, then restart Brisk the same day | No bar; it comes back the next day | Not checked by eye yet |
+| **Update now** | "Downloading the update… n%", then "Windows will ask for an administrator's permission to install it."; UAC; Brisk closes, installs, and opens again as the same user | Not checked by eye yet |
+| **Update now**, then No at the UAC prompt | "The update couldn't be downloaded. Brisk will try again later." with **Close**; no file left in `%TEMP%\brisk-update-*` | Not checked by eye yet |
+| Edit one byte of the published `latest.json` | No bar; `brisk.log`: `update manifest rejected: BadSignature` | Not checked by eye yet |
+| Brisk open in a second Windows account during an update | The installer closes it (or asks to retry / finish after a reboot) | Not checked by eye yet |
+| Portable zip on a USB stick | Runs; a `Data` folder appears beside `brisk.exe`; setup page shows "Portable copy: for adults and teachers. For a child, install Brisk and use Microsoft Family Safety." | Not checked by eye yet |
+| Portable copy with the test release published | Bar shows **Download** / **Later**; Download opens the release page in a tab | Not checked by eye yet |
+| Copy `C:\Program Files\Brisk` to a user folder, add an empty `portable` file, run it | Still uses `%LOCALAPPDATA%\Brisk` (same PIN and settings); no `Data` folder | Not checked by eye yet |
+| Network: `brisk.log` and a traffic monitor during a check | Only `github.com/jpviola/Brisk/releases/latest/download/latest.json` and `.sig` (and their GitHub download host) | Not checked by eye yet |

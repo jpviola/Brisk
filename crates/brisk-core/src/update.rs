@@ -276,6 +276,16 @@ mod tests {
     }
 
     #[test]
+    fn release_script_manifest_is_accepted() {
+        // The exact line scripts/release.ps1 wrote for two test files (with its trailing LF).
+        let json = br#"{"version":"0.2.0","date":"2026-12-23","notes":"Faster \"tabs\".","installer":{"url":"https://github.com/jpviola/Brisk/releases/download/v0.2.0/Brisk-Setup-0.2.0.exe","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},"portable":{"url":"https://github.com/jpviola/Brisk/releases/download/v0.2.0/Brisk-Portable-0.2.0.zip","size":4,"sha256":"a13ec7045f186aeb71219d63ebdbb9e7fdbbfa3e5dbd29bd1dc0a61f46147bfb"}}
+"#;
+        let m = verify_manifest(json, &sign(json, 7), &public(7), &v("0.1.0")).unwrap();
+        assert_eq!(m.notes, "Faster \"tabs\".");
+        assert_eq!((m.installer.size, m.portable.size), (3, 4));
+    }
+
+    #[test]
     fn release_page_names_the_tag() {
         assert_eq!(release_page("0.2.0"), "https://github.com/jpviola/Brisk/releases/tag/v0.2.0");
     }
