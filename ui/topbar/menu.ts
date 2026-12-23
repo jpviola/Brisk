@@ -1,6 +1,6 @@
 import type { UiMessage } from "../shared/protocol";
 
-/** The top bar's menu: a button that opens a short list (for now, Family settings). */
+/** The top bar's menu: a button that opens a short list (Family settings, a desktop shortcut). */
 export function setupMenu(button: HTMLElement, menu: HTMLElement, send: (m: UiMessage) => void, onToggle: () => void) {
   menu.hidden = true;
   menu.setAttribute("role", "menu");
@@ -29,6 +29,7 @@ export function setupMenu(button: HTMLElement, menu: HTMLElement, send: (m: UiMe
     menu.append(li);
   };
   item("Family settings", { type: "openFamily" });
+  item("Add Brisk to the desktop", { type: "addDesktopShortcut" });
 
   button.addEventListener("click", () => setOpen(menu.hidden));
   menu.addEventListener("keydown", (e) => {

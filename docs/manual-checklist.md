@@ -1,7 +1,8 @@
 # Manual checklist (Windows 11)
 
 Build: `npm run build` in `ui/`, then `. .\scripts\dev-env.ps1` and
-`C:/brisk-build/tools/bin/bundle-cef-app.exe brisk -o C:/brisk-build/bundle`. Run
+`C:/brisk-build/tools/bin/bundle-cef-app.exe brisk -o C:/brisk-build/bundle`, then
+`python scripts/exe_icon.py C:/brisk-build/bundle/brisk.exe`. Run
 `C:/brisk-build/bundle/brisk.exe`. The development log is `C:/brisk-build/brisk.log`.
 
 ## Bridge and internal pages
@@ -215,6 +216,16 @@ no-cors `fetch` POST and a `navigator.sendBeacon` to `brisk://draw/api/save?id=1
 | Open the test page | `brisk.log` has an "api: refused" line for each request (403); the image shows as refused; nothing is stored | Not checked by eye yet (covered by `frame_check_wants_the_same_page`, `api_routes_stay_on_their_page`) |
 | Click the `brisk-app:` link | Nothing happens | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
 | The draw and PDF pages' own requests | Answered (the drawing board and PDF tools rows above) | Not checked yet |
+
+## Window and icon (2026-12-23)
+
+| Check | Expected | Result |
+|---|---|---|
+| Upper-right buttons | Minimize, maximize/restore and close; dragging an edge resizes; double-clicking the title bar maximizes | Not checked by eye yet |
+| Title bar and taskbar icon | The Brisk mark, not a white window | Not checked by eye yet |
+| `brisk.exe` in Explorer | The Brisk mark (if an old blank icon shows, Windows' icon cache is stale: sign out and in) | Not checked by eye yet |
+| ⋯ menu → "Add Brisk to the desktop" | A "Brisk" icon with the Brisk mark appears on the desktop (the OneDrive desktop too); double-clicking it starts Brisk | Not checked by eye yet |
+| `python scripts/exe_icon.py C:/brisk-build/bundle/brisk.exe --check` | "Brisk icon" | Pass |
 
 ## Lens (Trust Layer Phase 1)
 

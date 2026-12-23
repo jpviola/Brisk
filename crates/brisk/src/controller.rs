@@ -321,6 +321,7 @@ impl Controller {
             | UiMessage::Navigate { .. }
             | UiMessage::OpenFamily
             | UiMessage::SuggestRating { .. }
+            | UiMessage::AddDesktopShortcut
             | UiMessage::TogglePanel { .. }
             | UiMessage::OpenTool { .. }
             | UiMessage::OpenUrl { .. }
@@ -498,6 +499,10 @@ impl Controller {
             }
             UiMessage::NewTab => self.new_tab(None),
             UiMessage::OpenFamily => self.new_tab(Some(FAMILY_URL)),
+            UiMessage::AddDesktopShortcut => match std::env::current_exe() {
+                Ok(exe) => crate::notify::add_desktop_shortcut(exe),
+                Err(e) => crate::log(&format!("desktop shortcut: can't find brisk.exe: {e}")),
+            },
             UiMessage::SuggestRating { domain } => {
                 if let Some(url) = crate::trust_runtime::suggest_url(&domain) {
                     self.new_tab(Some(&url));

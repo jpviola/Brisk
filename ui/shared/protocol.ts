@@ -178,6 +178,7 @@ export type UiMessage =
   | { type: "allowDomain"; pin: string; domain: string; duration: AllowFor }
   | { type: "openFamily" }
   | { type: "suggestRating"; domain: string }
+  | { type: "addDesktopShortcut" }
   | { type: "hideToolsHint" }
   | { type: "togglePanel"; tool: PanelTool }
   | { type: "openTool"; tool: Tool }

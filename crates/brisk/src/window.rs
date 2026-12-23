@@ -317,6 +317,17 @@ wrap_window_delegate! {
             crate::app::on_window_ready();
         }
 
+        // The crate's defaults answer "no", which hides the minimize and maximize buttons
+        // and stops resizing.
+        fn can_resize(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
+        fn can_maximize(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
+        fn can_minimize(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
         fn can_close(&self, _window: Option<&mut Window>) -> i32 {
             if let Some(c) = crate::controller::current() {
                 c.save_session();
