@@ -1,4 +1,4 @@
-//! Brisk's own updates: the daily check, the bar in the top bar, and (Task 3) the install.
+//! Brisk's own updates: the daily check, the bar in the top bar, and the install.
 
 use std::io::Read;
 use std::path::Path;
@@ -7,6 +7,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use brisk_core::protocol::RustMessage;
+
+use crate::update_install::{self, InstallError};
 use brisk_core::update::{
     check_due, later_hides, release_page, verify_manifest, Manifest, Version, MANIFEST_URL, MAX_MANIFEST_BYTES, SIGNATURE_URL,
 };
@@ -114,11 +116,86 @@ pub fn release_page_url() -> Option<String> {
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|m| release_page(&m.version))
 }
 
-/// **Update now** (Task 3 downloads and installs; until then it reports a failure).
+/// UI thread, **Update now**: downloads the offered installer on a thread of its own, checks
+/// it against the signed manifest, starts it and closes Brisk. Any failure shows the failure bar.
 pub fn install() {
-    if let Some(c) = crate::controller::current() {
-        c.send(&RustMessage::UpdateFailed);
+    if PORTABLE_BUILD || INSTALLING.swap(true, Ordering::SeqCst) {
+        return;
     }
+    let Some(m) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+        INSTALLING.store(false, Ordering::SeqCst);
+        return;
+    };
+    let spawned = std::thread::Builder::new().name("brisk-update".into()).spawn(move || {
+        if let Err(e) = download_and_launch(&m.installer) {
+            crate::log(&format!("update install failed: {e}"));
+            INSTALLING.store(false, Ordering::SeqCst);
+            send_from_thread(RustMessage::UpdateFailed);
+        }
+    });
+    if let Err(e) = spawned {
+        crate::log(&format!("can't start the update download: {e}"));
+        INSTALLING.store(false, Ordering::SeqCst);
+        send_from_thread(RustMessage::UpdateFailed);
+    }
+}
+
+/// An install is under way (a second **Update now** does nothing).
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Time for the installer's UAC prompt to appear before Brisk's window closes.
+const CLOSE_AFTER_LAUNCH_MS: i64 = 2000;
+
+fn download_and_launch(asset: &brisk_core::update::Asset) -> Result<(), InstallError> {
+    if !update_install::download_url_allowed(&asset.url) {
+        return Err(InstallError::Network(format!("refused URL {}", asset.url)));
+    }
+    let dir = update_install::fresh_dir(&std::env::temp_dir())?;
+    let path = dir.join(installer_name(&asset.url));
+    let result = (|| -> Result<(), InstallError> {
+        let mut response = crate::net::agent(DOWNLOAD_TIMEOUT)
+            .get(&asset.url)
+            .call()
+            .map_err(|e| InstallError::Network(e.to_string()))?;
+        let mut body = response.body_mut().with_config().limit(asset.size.saturating_add(1)).reader();
+        update_install::save_capped(&mut body, &path, asset.size, |percent| {
+            send_from_thread(RustMessage::UpdateProgress { percent });
+        })?;
+        let held = update_install::verify_and_hold(&path, asset)?;
+        crate::log("update installer verified; starting it");
+        send_from_thread(RustMessage::UpdateInstalling);
+        update_install::launch_installer(&path)?;
+        // Held until the installer is running, so it can't be swapped before Windows opens it.
+        drop(held);
+        crate::ui_task::post_ui(CLOSE_AFTER_LAUNCH_MS, || {
+            if let Some(w) = crate::window::current() {
+                w.close();
+            }
+        });
+        Ok(())
+    })();
+    if result.is_err() {
+        update_install::discard(&path);
+    }
+    result
+}
+
+/// The file name at the end of the release URL, e.g. `Brisk-Setup-0.2.0.exe`.
+fn installer_name(url: &str) -> String {
+    let name = url.rsplit('/').next().unwrap_or("");
+    if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && name.ends_with(".exe") {
+        name.to_string()
+    } else {
+        "Brisk-Setup.exe".to_string()
+    }
+}
+
+fn send_from_thread(msg: RustMessage) {
+    crate::ui_task::post_ui(0, move || {
+        if let Some(c) = crate::controller::current() {
+            c.send(&msg);
+        }
+    });
 }
 
 /// The notes' first line, trimmed, shortened to fit the bar.
@@ -151,6 +228,13 @@ mod tests {
         assert_eq!(long.chars().count(), 140);
         assert!(long.ends_with('…'));
         assert_eq!(one_line(&"x".repeat(140)), "x".repeat(140));
+    }
+
+    #[test]
+    fn installer_name_comes_from_the_url_when_plain() {
+        assert_eq!(installer_name("https://github.com/jpviola/Brisk/releases/download/v0.2.0/Brisk-Setup-0.2.0.exe"), "Brisk-Setup-0.2.0.exe");
+        assert_eq!(installer_name("https://github.com/jpviola/Brisk/releases/download/v0.2.0/..%5Cx.exe"), "Brisk-Setup.exe");
+        assert_eq!(installer_name("https://github.com/jpviola/Brisk/releases/download/v0.2.0/a.bat"), "Brisk-Setup.exe");
     }
 
     #[test]

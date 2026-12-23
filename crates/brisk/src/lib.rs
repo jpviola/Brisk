@@ -20,6 +20,7 @@ mod pdf_bridge;
 mod scheme;
 mod trust_runtime;
 mod ui_task;
+mod update_install;
 mod update_key;
 mod updater;
 mod window;
