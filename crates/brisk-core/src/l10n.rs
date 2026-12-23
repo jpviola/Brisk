@@ -59,11 +59,10 @@ fn parts(locale: &str) -> (String, String) {
     let mut tags = norm.split('-').filter(|t| !t.is_empty());
     let lang = tags.next().unwrap_or("").to_ascii_lowercase();
     let region = tags
-        .filter(|t| {
+        .rfind(|t| {
             (t.len() == 2 && t.chars().all(|c| c.is_ascii_alphabetic()))
                 || (t.len() == 3 && t.chars().all(|c| c.is_ascii_digit()))
         })
-        .next_back()
         .unwrap_or("")
         .to_ascii_uppercase();
     (lang, region)
