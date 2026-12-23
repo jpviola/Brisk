@@ -22,6 +22,7 @@ const MAX_SCHEDULED: usize = 500;
 
 enum Job {
     Identity(PathBuf),
+    DesktopShortcut(PathBuf),
     Schedule(Reminder),
     Unschedule(i64),
     Resync(Vec<Reminder>),
@@ -53,6 +54,11 @@ fn send(job: Job) {
     if let Some(tx) = JOBS.get() {
         let _ = tx.send(job);
     }
+}
+
+/// Puts a Brisk shortcut on the desktop (COM work, so it runs on the worker).
+pub fn add_desktop_shortcut(exe: PathBuf) {
+    send(Job::DesktopShortcut(exe));
 }
 
 /// Schedules `r`'s toast for its due time.
@@ -144,6 +150,10 @@ fn run(job: Job) {
     let result = match job {
         Job::Identity(exe) => {
             crate::identity::ensure_identity(&exe);
+            Ok(())
+        }
+        Job::DesktopShortcut(exe) => {
+            crate::identity::add_desktop_shortcut(&exe);
             Ok(())
         }
         Job::Schedule(r) => notifier().and_then(|n| {

@@ -48,6 +48,8 @@ pub enum UiMessage {
     OpenFamily,
     /// Top bar: "Suggest a change" for the rating of this site.
     SuggestRating { domain: String },
+    /// Top bar menu: put a Brisk shortcut on the desktop.
+    AddDesktopShortcut,
     /// New-tab page: the tools hint was closed; don't show it again.
     HideToolsHint,
     /// Top bar: open the side panel on this tool, or close it if it is already open on it.
@@ -530,5 +532,10 @@ mod tests {
     #[test]
     fn parse_suggest_rating() {
         assert_eq!(parse_ui_message(r#"{"type":"suggestRating","domain":"nasa.gov"}"#), Some(UiMessage::SuggestRating { domain: "nasa.gov".into() }));
+    }
+
+    #[test]
+    fn parse_add_desktop_shortcut() {
+        assert_eq!(parse_ui_message(r#"{"type":"addDesktopShortcut"}"#), Some(UiMessage::AddDesktopShortcut));
     }
 }

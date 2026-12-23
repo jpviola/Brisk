@@ -70,6 +70,24 @@ fn ensure_shortcut(exe: &Path) -> windows::core::Result<bool> {
     if lnk.exists() && shortcut_target(&lnk).is_ok_and(|t| same_path(&t, exe)) {
         return Ok(false);
     }
+    write_shortcut(&lnk, exe)?;
+    Ok(true)
+}
+
+/// Writes (or replaces) "Brisk" on the desktop. Runs on a thread with COM initialized.
+pub fn add_desktop_shortcut(exe: &Path) {
+    // dirs::desktop_dir() asks Windows for the Desktop folder, so a OneDrive-moved desktop works.
+    let Some(lnk) = dirs::desktop_dir().map(|d| d.join("Brisk.lnk")) else {
+        return crate::log("desktop shortcut: no Desktop folder");
+    };
+    match write_shortcut(&lnk, exe) {
+        Ok(()) => crate::log(&format!("desktop shortcut written: {}", lnk.display())),
+        Err(e) => crate::log(&format!("desktop shortcut failed: {e}")),
+    }
+}
+
+/// A shortcut to `exe` with Brisk's icon and AppUserModelID (so it groups with the window).
+fn write_shortcut(lnk: &Path, exe: &Path) -> windows::core::Result<()> {
     // SAFETY: COM calls on a thread that initialized COM; every pointer comes from the API.
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -77,12 +95,14 @@ fn ensure_shortcut(exe: &Path) -> windows::core::Result<bool> {
         if let Some(dir) = exe.parent() {
             link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
         }
+        link.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
+        link.SetDescription(&HSTRING::from("Brisk web browser"))?;
         let store: IPropertyStore = link.cast()?;
         store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(APP_ID))?;
         store.Commit()?;
         link.cast::<IPersistFile>()?.Save(&HSTRING::from(lnk.as_os_str()), true)?;
     }
-    Ok(true)
+    Ok(())
 }
 
 fn shortcut_target(lnk: &Path) -> windows::core::Result<String> {
@@ -92,6 +112,20 @@ fn shortcut_target(lnk: &Path) -> windows::core::Result<String> {
         link.cast::<IPersistFile>()?.Load(&HSTRING::from(lnk.as_os_str()), STGM_READ)?;
         let mut buf = [0u16; 1024];
         link.GetPath(&mut buf, std::ptr::null_mut(), 0)?;
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Ok(String::from_utf16_lossy(&buf[..len]))
+    }
+}
+
+#[cfg(test)]
+fn shortcut_icon(lnk: &Path) -> windows::core::Result<String> {
+    // SAFETY: as in shortcut_target.
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        link.cast::<IPersistFile>()?.Load(&HSTRING::from(lnk.as_os_str()), STGM_READ)?;
+        let mut buf = [0u16; 1024];
+        let mut index = 0;
+        link.GetIconLocation(&mut buf, &mut index)?;
         let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
         Ok(String::from_utf16_lossy(&buf[..len]))
     }
@@ -143,5 +177,21 @@ mod tests {
     fn shortcut_target_compares_without_case() {
         assert!(same_path(r"c:\brisk\BRISK.EXE", Path::new(r"C:\Brisk\brisk.exe")));
         assert!(!same_path(r"C:\Old\brisk.exe", Path::new(r"C:\Brisk\brisk.exe")));
+    }
+
+    #[test]
+    fn writes_a_shortcut_with_target_and_icon() {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        // SAFETY: COM for this test thread only.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let dir = std::env::temp_dir().join(format!("brisk-test-lnk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("brisk.exe");
+        std::fs::write(&exe, b"").unwrap();
+        let lnk = dir.join("Brisk.lnk");
+        write_shortcut(&lnk, &exe).unwrap();
+        assert!(same_path(&shortcut_target(&lnk).unwrap(), &exe));
+        assert!(same_path(&shortcut_icon(&lnk).unwrap(), &exe), "the icon comes from brisk.exe");
     }
 }
