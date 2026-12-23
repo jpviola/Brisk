@@ -26,7 +26,7 @@ pub struct Session {
 }
 
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 const SCHEMA: &str = "
@@ -74,7 +74,7 @@ fn init(conn: &Connection) -> rusqlite::Result<()> {
     if !has_fts {
         conn.execute_batch(FTS_SCHEMA)?;
     }
-    Ok(())
+    crate::migrate::migrate(conn)
 }
 
 impl Store {
@@ -227,7 +227,7 @@ fn is_recordable(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https" | "file"))
 }
 
-fn escape_like(text: &str) -> String {
+pub(crate) fn escape_like(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if matches!(c, '%' | '_' | '\\') {

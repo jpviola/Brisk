@@ -5,6 +5,8 @@ use crate::family::config::{DnsChoice, FamilyConfig};
 use crate::storage::HistoryEntry;
 use crate::suggest::Suggestion;
 use crate::tabs::{Tab, TabId};
+use crate::tools::notes::{ExportFormat, Note};
+use crate::tools::PageRef;
 use serde::{Deserialize, Serialize};
 
 /// Messages larger than this are dropped unread.
@@ -51,6 +53,25 @@ pub enum UiMessage {
     PanelReady,
     /// Side panel: open a link in a new tab after the active one (http, https and file only).
     OpenUrl { url: String },
+    /// Side panel: create (`id` = `None`) or update a note. `key` is the panel's own name
+    /// for a new note until `NoteSaved` gives its id. With `attach`, a new note is tied to
+    /// the page `url` (the page the panel showed when typing started), or, without `url`,
+    /// to the active tab's page. Empty text deletes the note.
+    SaveNote {
+        key: String,
+        id: Option<i64>,
+        attach: bool,
+        text: String,
+        #[serde(default)]
+        url: Option<String>,
+        #[serde(default)]
+        title: String,
+    },
+    DeleteNote { id: i64 },
+    UndeleteNote { id: i64 },
+    SearchNotes { text: String },
+    /// Writes every note to Downloads as one file.
+    ExportNotes { format: ExportFormat },
 }
 
 /// Tools shown in the side panel.
@@ -160,6 +181,14 @@ pub enum RustMessage {
     PanelState { open: Option<PanelTool> },
     /// To the panel: the active tab's URL and title (`url` is `None` with no tab).
     ActivePage { url: Option<String>, title: String },
+    /// To the panel: notes for the active page (`page` is `None` when it can't have notes;
+    /// then `unattached` lists the notes tied to no page).
+    PageNotes { page: Option<PageRef>, this_page: Vec<Note>, this_site: Vec<Note>, unattached: Vec<Note> },
+    /// `note` is `None` when the text was too long (nothing was saved).
+    NoteSaved { key: String, note: Option<Note> },
+    NoteResults { text: String, items: Vec<Note> },
+    /// The notes export was written to Downloads under this name.
+    Exported { file_name: String },
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -281,6 +310,37 @@ mod tests {
         for bad in ["brisk://family/", "javascript:alert(1)", "chrome://settings", "brisk-app:reminder/1", "not a url", "data:text/html,x"] {
             assert!(!open_url_allowed(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn parse_note_messages() {
+        use crate::tools::notes::ExportFormat;
+        assert_eq!(
+            parse_ui_message(r#"{"type":"saveNote","key":"k1","id":null,"attach":true,"text":"hi","url":"https://a.test/","title":"A"}"#),
+            Some(UiMessage::SaveNote {
+                key: "k1".into(),
+                id: None,
+                attach: true,
+                text: "hi".into(),
+                url: Some("https://a.test/".into()),
+                title: "A".into()
+            })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"saveNote","key":"k1","id":4,"attach":false,"text":""}"#),
+            Some(UiMessage::SaveNote { key: "k1".into(), id: Some(4), attach: false, text: "".into(), url: None, title: "".into() })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"deleteNote","id":4}"#), Some(UiMessage::DeleteNote { id: 4 }));
+        assert_eq!(parse_ui_message(r#"{"type":"undeleteNote","id":4}"#), Some(UiMessage::UndeleteNote { id: 4 }));
+        assert_eq!(parse_ui_message(r#"{"type":"searchNotes","text":"x"}"#), Some(UiMessage::SearchNotes { text: "x".into() }));
+        assert_eq!(parse_ui_message(r#"{"type":"exportNotes","format":"md"}"#), Some(UiMessage::ExportNotes { format: ExportFormat::Md }));
+        assert_eq!(parse_ui_message(r#"{"type":"exportNotes","format":"pdf"}"#), None);
+        let saved = serde_json::to_value(RustMessage::NoteSaved { key: "k1".into(), note: None }).unwrap();
+        assert_eq!(saved, serde_json::json!({"type":"noteSaved","key":"k1","note":null}));
+        let notes = serde_json::to_value(RustMessage::PageNotes { page: None, this_page: vec![], this_site: vec![], unattached: vec![] }).unwrap();
+        assert_eq!(notes, serde_json::json!({"type":"pageNotes","page":null,"thisPage":[],"thisSite":[],"unattached":[]}));
+        let exported = serde_json::to_value(RustMessage::Exported { file_name: "a.md".into() }).unwrap();
+        assert_eq!(exported, serde_json::json!({"type":"exported","fileName":"a.md"}));
     }
 
     #[test]

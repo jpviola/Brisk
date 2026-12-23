@@ -1,4 +1,5 @@
 import type { PanelTool, RustMessage, UiMessage } from "../shared/protocol";
+import { setupNotes } from "./notes";
 
 const TITLES: Record<PanelTool, string> = { notes: "Notes", reminders: "Reminders" };
 
@@ -33,8 +34,10 @@ export function setupPanel(root: HTMLElement, send: (m: UiMessage) => void) {
   };
   const tools: Record<PanelTool, HTMLElement> = { notes: section("notes"), reminders: section("reminders") };
   root.replaceChildren(header, tools.notes, tools.reminders);
+  const notes = setupNotes(tools.notes, send);
 
   const receive = (msg: RustMessage) => {
+    notes.receive(msg);
     switch (msg.type) {
       case "panelState":
         for (const [tool, el] of Object.entries(tools) as [PanelTool, HTMLElement][]) el.hidden = tool !== msg.open;

@@ -134,6 +134,20 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | Click Draw / PDF | A new tab opens on `brisk://draw/` / `brisk://pdf/` (blank until Tasks 10 and 13 build those pages) | Not checked by eye yet |
 | During first-run setup | The tool buttons do nothing | Not checked by eye yet |
 
+## Notes (Lite)
+
+| Check | Expected | Result |
+|---|---|---|
+| Write a note on a page | Saves by itself a moment after you stop typing; it appears under "This page" | Not checked by eye yet (covered by `typing autosaves once after pause`) |
+| Revisit the page, also with a different `#fragment` | The note is there again | Not checked by eye yet (covered by `page_key_drops_fragment`) |
+| Another page on the same site | The note shows under "This site" with a link to its page | Not checked by eye yet |
+| New-tab page | Notes box says "Write a note"; notes written there show under "Not tied to a page" | Not checked by eye yet |
+| A web address in a note | It's a link; clicking opens it in a new tab after the current one | Not checked by eye yet |
+| Delete, then Undo within 8 s | The note comes back | Not checked by eye yet |
+| All notes: search "pho" | Notes containing it (text or page title) show | Not checked by eye yet |
+| Export as .md / .txt | `Brisk notes YYYY-MM-DD.md` lands in Downloads; a second export gets ` (2)` | Not checked by eye yet |
+| Paste over 20,000 characters | "This note is too long…" and nothing is saved | Not checked by eye yet |
+
 ## Family filter: DNS
 
 Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.

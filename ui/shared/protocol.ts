@@ -69,6 +69,25 @@ export interface FamilyView {
 export type PanelTool = "notes" | "reminders";
 export type Tool = "draw" | "pdf";
 
+/** A page notes are tied to: URL without the #fragment, title, host ("" for files). */
+export interface PageRef {
+  url: string;
+  title: string;
+  host: string;
+}
+
+export interface Note {
+  id: number;
+  pageUrl: string | null;
+  pageTitle: string;
+  host: string;
+  text: string;
+  createdMs: number;
+  updatedMs: number;
+}
+
+export type ExportFormat = "txt" | "md";
+
 export type UiMessage =
   | { type: "ready" }
   | { type: "navigate"; input: string }
@@ -95,7 +114,12 @@ export type UiMessage =
   | { type: "togglePanel"; tool: PanelTool }
   | { type: "openTool"; tool: Tool }
   | { type: "panelReady" }
-  | { type: "openUrl"; url: string };
+  | { type: "openUrl"; url: string }
+  | { type: "saveNote"; key: string; id: number | null; attach: boolean; text: string; url?: string | null; title?: string }
+  | { type: "deleteNote"; id: number }
+  | { type: "undeleteNote"; id: number }
+  | { type: "searchNotes"; text: string }
+  | { type: "exportNotes"; format: ExportFormat };
 
 /** Rust → interface. */
 export type RustMessage =
@@ -111,4 +135,8 @@ export type RustMessage =
   | { type: "pinSet" }
   | { type: "domainAllowed" }
   | { type: "panelState"; open: PanelTool | null }
-  | { type: "activePage"; url: string | null; title: string };
+  | { type: "activePage"; url: string | null; title: string }
+  | { type: "pageNotes"; page: PageRef | null; thisPage: Note[]; thisSite: Note[]; unattached: Note[] }
+  | { type: "noteSaved"; key: string; note: Note | null }
+  | { type: "noteResults"; text: string; items: Note[] }
+  | { type: "exported"; fileName: string };

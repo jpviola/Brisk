@@ -46,11 +46,9 @@ pub fn bridge_page(url: &str) -> Option<Page> {
 /// Whether `page` may send `msg`.
 pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
     match page {
-        Page::TopBar => {
-            !is_family_message(msg) && !matches!(msg, UiMessage::HideToolsHint | UiMessage::PanelReady | UiMessage::OpenUrl { .. })
-        }
+        Page::TopBar => !is_family_message(msg) && !is_panel_message(msg) && !matches!(msg, UiMessage::HideToolsHint),
         _ if matches!(msg, UiMessage::OpenFamily | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. }) => false,
-        Page::Panel => matches!(msg, UiMessage::PanelReady | UiMessage::OpenUrl { .. }),
+        Page::Panel => is_panel_message(msg),
         // Tasks 10 and 13 give these pages their messages.
         Page::Draw | Page::Pdf => false,
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. } | UiMessage::HideToolsHint),
@@ -58,6 +56,19 @@ pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
         Page::Blocked => matches!(msg, UiMessage::AllowDomain { .. }),
     }
+}
+
+fn is_panel_message(msg: &UiMessage) -> bool {
+    matches!(
+        msg,
+        UiMessage::PanelReady
+            | UiMessage::OpenUrl { .. }
+            | UiMessage::SaveNote { .. }
+            | UiMessage::DeleteNote { .. }
+            | UiMessage::UndeleteNote { .. }
+            | UiMessage::SearchNotes { .. }
+            | UiMessage::ExportNotes { .. }
+    )
 }
 
 fn is_family_message(msg: &UiMessage) -> bool {
@@ -277,6 +288,24 @@ mod tests {
         }
         for m in [UiMessage::NewTab, UiMessage::Navigate { input: "x".into() }, UiMessage::OpenFamily] {
             assert!(!message_allowed(Page::Panel, &m), "{m:?}");
+        }
+    }
+
+    #[test]
+    fn note_messages_only_from_panel() {
+        use crate::tools::notes::ExportFormat;
+        let msgs = [
+            UiMessage::SaveNote { key: "k".into(), id: None, attach: true, text: "x".into(), url: None, title: String::new() },
+            UiMessage::DeleteNote { id: 1 },
+            UiMessage::UndeleteNote { id: 1 },
+            UiMessage::SearchNotes { text: "x".into() },
+            UiMessage::ExportNotes { format: ExportFormat::Txt },
+        ];
+        for m in &msgs {
+            assert!(message_allowed(Page::Panel, m), "{m:?}");
+            for p in [Page::TopBar, Page::NewTab, Page::Blocked, Page::Family, Page::Setup, Page::Draw, Page::Pdf] {
+                assert!(!message_allowed(p, m), "{p:?} {m:?}");
+            }
         }
     }
 

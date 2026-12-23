@@ -14,6 +14,8 @@ use brisk_core::debounce::Debouncer;
 use brisk_core::storage::{Session, SessionTab, Store};
 use brisk_core::suggest::suggest;
 use brisk_core::tabs::{CloseResult, Tab, TabId, TabModel};
+use brisk_core::tools::notes::{export_file_name, export_notes};
+use brisk_core::tools::{page_key, PageRef};
 use cef::*;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -81,6 +83,11 @@ const SLEEP_TICK_MS: i64 = 60_000;
 const MOST_VISITED: usize = 8;
 const SUGGEST_HISTORY: usize = 8;
 
+/// Deleted notes can be brought back for a day, then go for good (at the next start).
+const NOTE_UNDO_MS: u64 = 86_400_000;
+/// Most notes in one "All notes" search result.
+const NOTE_RESULTS: usize = 500;
+
 /// Zoom changes by this many Chromium zoom levels per keypress.
 const ZOOM_STEP: f64 = 0.5;
 
@@ -105,6 +112,9 @@ impl Controller {
         let setup = with_runtime(|rt| rt.needs_setup()).unwrap_or(true);
         let first_url = if setup { Some(SETUP_URL) } else { first_url };
         let session = if first_url.is_none() { store.load_session().unwrap_or(None) } else { None };
+        if let Err(e) = store.purge_deleted(now_ms().saturating_sub(NOTE_UNDO_MS)) {
+            crate::log(&format!("purge_deleted failed: {e}"));
+        }
         let c = Rc::new(Controller {
             model: RefCell::new(TabModel::new()),
             store,
@@ -234,6 +244,55 @@ impl Controller {
             UiMessage::PanelReady => {
                 self.push_panel_state();
                 self.send_active_page();
+            }
+            UiMessage::SaveNote { key, id, attach, text, url, title } => {
+                let page = if !attach || id.is_some() {
+                    None
+                } else if let Some(url) = url {
+                    page_key(&url).map(|p| PageRef { title, ..p })
+                } else {
+                    self.active_page_ref()
+                };
+                let empty = text.trim().is_empty();
+                match self.store.save_note(id, page.as_ref(), &text, now_ms()) {
+                    // Empty text deleted the note (or stored nothing): no "too long" reply.
+                    Ok(None) if empty => {}
+                    Ok(note) => send_to_ui(from, &RustMessage::NoteSaved { key, note }),
+                    Err(e) => crate::log(&format!("save_note failed: {e}")),
+                }
+                self.send_page_notes();
+            }
+            UiMessage::DeleteNote { id } => {
+                if let Err(e) = self.store.delete_note(id, now_ms()) {
+                    crate::log(&format!("delete_note failed: {e}"));
+                }
+                self.send_page_notes();
+            }
+            UiMessage::UndeleteNote { id } => {
+                if let Err(e) = self.store.undelete_note(id) {
+                    crate::log(&format!("undelete_note failed: {e}"));
+                }
+                self.send_page_notes();
+            }
+            UiMessage::SearchNotes { text } => {
+                let items = self.store.search_notes(&text, NOTE_RESULTS);
+                send_to_ui(from, &RustMessage::NoteResults { text, items });
+            }
+            UiMessage::ExportNotes { format } => {
+                let now = now_ms();
+                let body = export_notes(&self.store.all_notes(), format);
+                let Some(dir) = dirs::download_dir() else {
+                    crate::log("export: no Downloads folder");
+                    return;
+                };
+                let path = brisk_core::files::unique_path(&dir, &export_file_name(format, now));
+                match std::fs::write(&path, body) {
+                    Ok(()) => {
+                        let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        send_to_ui(from, &RustMessage::Exported { file_name });
+                    }
+                    Err(e) => crate::log(&format!("export failed: {e}")),
+                }
             }
             UiMessage::OpenUrl { url } => {
                 if !open_url_allowed(&url) {
@@ -617,6 +676,30 @@ impl Controller {
                 Some(t) => RustMessage::ActivePage { url: Some(t.url.clone()), title: t.title.clone() },
                 None => RustMessage::ActivePage { url: None, title: String::new() },
             }
+        };
+        send_to_ui(&panel, &msg);
+        self.send_page_notes();
+    }
+
+    /// The active tab's page as notes key it (with the tab's title), if it can have notes.
+    fn active_page_ref(&self) -> Option<PageRef> {
+        let m = self.model.borrow();
+        let t = m.active().and_then(|id| m.get(id))?;
+        page_key(&t.url).map(|p| PageRef { title: t.title.clone(), ..p })
+    }
+
+    /// Tells the panel (once it exists) the notes for the active page.
+    fn send_page_notes(&self) {
+        let Some(panel) = self.window().and_then(|w| w.panel_browser()) else { return };
+        let page = self.active_page_ref();
+        let msg = match &page {
+            Some(p) => RustMessage::PageNotes {
+                this_page: self.store.notes_for_page(&p.url),
+                this_site: self.store.notes_for_host(&p.host, &p.url),
+                unattached: Vec::new(),
+                page,
+            },
+            None => RustMessage::PageNotes { page: None, this_page: Vec::new(), this_site: Vec::new(), unattached: self.store.unattached_notes() },
         };
         send_to_ui(&panel, &msg);
     }
