@@ -4,21 +4,23 @@ import { lockup } from "../shared/logo";
 
 // The same sentences as setup, with the same opening words in bold.
 const AGES: { age: AgeGroup; label: string; rest: string }[] = [
-  { age: "child", label: "A child under 13", rest: ": blocks adult sites, social media, chat with strangers and dating sites." },
-  { age: "teen", label: "A teenager", rest: ": blocks adult sites, chat with strangers and dating sites." },
-  { age: "adult", label: "Adults", rest: ": blocks adult sites." },
+  { age: "child", label: "A child under 13", rest: ": blocks harmful sites, social media, chat with strangers, dating, cults, esoteric and pseudo-science sites." },
+  { age: "teen", label: "A teenager", rest: ": blocks harmful sites, chat with strangers, dating, cults, esoteric and pseudo-science sites." },
+  { age: "adult", label: "Adults", rest: ": blocks harmful sites: pornography, drug and weapons sales, terrorism and hate." },
 ];
 
 const DNS: { dns: DnsChoice; label: string; line: string }[] = [
-  { dns: "cleanBrowsing", label: "CleanBrowsing Family", line: "Blocks adult sites, and makes searches safe, at the network level. Recommended." },
-  { dns: "cloudflare", label: "Cloudflare for Families", line: "Blocks adult sites and known malware at the network level." },
+  { dns: "cleanBrowsing", label: "CleanBrowsing Family", line: "Blocks pornography, and makes searches safe, at the network level. Recommended." },
+  { dns: "cloudflare", label: "Cloudflare for Families", line: "Blocks pornography and known malware at the network level." },
   { dns: "off", label: "Off", line: "Uses this computer's usual network settings. Brisk's own list still applies." },
 ];
 
 const LIMITS =
   "What Brisk can't do: it only protects browsing inside Brisk. A child who uses another browser bypasses it; " +
   "pairing it with Microsoft Family Safety (which can restrict a child's Windows account to approved apps) closes that gap. " +
-  "Some adult content on social media, image hosts and brand-new sites can get past domain filtering. " +
+  "Some harmful content on social media, image hosts and brand-new sites can get past domain filtering. " +
+  "Lists of child sexual abuse sites are given only to vetted organisations, so Brisk can't include one; " +
+  "its pornography list and the family network filter cover these sites. " +
   "A child who deletes Brisk's data folder resets the family settings: the filter comes back at its strictest, " +
   "but the next person to open Brisk sets the PIN. The family page shows the date settings were last reset, so a parent notices.";
 
@@ -153,7 +155,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     const askAge = (value: string) => {
       const picked = value as AgeGroup;
       confirm.hidden = false;
-      confirm.replaceChildren(el("p", undefined, "This resets the social site switches. Continue?"));
+      confirm.replaceChildren(el("p", undefined, "This resets the social site and kinds of site switches. Continue?"));
       const ok = el("button", "ok btn-primary", "Continue");
       const cancel = el("button", "cancel btn-quiet", "Cancel");
       ok.type = cancel.type = "button";
@@ -186,6 +188,22 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     }
     social.append(switches);
 
+    // Kinds of sites.
+    const kinds = section(main, "Kinds of sites");
+    kinds.append(el("p", "lead", "Turn on only the kinds of site this computer may use."));
+    const kindSwitches = el("div", "switches");
+    for (const k of v.kinds) {
+      const l = el("label", "switch");
+      const input = el("input", "kind");
+      input.type = "checkbox";
+      input.dataset.id = k.id;
+      input.checked = k.on;
+      input.addEventListener("change", () => change({ type: "setKind", kind: k.id, on: input.checked }));
+      l.append(input, el("span", undefined, k.label));
+      kindSwitches.append(l);
+    }
+    kinds.append(kindSwitches);
+
     // DNS.
     const dns = section(main, "Network filter (DNS)");
     const dnsChoices = el("div", "choices");
@@ -195,13 +213,13 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     dns.append(dnsChoices, el("p", "line footnote", "A change of network filter applies the next time Brisk starts."));
 
     // Local blocking.
-    const local = section(main, "Brisk's adult-site list");
+    const local = section(main, "Brisk's harmful-site lists");
     const ll = el("label", "switch");
     const localInput = el("input", "local");
     localInput.type = "checkbox";
     localInput.checked = v.localBlocking;
     localInput.addEventListener("change", () => change({ type: "setLocalBlocking", on: localInput.checked }));
-    ll.append(localInput, el("span", undefined, "Block sites on Brisk's list of adult sites"));
+    ll.append(localInput, el("span", undefined, "Block sites on Brisk's lists of harmful sites"));
     local.append(ll);
 
     // Allowed and blocked sites.

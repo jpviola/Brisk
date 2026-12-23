@@ -1,9 +1,9 @@
 # Brisk
 
 A fast, minimal web browser for Windows 11, built on Chromium (CEF) with a Rust core and an
-HTML/CSS interface. Adult content is blocked by default: family DNS over HTTPS
-(CleanBrowsing Family), a local blocklist (HaGeZi NSFW), forced SafeSearch and YouTube
-Restricted Mode, and blocked pop-ups.
+HTML/CSS interface. Harmful sites are blocked by default: family DNS over HTTPS
+(CleanBrowsing Family), local lists of harmful sites (pornography, drug and weapons sales,
+terrorism, hate), forced SafeSearch and YouTube Restricted Mode, and blocked pop-ups.
 
 Brisk Lite adds tools that work offline, each loading only when opened:
 
@@ -77,6 +77,43 @@ run all tests and the manual checklist, and commit the bump on its own.
 `crates/brisk/assets/blocklist-snapshot.txt` is the HaGeZi NSFW list (GPL-3.0, see
 `blocklist-NOTICE.txt`), shipped as a separate file next to `brisk.exe`. Refresh it with
 `pwsh -File scripts/update-snapshot.ps1`. Installed copies download a fresh list weekly.
+
+## Harmful sites
+
+Brisk blocks kinds of harmful site, and the block screen names the kind ("This site sells
+drugs"). "Ask a parent" (the PIN, for an hour or always) works on every kind.
+
+| Kind | Rule | Lists |
+|---|---|---|
+| Pornography and child sexual abuse | Always | HaGeZi NSFW; the family DNS |
+| Drug sales | Always | Block List Project "drugs" (weekly update); Brisk list |
+| Weapons sales and weapon-making | Always | UT1 "dangerous_material"; Brisk list |
+| Terrorism | Always | Brisk list |
+| Hate, xenophobia, antisemitism | Always | UT1 "agressif"; Brisk list |
+| Dating, chat with strangers | Parent switch | Brisk's dating and strangers lists |
+| Cults and fanatical groups | Parent switch | UT1 "sect"; Brisk list |
+| Esoteric, new age, astrology (incl. Osho) | Parent switch | UT1 "astrology"; Brisk list |
+| Pseudo-science, UFO scams, the paranormal | Parent switch | Brisk list |
+
+"Always" kinds follow the Family page's "Brisk's harmful-site lists" switch (on by default). The
+parent switches are on (blocked) for children and teenagers and off for adults; the Family
+page's "Kinds of sites" section changes them.
+
+- `data/blocked-sites.txt` is Brisk's hand-picked list (CC BY 4.0), with the same rules as the
+  ratings list: built in, a weekly download from this repository's `main` accepted only when
+  approved, and a release bundle that refuses an unapproved list. Each section cites its source.
+- `crates/brisk/assets/lists/open/` holds the open lists, built into `brisk.dll` (credits in its
+  `NOTICE.txt` and in THIRD-PARTY-NOTICES.txt). Refresh the UT1 lists before a release with
+  `python -I scripts/ut1_snapshot.py`. The drugs list is also downloaded weekly.
+- Downloaded copies of the Brisk list and the drugs list apply at the next start. A downloaded
+  Brisk list is used only if its `# updated` date is no older than the built-in one's; a
+  downloaded drugs list adds to the built-in one and never removes its entries.
+- Sites with a `faith:` tag in the ratings list built into Brisk, and the hand-picked sites in
+  `crates/brisk/assets/lists/open/exceptions.txt` (medical references, recognised religious
+  communities, study centres), are removed from the open lists when they load. Both are built in;
+  a download never changes them. The owner reviews `exceptions.txt` with the Brisk list.
+- The UT1 lists are fetched over plain HTTP (the university's only method): review the git diff
+  of `lists/open/` before committing a refresh.
 
 ## Ratings list
 

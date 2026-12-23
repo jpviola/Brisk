@@ -12,9 +12,9 @@ function page() {
 test("age cards carry the spec copy", () => {
   const { root } = page();
   const text = root.textContent!;
-  expect(text).toContain("A child under 13: blocks adult sites, social media, chat with strangers and dating sites.");
-  expect(text).toContain("A teenager: blocks adult sites, chat with strangers and dating sites.");
-  expect(text).toContain("Adults: blocks adult sites.");
+  expect(text).toContain("A child under 13: blocks harmful sites, social media, chat with strangers, dating, cults, esoteric and pseudo-science sites.");
+  expect(text).toContain("A teenager: blocks harmful sites, chat with strangers, dating, cults, esoteric and pseudo-science sites.");
+  expect(text).toContain("Adults: blocks harmful sites: pornography, drug and weapons sales, terrorism and hate.");
 });
 
 test("age then pin sends setPin with ageGroup", () => {

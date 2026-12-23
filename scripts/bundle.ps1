@@ -15,6 +15,11 @@ if (-not (Select-String -Path (Join-Path $root 'data/ratings.txt') -Pattern '^# 
     Write-Output 'data/ratings.txt is not approved: the owner must review it and set the line "# status: approved YYYY-MM-DD" before a release bundle.'
     exit 1
 }
+# Likewise the Brisk blocked-sites list.
+if (-not (Select-String -Path (Join-Path $root 'data/blocked-sites.txt') -Pattern '^# status: approved \d{4}-\d{2}-\d{2}\s*$' -Quiet)) {
+    Write-Output 'data/blocked-sites.txt is not approved: the owner must review it and set the line "# status: approved YYYY-MM-DD" before a release bundle.'
+    exit 1
+}
 
 . (Join-Path $PSScriptRoot 'dev-env.ps1') 2>$null
 Push-Location (Join-Path $root 'ui')
@@ -35,7 +40,8 @@ try {
 foreach ($f in 'blocklist-snapshot.txt', 'blocklist-NOTICE.txt') {
     Copy-Item -Force (Join-Path $root "crates/brisk/assets/$f") $out
 }
-# The category lists (social sites, chat with strangers, dating) are built into brisk.dll;
+# The category lists (social sites, chat with strangers, dating), the open blocklists and the
+# Brisk blocked-sites list are built into brisk.dll;
 # remove a lists/ folder left by an earlier bundle.
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $out 'lists')
 # PDFium (the PDF tools' engine, BSD-3-Clause) loads from next to brisk.exe.

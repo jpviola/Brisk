@@ -82,6 +82,13 @@ impl Ratings {
         self.map.is_empty()
     }
 
+    /// The domains with a `faith:` tag: the family filter's open lists never block them.
+    pub fn faith_domains(&self) -> crate::family::matcher::DomainSet {
+        let faith: Vec<&str> =
+            self.map.iter().filter(|(_, tags)| tags.iter().any(|t| matches!(t, Tag::Faith(_)))).map(|(d, _)| d.as_str()).collect();
+        crate::family::matcher::DomainSet::parse(&faith.join("\n"))
+    }
+
     /// The rating of `host`, or of its closest listed parent domain.
     pub fn lookup(&self, host: &str) -> Rating {
         let Some(host) = normalize_domain(host) else { return Rating::Unknown };
@@ -112,6 +119,15 @@ mod tests {
     const LIST: &str = "# brisk-ratings 1\n# updated 2026-12-23\n# status: draft\n\
 khanacademy.org educational family-friendly\nnasa.gov educational\nkids.example.com family-friendly\n\
 example.com ad-heavy\nyoutube.com mixed\nscam.test untrusted educational\nchurch.test faith:christian\n";
+
+    #[test]
+    fn faith_domains_are_only_faith_tagged() {
+        let f = Ratings::parse(LIST).unwrap().faith_domains();
+        assert_eq!(f.len(), 1);
+        assert!(f.contains_host("church.test"));
+        assert!(!f.contains_host("nasa.gov"));
+        assert_eq!(f.domains().collect::<Vec<_>>(), ["church.test"]);
+    }
 
     #[test]
     fn needs_the_format_line_first() {

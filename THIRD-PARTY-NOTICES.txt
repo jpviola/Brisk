@@ -3,6 +3,7 @@ Brisk: third-party notices
 Brisk includes the software listed below. Each part keeps its own licence.
 Contents: 1. Chromium Embedded Framework and Chromium  2. PDFium
 3. The HaGeZi blocklist  4. Fonts  5. Interface libraries (npm)  6. Rust crates
+7. Open blocklists and the Brisk blocked-sites list
 
 
 ==============================================================================
@@ -16909,3 +16910,32 @@ These packages carry no licence file of their own; they are used under the licen
   cef 158.1.1+158.0.7  (Apache-2.0 OR MIT)  https://github.com/tauri-apps/cef-rs
   cef-dll-sys 158.1.1+158.0.7  (Apache-2.0 OR MIT)  https://github.com/tauri-apps/cef-rs
   include_dir 0.7.4  (MIT)  https://github.com/Michael-F-Bryan/include_dir
+
+==============================================================================
+7. Open blocklists and the Brisk blocked-sites list
+==============================================================================
+
+Open blocklists built into Brisk (brisk.dll)
+
+drugs.txt: the Block List Project "drugs" list (domains only).
+  https://github.com/blocklistproject/Lists
+  Repository licence: The Unlicense (public domain dedication). The list file's own header
+  says "License: MIT"; Brisk credits it under both: Copyright (c) The Block List Project
+  contributors. Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files, to deal in the software without
+  restriction, subject to including this notice. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT
+  WARRANTY OF ANY KIND.
+  Brisk downloads a fresh copy weekly into %LOCALAPPDATA%\Brisk\drugs.txt.
+
+ut1-sect.txt, ut1-agressif.txt, ut1-dangerous_material.txt, ut1-astrology.txt: the UT1
+  blacklists, Universite Toulouse Capitole (Fabrice Prigent), categories sect, agressif,
+  dangerous_material and astrology. https://dsi.ut-capitole.fr/blacklists/
+  Licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
+  https://creativecommons.org/licenses/by-sa/4.0/
+  UT1 lists fetched 2026-12-23. Changes: only domain names are kept (IP addresses dropped),
+  and Brisk removes sites of faith organisations listed in its ratings list, and the sites in
+  exceptions.txt, when it loads them.
+  These adapted lists are shared under the same licence.
+
+blocked-sites (data/blocked-sites.txt in the source): the Brisk blocked-sites list,
+  Copyright Brisk, licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

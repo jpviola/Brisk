@@ -117,7 +117,7 @@ impl FamilyRuntime {
                 crate::log("no blocklist snapshot found; only DNS filtering until the list downloads");
                 String::new()
             });
-        Self::load_with(data_dir, now_ms, &snapshot, built_in_categories())
+        Self::load_with(data_dir, now_ms, &snapshot, built_in_categories(data_dir))
     }
 
     #[cfg(test)]
@@ -314,6 +314,7 @@ impl FamilyRuntime {
                 FamilyChange::Remove { domain } => cfg.remove(&domain),
                 FamilyChange::SetAgeGroup { age_group } => cfg.set_age_group(age_group),
                 FamilyChange::SetSocial { site_id, on } => cfg.set_social(&site_id, on),
+                FamilyChange::SetKind { kind, on } => cfg.set_kind(kind, on),
             }
         }
         self.save();
@@ -360,6 +361,7 @@ impl FamilyRuntime {
                 }
             }
             crate::trust_runtime::update_if_due(&dir, crate::controller::now_ms());
+            crate::kind_lists::update_if_due(&dir, crate::controller::now_ms());
             std::thread::sleep(UPDATE_CHECK_EVERY);
         });
         if let Err(e) = spawned {
@@ -377,8 +379,8 @@ fn count_entries(text: &str) -> usize {
 }
 
 /// The social sites, chat-with-strangers and dating lists built into Brisk.
-pub fn built_in_categories() -> CategoryLists {
-    CategoryLists::parse(SOCIAL_LIST, STRANGERS_LIST, DATING_LIST)
+pub fn built_in_categories(data_dir: &Path) -> CategoryLists {
+    crate::kind_lists::build(data_dir, SOCIAL_LIST, STRANGERS_LIST, DATING_LIST)
 }
 
 fn snapshot_paths() -> Vec<PathBuf> {
@@ -623,7 +625,9 @@ mod tests {
     }
 
     fn cats() -> CategoryLists {
-        CategoryLists::parse("TikTok: tiktok.com\nReddit: reddit.com\n", "omegle.com\n", "tinder.com\n")
+        let mut c = CategoryLists::parse("TikTok: tiktok.com\nReddit: reddit.com\n", "omegle.com\n", "tinder.com\n");
+        c.kinds.add(brisk_core::family::kinds::Kind::Cults, &DomainSet::parse("cults.example"));
+        c
     }
 
     fn rt_with(name: &str, snapshot: &str) -> (FamilyRuntime, std::path::PathBuf) {
@@ -739,9 +743,11 @@ mod tests {
     #[test]
     fn category_lists_are_built_in() {
         // No loose files: deleting lists next to brisk.exe can't empty a category.
-        let c = built_in_categories();
+        let dir = temp_dir("builtin-cats");
+        let c = built_in_categories(&dir);
         assert!(c.social.len() >= 12, "social sites");
-        assert!(!c.strangers.is_empty() && !c.dating.is_empty());
+        use brisk_core::family::kinds::Kind;
+        assert!(!c.kinds.get(Kind::Strangers).is_empty() && !c.kinds.get(Kind::Dating).is_empty());
     }
 
     #[test]
@@ -752,5 +758,19 @@ mod tests {
         assert!(!forbidden_switch("start-url"));
         assert_eq!(strip_doh_features("Foo,DnsOverHttps,Bar<Trial"), "Foo,Bar<Trial");
         assert_eq!(strip_doh_features("DnsOverHttpsUpgrade"), "");
+    }
+
+    #[test]
+    fn set_kind_rebuilds_filter() {
+        use brisk_core::family::kinds::Kind;
+        let (mut rt, dir) = rt_with("setkind", "");
+        rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
+        assert!(is_blocked(&rt, "https://cults.example/", 0));
+        rt.apply_change(FamilyChange::SetKind { kind: Kind::Cults, on: true });
+        assert!(!is_blocked(&rt, "https://cults.example/", 0));
+        assert!(rt.view().kinds.iter().any(|k| k.id == Kind::Cults && k.on));
+        let again = FamilyRuntime::load_with(&dir, 0, "", cats());
+        assert!(!is_blocked(&again, "https://cults.example/", 0), "the switch is saved");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

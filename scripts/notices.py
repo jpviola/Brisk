@@ -216,7 +216,8 @@ def main():
            "",
            "Brisk includes the software listed below. Each part keeps its own licence.",
            "Contents: 1. Chromium Embedded Framework and Chromium  2. PDFium",
-           "3. The HaGeZi blocklist  4. Fonts  5. Interface libraries (npm)  6. Rust crates"]
+           "3. The HaGeZi blocklist  4. Fonts  5. Interface libraries (npm)  6. Rust crates",
+           "7. Open blocklists and the Brisk blocked-sites list"]
 
     out.append(section("1. Chromium Embedded Framework (CEF) and Chromium"))
     out.append("Brisk is built on CEF (https://bitbucket.org/chromiumembedded/cef), BSD-3-Clause:\n")
@@ -250,6 +251,9 @@ def main():
     out.append(section("6. Rust crates linked into brisk.exe"))
     out.append(package_list(rust) + "\n")
     out.append(texts_block(rust))
+
+    out.append(section("7. Open blocklists and the Brisk blocked-sites list"))
+    out.append((ROOT / "crates/brisk/assets/lists/open/NOTICE.txt").read_text(encoding="utf-8"))
 
     Path(args.out).write_text("\n".join(out).rstrip() + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote {args.out}: {len(rust)} Rust crates, {len(npm)} npm packages, "

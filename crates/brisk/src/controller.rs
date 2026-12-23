@@ -1011,6 +1011,6 @@ mod tests {
     #[test]
     fn block_page_url_carries_domain_and_reason() {
         assert_eq!(block_page_url("tiktok.com", BlockReason::Social), "brisk://blocked/?domain=tiktok.com&reason=social");
-        assert_eq!(block_page_url("a b&c", BlockReason::Adult), "brisk://blocked/?domain=a+b%26c&reason=adult");
+        assert_eq!(block_page_url("a b&c", BlockReason::Harmful(brisk_core::family::kinds::Kind::Porn)), "brisk://blocked/?domain=a+b%26c&reason=porn");
     }
 }

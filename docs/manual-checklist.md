@@ -114,7 +114,7 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | Address bar during setup | Typing `example.com` and Enter does nothing; the tab stays on setup | Pass |
 | Setup: child, PIN entered twice | The tab moves to `brisk://newtab/` | Pass |
 | Child visits `tiktok.com` | Block screen "Social media is turned off on this computer", the domain, then **Ask a parent**; log `family filter blocked tiktok.com` | Pass |
-| Each age group blocks what its card says | Teen: TikTok loads, `omegle.com` and `tinder.com` blocked ("This kind of site..."); Adult: only adult sites blocked | Not checked by eye yet (covered by `age_change_rebuilds_filter` and the config tests) |
+| Each age group blocks what its card says | Teen: TikTok loads, `omegle.com` and `tinder.com` blocked ("Chat with strangers is turned off...", "Dating sites are turned off..."); Adult: only the always-blocked kinds | Not checked by eye yet (covered by `age_change_rebuilds_filter` and the config tests) |
 | Ask a parent, right PIN, "For 1 hour" | The blocked site loads in the same tab | Not checked by eye yet |
 | Ask a parent, wrong PIN 5 times | "Too many tries. Try again in 5 minutes" | Not checked by eye yet (covered by `allow_with_wrong_pin_counts_toward_lockout`) |
 | Family page: switch Instagram on for a child | instagram.com loads without a restart; TikTok stays blocked | Not checked by eye yet (covered by `social_switch_rebuilds_filter`) |
@@ -323,3 +323,38 @@ search (`kp=1`), a blocked domain (block screen), YouTube Restricted Mode, Ctrl+
 Ctrl+Shift+T, find in page (1/41), and a restored `chrome://sandbox` tab refused in release —
 all Pass. Family PIN setup, the family page and the block screen's unlock button are not built
 (Task 16 is on hold for the school/education redesign).
+
+## Harmful sites (2026-12-23)
+
+Child age group unless a row says otherwise. Each row is for the owner to check on screen.
+
+| Check | Expected | Result |
+|---|---|---|
+| pornhub.com | "This site shows pornography" | Not checked by eye yet |
+| azmedicinalshop.com | "This site sells drugs" | Not checked by eye yet |
+| defcad.com | "This site sells weapons or explains making them" | Not checked by eye yet |
+| hamas.ps | "This site promotes terrorism" | Not checked by eye yet |
+| stormfront.org | "This site promotes hate" | Not checked by eye yet |
+| tinder.com | "Dating sites are turned off on this computer" | Not checked by eye yet |
+| omegle.com | "Chat with strangers is turned off on this computer" | Not checked by eye yet |
+| scientology.org | "Sites of cults and fanatical groups are turned off on this computer" | Not checked by eye yet |
+| osho.com | "Esoteric and new age sites are turned off on this computer" | Not checked by eye yet |
+| gaia.com | "Pseudo-science and paranormal sites are turned off on this computer" | Not checked by eye yet |
+| Teen: Family page, Kinds of sites, turn on "Cults and fanatical groups" | scientology.org loads; osho.com still blocked | Not checked by eye yet |
+| "Ask a parent" on azmedicinalshop.com, PIN, 1 hour | The page loads | Not checked by eye yet |
+| Family page: "Brisk's harmful-site lists" off | azmedicinalshop.com loads; gaia.com still blocked (child) | Not checked by eye yet |
+| Setup and Family pages | No "adult site" wording; the age cards list harmful sites | Not checked by eye yet |
+| `C:/brisk-build/brisk.log` at startup | `harmful lists:` lines with counts per kind and the faith sites dropped | See Performance below |
+
+### Performance (harmful sites, 2026-12-23)
+
+Optimised build made by hand into a scratch folder (as for Trust Layer Phase 1; deleted
+afterwards). Lists: drugs 26,033, weapons 38, terrorism 3, hate 268, dating 30, strangers 29,
+cults 145, esoteric 32, pseudoscience 5; faith sites dropped from open lists: 0.
+
+| Check | Target | Measured | Result |
+|---|---|---|---|
+| Warm start to the top bar's `ready`, optimised build, all lists | < 1 s | 546, 549, 487, 523 ms (4 runs) | Pass |
+| Building the kind lists at startup | part of the above | 28 to 39 ms optimised; 139 to 258 ms debug | Pass |
+| Same, debug bundle (for comparison) | recorded | 1714, 1854, 1906 ms | Recorded |
+| Weekly Brisk list download before the list is on `main` | logged, built-in list kept | `blocked-sites.txt download failed: http status: 404` | Expected |
