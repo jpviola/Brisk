@@ -164,6 +164,19 @@ Debug bundle, data folder moved aside so the run starts fresh (restored afterwar
 | A web page with `<a href="brisk-app:reminder/1">` | Clicking does nothing | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
 | Start menu | A "Brisk" entry exists (made on first start) | Not checked by eye yet |
 
+## Internal API requests (Lite)
+
+Test page `C:/brisk-build/manual/api-check.html`: a `fetch` GET of `brisk://draw/api/scene?id=1`, a
+no-cors `fetch` POST and a `navigator.sendBeacon` to `brisk://draw/api/save?id=1`, an `<img>` of
+`brisk://pdf/api/render?...`, and a `brisk-app:reminder/1` link. Open it with
+`brisk.exe --start-url=file:///C:/brisk-build/manual/api-check.html` (debug builds only).
+
+| Check | Expected | Result |
+|---|---|---|
+| Open the test page | `brisk.log` has an "api: refused" line for each request (403); the image shows as refused; nothing is stored | Not checked by eye yet (covered by `frame_check_wants_the_same_page`, `api_routes_stay_on_their_page`) |
+| Click the `brisk-app:` link | Nothing happens | Not checked by eye yet (covered by `brisk_app_links_cancelled`) |
+| The draw and PDF pages' own requests | Answered (checked with Tasks 10 and 13, which add the backends; until then their routes answer 404) | Not checked yet |
+
 ## Family filter: DNS
 
 Request filtering (Task 15) isn't wired yet here, so these checks see only the DNS layer.

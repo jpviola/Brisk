@@ -4,7 +4,7 @@
 use crate::protocol::UiMessage;
 use url::Url;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
     TopBar,
     NewTab,
@@ -139,6 +139,80 @@ pub fn content_navigation_allowed(to_url: &str, app_initiated: bool, debug_build
         };
     }
     true
+}
+
+/// What a picture uploaded to a PDF is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UploadKind {
+    Image,
+    Signature,
+}
+
+/// A `brisk://<page>/api/...` request: large data for one page, never over the bridge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiRoute {
+    /// GET brisk://draw/api/scene?id=N
+    DrawScene { id: i64 },
+    /// POST brisk://draw/api/save?id=N
+    DrawSave { id: i64 },
+    /// GET brisk://draw/api/thumb?id=N
+    DrawThumb { id: i64 },
+    /// POST brisk://draw/api/thumb?id=N
+    DrawThumbSave { id: i64 },
+    /// GET brisk://pdf/api/render?doc=D&page=P&width=W&rev=R (`width` clamped to 64â€“4096)
+    PdfRender { doc: u32, page: u32, width: u32, rev: u32 },
+    /// POST brisk://pdf/api/upload?doc=D&kind=image|signature
+    PdfUpload { doc: u32, kind: UploadKind },
+}
+
+/// Narrowest and widest rendered PDF page, in pixels.
+pub const RENDER_WIDTH: (u32, u32) = (64, 4096);
+
+/// Whether a URL is a brisk:// API request (any page, any path under `/api/`).
+pub fn is_api_url(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| u.scheme() == "brisk" && u.path().starts_with("/api/"))
+}
+
+/// The route for an API URL and HTTP method; `None` for anything malformed, on the wrong
+/// page or with the wrong method.
+pub fn api_route(url: &str, method: &str) -> Option<ApiRoute> {
+    let (parsed, (_, page, _)) = brisk_host(url)?;
+    let name = parsed.path().strip_prefix("/api/")?;
+    let get = method.eq_ignore_ascii_case("GET");
+    let post = method.eq_ignore_ascii_case("POST");
+    let params: Vec<(String, String)> = parsed.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let param = |key: &str| params.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    let id = || param("id")?.parse::<i64>().ok().filter(|id| *id > 0);
+    let num = |key: &str| param(key)?.parse::<u32>().ok();
+    match (page, name) {
+        (Page::Draw, "scene") if get => Some(ApiRoute::DrawScene { id: id()? }),
+        (Page::Draw, "save") if post => Some(ApiRoute::DrawSave { id: id()? }),
+        (Page::Draw, "thumb") if get => Some(ApiRoute::DrawThumb { id: id()? }),
+        (Page::Draw, "thumb") if post => Some(ApiRoute::DrawThumbSave { id: id()? }),
+        (Page::Pdf, "render") if get => Some(ApiRoute::PdfRender {
+            doc: num("doc")?,
+            page: num("page")?,
+            width: num("width")?.clamp(RENDER_WIDTH.0, RENDER_WIDTH.1),
+            rev: num("rev")?,
+        }),
+        (Page::Pdf, "upload") if post => Some(ApiRoute::PdfUpload {
+            doc: num("doc")?,
+            kind: match param("kind")? {
+                "image" => UploadKind::Image,
+                "signature" => UploadKind::Signature,
+                _ => return None,
+            },
+        }),
+        _ => None,
+    }
+}
+
+/// The page whose frames may make `route`'s request.
+pub fn api_page(route: &ApiRoute) -> Page {
+    match route {
+        ApiRoute::DrawScene { .. } | ApiRoute::DrawSave { .. } | ApiRoute::DrawThumb { .. } | ApiRoute::DrawThumbSave { .. } => Page::Draw,
+        ApiRoute::PdfRender { .. } | ApiRoute::PdfUpload { .. } => Page::Pdf,
+    }
 }
 
 #[cfg(test)]
@@ -362,5 +436,91 @@ mod tests {
         assert!(!content_navigation_allowed("chrome://settings", true, true));
         assert!(content_navigation_allowed("chrome://sandbox", true, true));
         assert!(!content_navigation_allowed("chrome://sandbox", true, false));
+    }
+
+    #[test]
+    fn api_routes_parse() {
+        let r = |url: &str, method: &str| api_route(url, method);
+        assert_eq!(r("brisk://draw/api/scene?id=1", "GET"), Some(ApiRoute::DrawScene { id: 1 }));
+        assert_eq!(r("brisk://draw/api/save?id=2", "POST"), Some(ApiRoute::DrawSave { id: 2 }));
+        assert_eq!(r("brisk://draw/api/thumb?id=3", "GET"), Some(ApiRoute::DrawThumb { id: 3 }));
+        assert_eq!(r("brisk://draw/api/thumb?id=4", "POST"), Some(ApiRoute::DrawThumbSave { id: 4 }));
+        assert_eq!(
+            r("brisk://pdf/api/render?doc=1&page=0&width=800&rev=2", "GET"),
+            Some(ApiRoute::PdfRender { doc: 1, page: 0, width: 800, rev: 2 })
+        );
+        assert_eq!(r("brisk://pdf/api/upload?doc=5&kind=image", "POST"), Some(ApiRoute::PdfUpload { doc: 5, kind: UploadKind::Image }));
+        assert_eq!(r("brisk://pdf/api/upload?doc=5&kind=signature", "POST"), Some(ApiRoute::PdfUpload { doc: 5, kind: UploadKind::Signature }));
+        // Parameter order doesn't matter; unknown extra parameters are ignored.
+        assert_eq!(r("brisk://pdf/api/render?rev=2&width=800&page=3&doc=1&x=y", "GET"), Some(ApiRoute::PdfRender { doc: 1, page: 3, width: 800, rev: 2 }));
+    }
+
+    #[test]
+    fn api_wrong_method_refused() {
+        assert_eq!(api_route("brisk://draw/api/scene?id=1", "POST"), None);
+        assert_eq!(api_route("brisk://draw/api/save?id=1", "GET"), None);
+        assert_eq!(api_route("brisk://pdf/api/render?doc=1&page=0&width=800&rev=0", "POST"), None);
+        assert_eq!(api_route("brisk://pdf/api/upload?doc=1&kind=image", "GET"), None);
+        assert_eq!(api_route("brisk://draw/api/scene?id=1", "PUT"), None);
+    }
+
+    #[test]
+    fn api_bad_params_refused() {
+        for url in [
+            "brisk://draw/api/scene",
+            "brisk://draw/api/scene?id=",
+            "brisk://draw/api/scene?id=abc",
+            "brisk://draw/api/scene?id=-1",
+            "brisk://draw/api/scene?id=0",
+            "brisk://draw/api/scene?id=99999999999999999999",
+            "brisk://pdf/api/render?doc=1&page=0&width=800",
+            "brisk://pdf/api/render?doc=-1&page=0&width=800&rev=0",
+            "brisk://pdf/api/upload?doc=1",
+            "brisk://pdf/api/upload?doc=1&kind=script",
+        ] {
+            let method = if url.contains("upload") { "POST" } else { "GET" };
+            assert_eq!(api_route(url, method), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn api_routes_stay_on_their_page() {
+        assert_eq!(api_route("brisk://pdf/api/scene?id=1", "GET"), None);
+        assert_eq!(api_route("brisk://draw/api/render?doc=1&page=0&width=800&rev=0", "GET"), None);
+        assert_eq!(api_route("brisk://newtab/api/scene?id=1", "GET"), None);
+        assert_eq!(api_route("https://draw/api/scene?id=1", "GET"), None);
+        assert_eq!(api_route("brisk://draw/api/scene/x?id=1", "GET"), None);
+        assert_eq!(api_route("brisk://draw/assets/scene?id=1", "GET"), None);
+    }
+
+    #[test]
+    fn api_width_clamped() {
+        let width = |w: &str| match api_route(&format!("brisk://pdf/api/render?doc=1&page=0&width={w}&rev=0"), "GET") {
+            Some(ApiRoute::PdfRender { width, .. }) => width,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(width("1"), 64);
+        assert_eq!(width("64"), 64);
+        assert_eq!(width("4096"), 4096);
+        assert_eq!(width("100000"), 4096);
+    }
+
+    #[test]
+    fn api_page_mapping() {
+        assert_eq!(api_page(&ApiRoute::DrawScene { id: 1 }), Page::Draw);
+        assert_eq!(api_page(&ApiRoute::DrawSave { id: 1 }), Page::Draw);
+        assert_eq!(api_page(&ApiRoute::DrawThumb { id: 1 }), Page::Draw);
+        assert_eq!(api_page(&ApiRoute::DrawThumbSave { id: 1 }), Page::Draw);
+        assert_eq!(api_page(&ApiRoute::PdfRender { doc: 1, page: 0, width: 64, rev: 0 }), Page::Pdf);
+        assert_eq!(api_page(&ApiRoute::PdfUpload { doc: 1, kind: UploadKind::Signature }), Page::Pdf);
+    }
+
+    #[test]
+    fn api_path_detected() {
+        assert!(is_api_url("brisk://draw/api/scene?id=1"));
+        assert!(is_api_url("brisk://pdf/api/whatever"));
+        assert!(!is_api_url("brisk://draw/"));
+        assert!(!is_api_url("brisk://draw/assets/api.js"));
+        assert!(!is_api_url("https://example.com/api/x"));
     }
 }

@@ -2,6 +2,7 @@
 //! bootstrap.exe (renamed brisk.exe) loads brisk.dll and calls RunWinMain for
 //! every process (browser, renderer, GPU, ...).
 
+mod api;
 mod app;
 mod bridge_browser;
 mod bridge_renderer;
