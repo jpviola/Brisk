@@ -9,9 +9,16 @@ import ptPtText from "./l10n/pt-PT.ftl?raw";
 import frText from "./l10n/fr.ftl?raw";
 import deText from "./l10n/de.ftl?raw";
 import itText from "./l10n/it.ftl?raw";
+import arText from "./l10n/ar.ftl?raw";
+import heText from "./l10n/he.ftl?raw";
+import zhHansText from "./l10n/zh-Hans.ftl?raw";
+import jaText from "./l10n/ja.ftl?raw";
+import koText from "./l10n/ko.ftl?raw";
 import statusText from "./l10n/status.txt?raw";
 
-export type LangCode = "en" | "es" | "es-AR" | "es-ES" | "pt-BR" | "pt-PT" | "fr" | "de" | "it";
+export type LangCode =
+  | "en" | "es" | "es-AR" | "es-ES" | "pt-BR" | "pt-PT" | "fr" | "de" | "it"
+  | "ar" | "he" | "zh-Hans" | "ja" | "ko";
 
 /** The selector's names, never translated. */
 export const LANG_NAMES: Record<LangCode, string> = {
@@ -24,6 +31,11 @@ export const LANG_NAMES: Record<LangCode, string> = {
   fr: "Français",
   de: "Deutsch",
   it: "Italiano",
+  ar: "العربية",
+  he: "עברית",
+  "zh-Hans": "中文（简体）",
+  ja: "日本語",
+  ko: "한국어",
 };
 
 const TEXTS: Record<LangCode, string> = {
@@ -36,6 +48,11 @@ const TEXTS: Record<LangCode, string> = {
   fr: frText,
   de: deText,
   it: itText,
+  ar: arText,
+  he: heText,
+  "zh-Hans": zhHansText,
+  ja: jaText,
+  ko: koText,
 };
 
 const CHAINS: Record<LangCode, LangCode[]> = {
@@ -48,6 +65,11 @@ const CHAINS: Record<LangCode, LangCode[]> = {
   fr: ["fr", "en"],
   de: ["de", "en"],
   it: ["it", "en"],
+  ar: ["ar", "en"],
+  he: ["he", "en"],
+  "zh-Hans": ["zh-Hans", "en"],
+  ja: ["ja", "en"],
+  ko: ["ko", "en"],
 };
 
 /** The locale dates and numbers are written in. */
@@ -61,6 +83,12 @@ const INTL_LOCALE: Record<LangCode, string> = {
   fr: "fr-FR",
   de: "de-DE",
   it: "it-IT",
+  // Latin digits in Arabic: a Claude call the Arabic reviewer may overrule.
+  ar: "ar-u-nu-latn",
+  he: "he-IL",
+  "zh-Hans": "zh-CN",
+  ja: "ja-JP",
+  ko: "ko-KR",
 };
 
 /** The codes on `<code> shipped` lines of a status file; comments and blank lines are ignored. */
