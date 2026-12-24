@@ -219,6 +219,43 @@ unreadable, and it has at least half as many sites as the built-in list. The rel
 script refuses to build until the list carries the line `# status: approved YYYY-MM-DD`, which
 the owner sets after reviewing it.
 
+## Languages
+
+Brisk speaks English, Spanish (Latin America), Spanish (Argentina, with voseo; also used in
+Uruguay and Paraguay) and Spanish (Spain).
+
+- **How it's chosen:** Brisk follows Windows' language (`es-AR`, `es-UY` and `es-PY` give
+  Argentina; `es-ES` gives Spain; any other Spanish gives Latin America; anything else gives
+  English). The first-run setup has a language list above its first question, and the top
+  bar's ⋯ menu has "Language…" with "Follow Windows" and the four languages. The choice is
+  `"language"` in `settings.json` (`null` = follow Windows); it needs no PIN.
+- **What follows it:** the top bar and setup relabel at once; other open Brisk pages switch
+  when next opened. Chromium's own menus and error pages, and the language sites are asked
+  for (`Accept-Language`), switch at the next start. With the default search, DuckDuckGo gets
+  the region of Windows' locale (`&kl=ar-es` in Argentina); a custom search address is never
+  changed, and the search sends only the query. The installer picks English or Spanish from
+  Windows' display language, and the portable copy carries `README-portable-es.txt`.
+- **Where the words are:** `ui/shared/l10n/en.ftl` (the source), `es.ftl` (the base), and
+  `es-AR.ftl` and `es-ES.ftl` holding only the lines that differ. Both the pages and the Rust
+  shell read these [Fluent](https://projectfluent.org/) files. The installer's own words are
+  in `installer/brisk-en.isl` and `brisk-es.isl` (Inno Setup's Spanish ships as it is).
+- **The owner's review:** run `python -I scripts/l10n_review.py <file>` for each of
+  `ui/shared/l10n/es.ftl`, `es-AR.ftl`, `es-ES.ftl`, `installer/brisk-es.isl` and
+  `installer/README-portable-es.txt`. It prints what changed since that file's last review
+  (or the whole file) and records a mark in `data/l10n-reviewed.txt`. The mark covers the
+  Spanish and the English it translates, so a later change to either needs a new review;
+  saving in Notepad without changing a word keeps it. `python -I scripts/l10n_review.py
+  --check` lists what still needs review, and the release bundle script refuses to build until
+  every mark is current. Until the three `.ftl` files are marked, Brisk logs "l10n: this
+  build's Spanish is not reviewed yet" when it starts in Spanish.
+- **Adding a language:** add `<code>.ftl` next to `en.ftl` with every message (variables keep
+  their English names; plurals use selectors), add the code to `Lang` in
+  `crates/brisk-core/src/l10n.rs` and to `ui/shared/l10n.ts` (selector name, fallback chain,
+  date locale) with its Windows, Chromium, `Accept-Language` and search mappings, add a
+  `:lang()` font entry in `ui/shared/brand.css` if it needs other fonts, and an installer
+  language in `installer/brisk.iss`. Right-to-left languages also turn Fluent's isolation marks
+  back on; the styles already use logical directions and `flip-rtl` icons.
+
 ## Licence
 
 Brisk is free software under the GNU General Public License, version 3 or (at your option) any

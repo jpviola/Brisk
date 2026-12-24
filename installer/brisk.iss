@@ -42,14 +42,21 @@ OutputBaseFilename=Brisk-Setup-{#AppVersion}
 Compression={#Compression}
 SolidCompression=yes
 WizardStyle=modern
+; English or Spanish from Windows' display language; the language list only when neither fits.
+ShowLanguageDialog=auto
 ; Restart Manager closes Brisk, also in other Windows accounts, before files are replaced.
 ; force: Brisk waits for the installer to finish, so it must be closed even if it doesn't answer.
 CloseApplications=force
 ; [Run] starts Brisk again as the person who was using it.
 RestartApplications=no
 
+[Languages]
+; Inno Setup's own words as they ship, plus Brisk's few (brisk-en.isl, brisk-es.isl).
+Name: "english"; MessagesFile: "compiler:Default.isl,brisk-en.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl,brisk-es.isl"
+
 [Tasks]
-Name: "desktopicon"; Description: "Add a desktop shortcut"
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -60,4 +67,4 @@ Name: "{autodesktop}\Brisk"; Filename: "{app}\brisk.exe"; AppUserModelID: "Brisk
 
 [Run]
 ; runasoriginaluser: never as the administrator who approved the install.
-Filename: "{app}\brisk.exe"; Description: "Start Brisk"; Flags: nowait postinstall runasoriginaluser
+Filename: "{app}\brisk.exe"; Description: "{cm:StartBrisk}"; Flags: nowait postinstall runasoriginaluser

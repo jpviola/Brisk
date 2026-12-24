@@ -419,3 +419,28 @@ runs used their own data folder:
 | The weekly update, first start | lists downloaded, applied at the next start | All three downloaded and kept; the next start rebuilt from them | Pass |
 | Memory added by Shield (a small program loading the same engine, against one that doesn't) | about 40 MB or less | +6.5 MB with the saved engine; +7.7 MB after a rebuild (peak working set 32 MB during the 0.2 s build) | Pass |
 | Browser process private memory with Shield | recorded | 70–77 MB (5 runs) | Recorded |
+
+## Languages (2026-12-23)
+
+Each row is for the owner to check on screen. Until `python -I scripts/l10n_review.py --check`
+passes, the Spanish is a draft for that review.
+
+| Check | Expected | Result |
+|---|---|---|
+| First run on a Windows set to Spanish (Argentina) | Setup in Argentine Spanish ("Elegí el PIN del adulto responsable"); the language list above "¿Quién usa esta computadora?" shows "Español (Argentina)" | Not checked by eye yet |
+| ⋯ menu → Idioma… → "Español (España)", with a PDF open in the PDF tools | The top bar relabels at once ("Añadir Brisk al escritorio"); the menu stays open; the PDF keeps its pages and unsaved changes | Not checked by eye yet |
+| After a restart in Spanish | Chromium's right-click menu and an error page (for example a site that doesn't exist) are in Spanish | Not checked by eye yet |
+| A search from the address bar on a Windows set to Spanish (Argentina) | DuckDuckGo shows Argentine results (the address has `&kl=ar-es` and `&kp=1`) | Not checked by eye yet |
+| Longest Spanish labels | Nothing cut or overlapping in the ⋯ menu, the PIN pads (top bar, block screen, Family page), the Family page's switches and the PDF toolbar | Not checked by eye yet |
+| Every page in English after the logical-CSS change (top bar, ⋯ menu, Lens card, side panel, PDF tools, drawings, setup, Family page) | Looks exactly as before: back and forward arrows, the overdue reminders' coloured edge, the PDF busy note and the drawing status centred at the bottom | Not checked by eye yet |
+| The installer on a Windows set to Spanish | Inno Setup's pages in Spanish, "Crear un acceso directo en el escritorio" and "Iniciar Brisk" | Not checked by eye yet |
+| The portable copy's folder | `README-portable-es.txt` next to `README-portable.txt`, reading correctly in Notepad | Not checked by eye yet |
+
+Measured on an optimised portable build in a scratch folder (deleted afterwards), so the
+runs used their own data folder:
+
+| Check | Target | Measured | Result |
+|---|---|---|---|
+| Warm start to the top bar's `ready` | < 1 s | 569, 581, 587, 535 ms (4 runs: the first in English, the others after a pick of "Español (Argentina)" in setup); 593 ms on the very first start with a fresh data folder | Pass |
+| A language picked in setup | saved, and the next start uses it | `"language": "es-AR"` in the copy's `settings.json`; the next start logged `l10n: es-AR (Windows "en-GB", chosen Some("es-AR"))` | Pass |
+| An untouched first start on an English Windows | stays English, saves no language | `l10n: en (Windows "en-GB", chosen None)`; no `settings.json` written | Pass |
