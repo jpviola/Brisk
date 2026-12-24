@@ -379,41 +379,87 @@ mod catalog_tests {
         }
     }
 
-    fn files() -> [(&'static str, &'static str); 4] {
-        [("en", EN_FTL), ("es", ES_FTL), ("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)]
+    /// Variant catalogues and the catalogue they hold differences from; every other file is complete.
+    const VARIANT_BASE: [(&str, &str); 3] = [("es-AR", "es"), ("es-ES", "es"), ("pt-PT", "pt-BR")];
+    /// Catalogues whose language `Lang` doesn't have yet (Task 6 of the Batch 1 plan empties this).
+    const PENDING: &[&str] = &["pt-BR", "pt-PT", "fr", "de", "it"];
+
+    /// Every `*.ftl` in ui/shared/l10n, as (code, text), read at test time so a new file is covered.
+    fn catalogue_files() -> Vec<(String, String)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/shared/l10n");
+        let mut found: Vec<(String, String)> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                (path.extension()? == "ftl").then(|| {
+                    let code = path.file_stem().unwrap().to_string_lossy().into_owned();
+                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                    (code, text)
+                })
+            })
+            .collect();
+        found.sort();
+        assert!(found.len() >= 4, "found only {found:?}");
+        found
+    }
+
+    fn base_of(code: &str) -> Option<&'static str> {
+        VARIANT_BASE.iter().find(|(v, _)| *v == code).map(|(_, b)| *b)
     }
 
     #[test]
     fn every_file_parses() {
-        for (code, text) in files() {
-            assert!(FluentResource::try_new(text.to_string()).is_ok(), "{code}.ftl has Fluent errors");
+        for (code, text) in catalogue_files() {
+            assert!(FluentResource::try_new(text).is_ok(), "{code}.ftl has Fluent errors");
         }
     }
 
     #[test]
-    fn base_spanish_has_every_english_message() {
+    fn every_complete_catalogue_has_every_english_message() {
         let en = messages(EN_FTL);
-        let es = messages(ES_FTL);
-        let missing: Vec<_> = en.keys().filter(|k| !es.contains_key(*k)).collect();
-        assert!(missing.is_empty(), "es.ftl lacks {missing:?}");
         assert!(en.contains_key("lang-menu") && en.contains_key("restart-chromium"));
+        for (code, text) in catalogue_files().iter().filter(|(c, _)| base_of(c).is_none()) {
+            let have = messages(text);
+            let missing: Vec<_> = en.keys().filter(|k| !have.contains_key(*k)).collect();
+            assert!(missing.is_empty(), "{code}.ftl lacks {missing:?}");
+        }
     }
 
     #[test]
-    fn variants_only_override_base_messages() {
-        let es = messages(ES_FTL);
-        for (code, text) in [("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)] {
+    fn complete_catalogues_have_no_extra_messages() {
+        let en = messages(EN_FTL);
+        for (code, text) in catalogue_files().iter().filter(|(c, _)| base_of(c).is_none()) {
+            let extra: Vec<_> = messages(text).into_keys().filter(|k| !en.contains_key(k)).collect();
+            assert!(extra.is_empty(), "{code}.ftl has {extra:?}, which en.ftl lacks");
+        }
+    }
+
+    #[test]
+    fn variants_only_override_their_base() {
+        let files = catalogue_files();
+        for (code, text) in &files {
+            let Some(base) = base_of(code) else { continue };
+            let base_text = &files.iter().find(|(c, _)| c == base).unwrap_or_else(|| panic!("{code}.ftl without {base}.ftl")).1;
+            let base_ids = messages(base_text);
             for id in messages(text).keys() {
-                assert!(es.contains_key(id), "{code}.ftl has {id}, which es.ftl lacks");
+                assert!(base_ids.contains_key(id), "{code}.ftl has {id}, which {base}.ftl lacks");
             }
+        }
+    }
+
+    #[test]
+    fn every_catalogue_file_is_a_known_language() {
+        for (code, _) in catalogue_files() {
+            let known = code == "en" || Lang::ALL.iter().any(|l| l.code() == code) || PENDING.contains(&code.as_str());
+            assert!(known, "{code}.ftl is not a language Brisk knows");
         }
     }
 
     #[test]
     fn translations_use_the_english_variables() {
         let en = messages(EN_FTL);
-        for (code, text) in files() {
-            for (id, vars) in messages(text) {
+        for (code, text) in catalogue_files() {
+            for (id, vars) in messages(&text) {
                 if let Some(en_vars) = en.get(&id) {
                     assert_eq!(&vars, en_vars, "{code}.ftl {id} variables");
                 }
@@ -423,8 +469,8 @@ mod catalog_tests {
 
     #[test]
     fn no_parenthesised_plurals() {
-        for (_, text) in files() {
-            messages(text); // asserts inside
+        for (_, text) in catalogue_files() {
+            messages(&text); // asserts inside
         }
         let r = std::panic::catch_unwind(|| messages("x = file(s)"));
         assert!(r.is_err(), "the check itself catches (s)");

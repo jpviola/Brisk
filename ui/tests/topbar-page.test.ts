@@ -65,7 +65,7 @@ test("language_item_sends_set_language", () => {
     { type: "setLanguage", lang: "es-AR" },
     { type: "setLanguage", lang: null },
   ]);
-  expect($("#menu").textContent).toContain("⟦Chromium's menus change when Brisk restarts.⟧");
+  expect($("#menu").textContent).toMatch(/⟦Chromium's menus change when Brisk restarts\.~+⟧/);
 });
 
 test("switching_language_relabels_open_pin_pad", () => {

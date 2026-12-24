@@ -129,7 +129,7 @@ test("pdf_tools_are_localized", () => {
   // An unsaved change, so Close asks first.
   p.receive({ type: "pdfChanged", info: { ...INFO, rev: 1 } });
   root.querySelector<HTMLButtonElement>('button[data-action="close"]')!.click();
-  expect(root.querySelector('button[data-action="close"]')!.textContent).toBe("⟦Close without saving?⟧");
+  expect(root.querySelector('button[data-action="close"]')!.textContent).toMatch(/^⟦Close without saving\?~+⟧$/);
   p.receive({ type: "pdfPasswordNeeded", name: "locked.pdf", retry: true });
   p.receive({ type: "pdfCompressed", before: 2_000_000, after: 1_000_000, fileName: "small.pdf" });
   expectLocalized(root);

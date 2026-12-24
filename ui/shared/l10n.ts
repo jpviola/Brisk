@@ -71,7 +71,8 @@ export function t(id: string, args?: Record<string, string | number>): string {
     const errors: Error[] = [];
     const text = bundle.formatPattern(message.value, args as Record<string, FluentVariable> | undefined, errors);
     if (!text) continue;
-    return pseudo ? `⟦${text}⟧` : text;
+    // Pseudo text runs about 40% longer, like German or French, so cramped layouts show in tests.
+    return pseudo ? `⟦${text}${"~".repeat(Math.ceil(text.length * 0.4))}⟧` : text;
   }
   return id;
 }

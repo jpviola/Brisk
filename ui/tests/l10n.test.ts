@@ -33,9 +33,9 @@ test("t never returns empty: an unknown id returns the id", () => {
   expect(t("no-such-message")).toBe("no-such-message");
 });
 
-test("pseudo mode wraps the English text", () => {
+test("pseudo mode wraps and lengthens the English text", () => {
   initL10n("x-pseudo");
-  expect(t("lang-menu")).toBe("⟦Language…⟧");
+  expect(t("lang-menu")).toBe("⟦Language…~~~~⟧");
 });
 
 test("setLang rebuilds and notifies subscribers until they unsubscribe", () => {
