@@ -1,6 +1,6 @@
 //! settings.json: search engine and sleep timeout, with safe defaults.
 
-use crate::l10n::{lang_for_windows, Lang};
+use crate::l10n::{lang_for_windows, search_region, with_search_region, Lang};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -44,6 +44,11 @@ impl Settings {
     /// otherwise the one that follows the Windows locale.
     pub fn lang(&self, windows_locale: &str) -> Lang {
         self.language.as_deref().and_then(Lang::from_code).unwrap_or_else(|| lang_for_windows(windows_locale))
+    }
+
+    /// The search template in use: the default one gets the Windows locale's region.
+    pub fn search_template_for(&self, windows_locale: &str) -> String {
+        with_search_region(&self.search_template, DEFAULT_TEMPLATE, search_region(windows_locale))
     }
 
     /// Writes atomically: a temporary file, then a rename.
@@ -132,5 +137,14 @@ mod tests {
         let p = dir.path().join("settings.json");
         std::fs::write(&p, r#"{"language":"es-ES"}"#).unwrap();
         assert_eq!(Settings::load(&p).lang("es-AR"), Lang::EsEs);
+    }
+
+    #[test]
+    fn search_uses_the_windows_region() {
+        let s = Settings::default();
+        assert_eq!(s.search_template_for("es-AR"), "https://duckduckgo.com/?q={query}&kp=1&kl=ar-es");
+        assert_eq!(s.search_template_for(""), "https://duckduckgo.com/?q={query}&kp=1&kl=wt-wt");
+        let custom = Settings { search_template: "https://s.test/?q={query}".into(), ..Settings::default() };
+        assert_eq!(custom.search_template_for("es-AR"), "https://s.test/?q={query}");
     }
 }

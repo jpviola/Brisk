@@ -51,19 +51,9 @@ impl Kind {
         Kind::SWITCHES.contains(&self)
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Kind::Porn => "Pornography",
-            Kind::Drugs => "Drug sales",
-            Kind::Weapons => "Weapons sales",
-            Kind::Terrorism => "Terrorism",
-            Kind::Hate => "Hate",
-            Kind::Dating => "Dating",
-            Kind::Strangers => "Chat with strangers",
-            Kind::Cults => "Cults and fanatical groups",
-            Kind::Esoteric => "Esoteric and new age",
-            Kind::Pseudoscience => "Pseudo-science and paranormal",
-        }
+    /// The Family page's name for the kind, from the `rust-kind-<id>` message.
+    pub fn label(self, words: &crate::l10n::Catalog) -> String {
+        words.t(&format!("rust-kind-{}", self.id()), &[])
     }
 
     /// Whether the kind is allowed when no parent has chosen: switch kinds only for adults,
@@ -124,10 +114,21 @@ mod tests {
 
     #[test]
     fn labels() {
-        assert_eq!(Kind::Strangers.label(), "Chat with strangers");
-        assert_eq!(Kind::Cults.label(), "Cults and fanatical groups");
-        assert_eq!(Kind::Esoteric.label(), "Esoteric and new age");
-        assert_eq!(Kind::Pseudoscience.label(), "Pseudo-science and paranormal");
+        let en = crate::l10n::Catalog::new(crate::l10n::Lang::En);
+        assert_eq!(Kind::Strangers.label(&en), "Chat with strangers");
+        assert_eq!(Kind::Cults.label(&en), "Cults and fanatical groups");
+        assert_eq!(Kind::Esoteric.label(&en), "Esoteric and new age");
+        assert_eq!(Kind::Pseudoscience.label(&en), "Pseudo-science and paranormal");
+    }
+
+    #[test]
+    fn kind_labels_follow_the_language() {
+        let es = crate::l10n::Catalog::new(crate::l10n::Lang::Es);
+        assert_eq!(Kind::Strangers.label(&es), "Chat con desconocidos");
+        assert_eq!(Kind::Porn.label(&es), "Pornografía");
+        for k in Kind::ALWAYS.into_iter().chain(Kind::SWITCHES) {
+            assert!(!k.label(&es).starts_with("rust-"), "{k:?} has no message");
+        }
     }
 
     #[test]

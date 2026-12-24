@@ -146,18 +146,22 @@ impl Store {
 }
 
 /// The export file's name: `Brisk notes YYYY-MM-DD.md` (or `.txt`), dated in UTC.
-pub fn export_file_name(format: ExportFormat, now_ms: u64) -> String {
+pub fn export_file_name(format: ExportFormat, now_ms: u64, words: &crate::l10n::Catalog) -> String {
     let ext = match format {
         ExportFormat::Md => "md",
         ExportFormat::Txt => "txt",
     };
-    format!("Brisk notes {}.{ext}", crate::family::config::day_string(now_ms))
+    let date = crate::family::config::day_string(now_ms);
+    let name = words.t("rust-notes-export-file", &[("date", crate::l10n::Arg::Str(&date))]);
+    format!("{}.{ext}", crate::files::safe_file_name(&name))
 }
 
 /// Every note as one document, grouped under its page in the order given.
-pub fn export_notes(notes: &[Note], format: ExportFormat) -> String {
+pub fn export_notes(notes: &[Note], format: ExportFormat, words: &crate::l10n::Catalog) -> String {
     let md = format == ExportFormat::Md;
-    let mut out = String::from(if md { "# Brisk notes\n" } else { "Brisk notes\n" });
+    let title = words.t("rust-notes-export-title", &[]);
+    let unattached = words.t("rust-notes-unattached", &[]);
+    let mut out = if md { format!("# {title}\n") } else { format!("{title}\n") };
     for n in notes {
         out.push('\n');
         match (&n.page_url, md) {
@@ -171,8 +175,8 @@ pub fn export_notes(notes: &[Note], format: ExportFormat) -> String {
                 }
                 out.push_str(&format!("{url}\n"));
             }
-            (None, true) => out.push_str("## Not tied to a page\n"),
-            (None, false) => out.push_str("Not tied to a page\n"),
+            (None, true) => out.push_str(&format!("## {unattached}\n")),
+            (None, false) => out.push_str(&format!("{unattached}\n")),
         }
         if !md {
             out.push_str("----\n");
@@ -305,15 +309,16 @@ mod tests {
         s.save_note(None, Some(&page("https://a.test/", "Page A")), "line one\nline two", 1).unwrap();
         s.save_note(None, None, "loose", 2).unwrap();
         let notes = s.all_notes();
-        let md = export_notes(&notes, ExportFormat::Md);
+        let md = export_notes(&notes, ExportFormat::Md, &crate::l10n::Catalog::new(crate::l10n::Lang::En));
         assert!(md.starts_with("# Brisk notes\n"), "{md}");
         assert!(md.contains("## [Page A](https://a.test/)\n"), "{md}");
         assert!(md.contains("## Not tied to a page\n"), "{md}");
         assert!(md.contains("line one\nline two"), "{md}");
-        let txt = export_notes(&notes, ExportFormat::Txt);
+        let txt = export_notes(&notes, ExportFormat::Txt, &crate::l10n::Catalog::new(crate::l10n::Lang::En));
         assert!(txt.contains("Page A\nhttps://a.test/\n"), "{txt}");
         assert!(!txt.contains("##"), "{txt}");
-        assert_eq!(export_file_name(ExportFormat::Md, 0), "Brisk notes 1970-01-01.md");
-        assert_eq!(export_file_name(ExportFormat::Txt, 86_400_000), "Brisk notes 1970-01-02.txt");
+        assert_eq!(export_file_name(ExportFormat::Md, 0, &crate::l10n::Catalog::new(crate::l10n::Lang::En)), "Brisk notes 1970-01-01.md");
+        assert_eq!(export_file_name(ExportFormat::Txt, 86_400_000, &crate::l10n::Catalog::new(crate::l10n::Lang::En)), "Brisk notes 1970-01-02.txt");
+        assert_eq!(export_file_name(ExportFormat::Md, 0, &crate::l10n::Catalog::new(crate::l10n::Lang::EsAr)), "Notas de Brisk 1970-01-01.md");
     }
 }

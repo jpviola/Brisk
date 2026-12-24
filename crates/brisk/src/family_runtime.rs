@@ -225,7 +225,7 @@ impl FamilyRuntime {
 
     /// The family page's view of the settings (no PIN hash).
     pub fn view(&self) -> FamilyView {
-        FamilyView::new(&self.config.lock().unwrap(), &self.categories)
+        crate::l10n_runtime::with(|w| FamilyView::new(&self.config.lock().unwrap(), &self.categories, w))
     }
 
     /// Checks the PIN against the lockout guard and records the attempt (saved).

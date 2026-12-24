@@ -1,5 +1,6 @@
 //! Messages between the interface pages (TypeScript) and Rust, as JSON.
 
+use crate::l10n::Catalog;
 use crate::family::ages::{AgeGroup, CategoryLists};
 use crate::family::config::{DnsChoice, FamilyConfig};
 use crate::family::kinds::Kind;
@@ -112,6 +113,8 @@ pub enum UiMessage {
     DeleteDrawing { id: i64 },
     /// Top bar: edit the PDF the active tab shows (the tab must be marked `is_pdf`).
     EditPdf,
+    /// Top bar ⋯ menu or setup: the interface language (`None` follows Windows).
+    SetLanguage { lang: Option<String> },
     /// PDF page: loaded. Rust closes the documents an earlier load of this page left open
     /// and hands over a file waiting from Edit PDF.
     PdfReady,
@@ -224,10 +227,10 @@ pub struct SocialView {
 }
 
 impl FamilyView {
-    pub fn new(c: &FamilyConfig, cats: &CategoryLists) -> Self {
+    pub fn new(c: &FamilyConfig, cats: &CategoryLists, words: &Catalog) -> Self {
         FamilyView {
             age_group: c.age_group,
-            kinds: Kind::SWITCHES.into_iter().map(|k| KindView { id: k, label: k.label().to_string(), on: c.kind_on(k) }).collect(),
+            kinds: Kind::SWITCHES.into_iter().map(|k| KindView { id: k, label: k.label(words), on: c.kind_on(k) }).collect(),
             social: cats
                 .social
                 .iter()
@@ -310,6 +313,9 @@ pub enum RustMessage {
     UpdateInstalling,
     /// To the top bar: the download or its check failed.
     UpdateFailed,
+    /// To the top bar (on ready and after a change) and to the page that changed it: the
+    /// language in use and the stored choice (`None` follows Windows).
+    Language { lang: String, choice: Option<String> },
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -379,7 +385,7 @@ mod tests {
         cfg.pin = Some(crate::family::pin::hash_pin("1234", [0; 16]));
         let json = serde_json::to_value(RustMessage::FamilyUnlocked {
             token: "t".into(),
-            view: FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default()),
+            view: FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default(), &Catalog::new(crate::l10n::Lang::En)),
         })
         .unwrap();
         assert_eq!(json["type"], "familyUnlocked");
@@ -521,7 +527,7 @@ mod tests {
         cfg.set_age_group(AgeGroup::Child);
         cfg.set_social("instagram.com", true);
         let cats = CategoryLists::parse("TikTok: tiktok.com\nInstagram: instagram.com\n", "", "");
-        let json = serde_json::to_value(FamilyView::new(&cfg, &cats)).unwrap();
+        let json = serde_json::to_value(FamilyView::new(&cfg, &cats, &Catalog::new(crate::l10n::Lang::En))).unwrap();
         assert_eq!(json["ageGroup"], "child");
         assert_eq!(json["social"][0]["id"], "tiktok.com");
         assert_eq!(json["social"][0]["label"], "TikTok");
@@ -595,7 +601,7 @@ mod tests {
     fn family_view_lists_five_kinds() {
         let mut c = FamilyConfig::default();
         c.set_age_group(AgeGroup::Child);
-        let v = FamilyView::new(&c, &CategoryLists::default());
+        let v = FamilyView::new(&c, &CategoryLists::default(), &Catalog::new(crate::l10n::Lang::En));
         let ids: Vec<&str> = v.kinds.iter().map(|k| k.id.id()).collect();
         assert_eq!(ids, ["dating", "strangers", "cults", "esoteric", "pseudoscience"]);
         assert!(v.kinds.iter().all(|k| !k.on));
@@ -638,8 +644,22 @@ mod tests {
         );
         assert_eq!(serde_json::to_value(RustMessage::AdsAllowed).unwrap(), serde_json::json!({"type":"adsAllowed"}));
         let cfg = crate::family::config::FamilyConfig { ads_allowed: vec!["elpais.com".into()], ..Default::default() };
-        let view = serde_json::to_value(FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default())).unwrap();
+        let view = serde_json::to_value(FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default(), &Catalog::new(crate::l10n::Lang::En))).unwrap();
         assert_eq!(view["shieldOn"], true);
         assert_eq!(view["adsAllowed"], serde_json::json!(["elpais.com"]));
+    }
+
+    #[test]
+    fn set_language_parses() {
+        assert_eq!(parse_ui_message(r#"{"type":"setLanguage","lang":"es-AR"}"#), Some(UiMessage::SetLanguage { lang: Some("es-AR".into()) }));
+        assert_eq!(parse_ui_message(r#"{"type":"setLanguage","lang":null}"#), Some(UiMessage::SetLanguage { lang: None }));
+    }
+
+    #[test]
+    fn language_message_serialises() {
+        let json = serde_json::to_string(&RustMessage::Language { lang: "es-AR".into(), choice: None }).unwrap();
+        assert_eq!(json, r#"{"type":"language","lang":"es-AR","choice":null}"#);
+        let json = serde_json::to_string(&RustMessage::Language { lang: "es-ES".into(), choice: Some("es-ES".into()) }).unwrap();
+        assert_eq!(json, r#"{"type":"language","lang":"es-ES","choice":"es-ES"}"#);
     }
 }

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 pub use edit::{FieldKind, FormField, MAX_UPLOAD_BYTES};
-pub use ops::{split_ranges, NumberPosition, PdfCommand};
+pub use ops::{split_ranges, NumberPosition, PdfCommand, RangeError};
 
 /// Files larger than this are refused before any byte is read.
 pub const MAX_FILE_BYTES: u64 = 500 * 1024 * 1024;

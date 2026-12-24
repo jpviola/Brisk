@@ -58,7 +58,7 @@ pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
         Page::Draw => is_draw_message(msg),
         Page::Pdf => is_pdf_message(msg),
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. } | UiMessage::HideToolsHint),
-        Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
+        Page::Setup => matches!(msg, UiMessage::SetPin { .. } | UiMessage::SetLanguage { .. }),
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
         Page::Blocked => matches!(msg, UiMessage::AllowDomain { .. }),
     }
@@ -741,6 +741,17 @@ mod tests {
         assert!(message_allowed(Page::TopBar, &m));
         for page in [Page::NewTab, Page::Panel, Page::Draw, Page::Pdf, Page::Setup, Page::Family, Page::Blocked] {
             assert!(!message_allowed(page, &m), "{page:?}");
+        }
+    }
+
+    #[test]
+    fn set_language_only_from_top_bar_and_setup() {
+        let msg = UiMessage::SetLanguage { lang: Some("es".into()) };
+        for page in [Page::TopBar, Page::Setup] {
+            assert!(message_allowed(page, &msg), "{page:?}");
+        }
+        for page in [Page::NewTab, Page::Blocked, Page::Family, Page::Panel, Page::Draw, Page::Pdf] {
+            assert!(!message_allowed(page, &msg), "{page:?}");
         }
     }
 }

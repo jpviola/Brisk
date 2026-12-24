@@ -12,6 +12,7 @@ use brisk_core::protocol::{open_url_allowed, PanelTool, RustMessage, Tool, UiMes
 use brisk_core::settings::Settings;
 use brisk_core::debounce::Debouncer;
 use brisk_core::storage::{Session, SessionTab, Store};
+use brisk_core::l10n::Lang;
 use brisk_core::suggest::suggest;
 use brisk_core::tabs::{CloseResult, Tab, TabId, TabModel};
 use brisk_core::tools::notes::{export_file_name, export_notes};
@@ -226,7 +227,7 @@ impl Controller {
         if let ReminderError::Db(detail) = &e {
             crate::log(&format!("reminder not saved: {detail}"));
         }
-        send_to_ui(from, &RustMessage::ReminderRefused { reason: e.message().to_string() });
+        send_to_ui(from, &RustMessage::ReminderRefused { reason: crate::l10n_runtime::with(|w| e.message(w)) });
     }
 
     /// Writes the session now (window closing).
@@ -315,6 +316,7 @@ impl Controller {
                 crate::log(&format!("ui ready after {ms} ms"));
                 self.push_state();
                 self.push_panel_state();
+                self.send(&self.language_message());
                 self.send_badge(true);
                 crate::updater::offer();
             }
@@ -409,12 +411,12 @@ impl Controller {
             }
             UiMessage::ExportNotes { format } => {
                 let now = now_ms();
-                let body = export_notes(&self.store.all_notes(), format);
+                let body = crate::l10n_runtime::with(|w| export_notes(&self.store.all_notes(), format, w));
                 let Some(dir) = dirs::download_dir() else {
                     crate::log("export: no Downloads folder");
                     return;
                 };
-                let path = brisk_core::files::unique_path(&dir, &export_file_name(format, now));
+                let path = brisk_core::files::unique_path(&dir, &crate::l10n_runtime::with(|w| export_file_name(format, now, w)));
                 match std::fs::write(&path, body) {
                     Ok(()) => {
                         let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -518,12 +520,23 @@ impl Controller {
                     self.new_tab(Some(&url));
                 }
             }
+            UiMessage::SetLanguage { lang } => {
+                // An unknown code counts as "follow Windows".
+                let choice = lang.as_deref().and_then(Lang::from_code);
+                let now = crate::l10n_runtime::set(choice);
+                self.settings.borrow_mut().language = choice.map(|l| l.code().to_string());
+                self.save_settings();
+                crate::log(&format!("l10n: switched to {} (chosen {:?})", now.code(), choice.map(Lang::code)));
+                let msg = self.language_message();
+                self.send(&msg);
+                if self.window().and_then(|w| w.ui_browser()).map(|b| b.identifier()) != Some(from.identifier()) {
+                    send_to_ui(from, &msg);
+                }
+                self.push_state();
+            }
             UiMessage::HideToolsHint => {
                 self.settings.borrow_mut().tools_hint_shown = true;
-                let path = crate::data_dir().join("settings.json");
-                if let Err(e) = self.settings.borrow().save(&path) {
-                    crate::log(&format!("can't save settings: {e}"));
-                }
+                self.save_settings();
             }
             UiMessage::Navigate { input } => {
                 // From a new-tab page, navigate that page's own tab.
@@ -669,10 +682,10 @@ impl Controller {
             crate::log(&format!("search_history failed: {e}"));
             Vec::new()
         });
-        let template = self.settings.borrow().search_template.clone();
+        let template = self.search_template();
         let items = {
             let m = self.model.borrow();
-            suggest(&text, m.tabs(), &history, &template)
+            crate::l10n_runtime::with(|w| suggest(&text, m.tabs(), &history, &template, w))
         };
         self.send(&RustMessage::Suggestions { text, items });
     }
@@ -870,7 +883,7 @@ impl Controller {
     }
 
     fn navigate(&self, id: TabId, input: &str) {
-        let template = self.settings.borrow().search_template.clone();
+        let template = self.search_template();
         let Some(url) = resolve(input, &template) else { return };
         if let Some(w) = self.window() {
             w.load(id, &url);
@@ -1001,6 +1014,24 @@ impl Controller {
     /// Keeps the history title in step once the page reports it.
     pub fn record_title(&self, url: &str, title: &str) {
         let _ = self.store.update_title(url, title);
+    }
+
+    fn save_settings(&self) {
+        let path = crate::data_dir().join("settings.json");
+        if let Err(e) = self.settings.borrow().save(&path) {
+            crate::log(&format!("can't save settings: {e}"));
+        }
+    }
+
+    /// The search template, with the Windows region on the default one.
+    fn search_template(&self) -> String {
+        self.settings.borrow().search_template_for(&crate::l10n_runtime::windows_locale())
+    }
+
+    /// The language in use and the stored choice, for the top bar and setup.
+    fn language_message(&self) -> RustMessage {
+        let choice = self.settings.borrow().language.as_deref().and_then(Lang::from_code).map(|l| l.code().to_string());
+        RustMessage::Language { lang: crate::l10n_runtime::current().code().to_string(), choice }
     }
 
     pub fn send(&self, msg: &RustMessage) {
