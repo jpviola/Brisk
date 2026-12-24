@@ -572,8 +572,24 @@ const FORBIDDEN_SWITCHES: &[&str] = &[
     "ignore-certificate-errors",
 ];
 
+/// Switches that would turn Chromium's sandbox off; removed on Linux (Brisk never runs a
+/// page unsandboxed). On Windows the sandbox is part of bootstrap.exe and these do nothing.
+const LINUX_SANDBOX_SWITCHES: &[&str] = &[
+    "no-sandbox",
+    "disable-setuid-sandbox",
+    "disable-namespace-sandbox",
+    "no-zygote",
+    "single-process",
+    "disable-gpu-sandbox",
+];
+
 pub fn forbidden_switch(name: &str) -> bool {
-    FORBIDDEN_SWITCHES.contains(&name)
+    forbidden_switch_on(name, cfg!(target_os = "linux"))
+}
+
+/// Whether `name` is removed at startup, on Linux (`linux`) or elsewhere.
+pub fn forbidden_switch_on(name: &str, linux: bool) -> bool {
+    FORBIDDEN_SWITCHES.contains(&name) || (linux && LINUX_SANDBOX_SWITCHES.contains(&name))
 }
 
 /// Drops feature entries that touch DNS over HTTPS from an enable/disable-features list.
@@ -1043,6 +1059,18 @@ mod tests {
         assert!(!forbidden_switch("start-url"));
         assert_eq!(strip_doh_features("Foo,DnsOverHttps,Bar<Trial"), "Foo,Bar<Trial");
         assert_eq!(strip_doh_features("DnsOverHttpsUpgrade"), "");
+    }
+
+    #[test]
+    fn linux_forbids_sandbox_switches() {
+        for name in ["no-sandbox", "disable-setuid-sandbox", "disable-namespace-sandbox", "no-zygote", "single-process", "disable-gpu-sandbox"] {
+            assert!(forbidden_switch_on(name, true), "{name} on Linux");
+            assert!(!forbidden_switch_on(name, false), "{name} elsewhere");
+        }
+        for name in FORBIDDEN_SWITCHES {
+            assert!(forbidden_switch_on(name, true) && forbidden_switch_on(name, false), "{name}");
+        }
+        assert!(!forbidden_switch_on("start-url", true));
     }
 
     #[test]

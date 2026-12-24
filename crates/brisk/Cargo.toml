@@ -25,6 +25,8 @@ cef = { version = "=158.1.1", default-features = false, features = ["build-util"
 brisk-core = { path = "../brisk-core" }
 # Local dates and the next local midnight (crate::clock).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The family settings' key file on Linux (crate::keyfile).
+chacha20poly1305 = "0.10"
 brisk-pdf = { path = "../brisk-pdf" }
 include_dir = "0.7"
 serde_json = "1"

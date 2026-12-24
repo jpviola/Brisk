@@ -16,4 +16,5 @@ pub mod trust;
 pub mod update;
 pub mod shield;
 pub mod l10n;
+pub mod sandbox;
 mod migrate;

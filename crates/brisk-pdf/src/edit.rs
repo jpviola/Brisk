@@ -41,6 +41,15 @@ const TEXT_FONTS: &[&str] = &[
     "mmrtext.ttf",
     "javatext.ttf",
 ];
+/// Linux fonts tried for typed text (Debian and Ubuntu's Noto and DejaVu packages), kept if
+/// installed. A `.ttc` collection is read at face 0.
+const LINUX_TEXT_FONTS: &[&str] = &[
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -87,12 +96,20 @@ fn fonts_dir() -> PathBuf {
     PathBuf::from(windows).join("Fonts")
 }
 
+/// The fonts tried for typed text, in order: Windows' Fonts folder, or the installed Linux fonts.
+fn text_font_paths() -> Vec<PathBuf> {
+    if cfg!(target_os = "linux") {
+        LINUX_TEXT_FONTS.iter().map(PathBuf::from).filter(|p| p.exists()).collect()
+    } else {
+        TEXT_FONTS.iter().map(|name| fonts_dir().join(name)).collect()
+    }
+}
+
 /// The first text font that has every character of `text`, else the one that has most.
 fn pick_font(text: &str) -> Option<(PathBuf, Vec<u8>)> {
     let wanted: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
     let mut best: Option<(usize, PathBuf, Vec<u8>)> = None;
-    for name in TEXT_FONTS {
-        let path = fonts_dir().join(name);
+    for path in text_font_paths() {
         let Ok(data) = std::fs::read(&path) else { continue };
         let Ok(face) = ttf_parser::Face::parse(&data, 0) else { continue };
         let covered = wanted.iter().filter(|&&c| face.glyph_index(c).is_some()).count();
@@ -662,5 +679,24 @@ mod tests {
     fn segoe_ui_is_picked_for_latin_text() {
         let Some((path, _)) = pick_font("Hello, ñandú") else { return };
         assert!(path.ends_with("segoeui.ttf"));
+    }
+
+    #[test]
+    fn windows_font_paths_are_in_the_fonts_folder() {
+        if cfg!(target_os = "linux") {
+            return;
+        }
+        let paths = text_font_paths();
+        assert_eq!(paths.len(), TEXT_FONTS.len());
+        assert!(paths.iter().all(|p| p.starts_with(fonts_dir())));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_font_paths_are_absolute_and_known() {
+        for p in text_font_paths() {
+            assert!(p.is_absolute() && p.exists(), "{p:?}");
+            assert!(LINUX_TEXT_FONTS.iter().any(|known| p == std::path::Path::new(known)), "{p:?}");
+        }
     }
 }

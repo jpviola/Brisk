@@ -12,6 +12,7 @@ mod draw_api;
 mod family_runtime;
 mod handlers;
 mod identity;
+mod keyfile;
 mod kind_lists;
 mod l10n_runtime;
 mod media;
