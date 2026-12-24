@@ -3,3 +3,4 @@ target/
 /ui/dist/
 /.superpowers/
 release/
+__pycache__/
