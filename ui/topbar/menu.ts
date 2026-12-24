@@ -1,6 +1,6 @@
 import type { ShieldTab, UiMessage } from "../shared/protocol";
 import { siteOf } from "./adspin";
-import { label, labelAttr, LANG_NAMES, type LangCode } from "../shared/l10n";
+import { label, labelAttr, langLabel, selectableLangs } from "../shared/l10n";
 
 /**
  * The top bar's menu: a button that opens a short list (Shield's "Allow ads here" on web
@@ -40,7 +40,7 @@ export function setupMenu(
     return li;
   };
 
-  // The language list: "Follow Windows" and the four languages, each named in itself.
+  // The language list: "Follow Windows" and the languages this build offers, each named in itself.
   let choice: string | null = null;
   const langList = document.createElement("ul");
   langList.className = "lang-list";
@@ -75,7 +75,7 @@ export function setupMenu(
   langButton.setAttribute("aria-haspopup", "true");
   langButton.setAttribute("aria-expanded", "false");
   labelAttr(langList, "aria-label", "lang-list-label");
-  langList.append(option("windows", null), ...(Object.keys(LANG_NAMES) as LangCode[]).map((c) => option(c, LANG_NAMES[c])), restart);
+  langList.append(option("windows", null), ...selectableLangs().map((c) => option(c, langLabel(c))), restart);
   langItem.append(langList);
   const markChoice = () => {
     for (const b of langList.querySelectorAll<HTMLButtonElement>("[data-lang]")) {

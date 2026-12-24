@@ -5,7 +5,7 @@ import { setupFamily } from "../family/family";
 import { mountPanel, setupPanel } from "../panel/panel";
 import { setupPdf } from "../pdf/page";
 import { setupSetup } from "../setup/setup";
-import { initL10n, LANG_NAMES } from "../shared/l10n";
+import { initL10n, LANG_NAMES, langLabel, selectableLangs } from "../shared/l10n";
 import type { DocInfo, FamilyView, UiMessage } from "../shared/protocol";
 import { expectLocalized } from "./l10n-helpers";
 
@@ -38,7 +38,9 @@ test("setup_language_selector_sends_and_relabels", () => {
   const select = root.querySelector<HTMLSelectElement>("select.lang-select")!;
   // Above the age question.
   expect(select.compareDocumentPosition(root.querySelector("h1")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect([...select.options].map((o) => o.textContent)).toEqual(Object.values(LANG_NAMES));
+  expect([...select.options].map((o) => o.value)).toEqual(["en", "es", "es-AR", "es-ES", "pt-BR", "pt-PT", "fr", "de", "it"]);
+  expect([...select.options].map((o) => o.textContent)).toEqual(selectableLangs().map(langLabel));
+  expect(select.options[0].textContent).toBe(LANG_NAMES.en);
   expect(select.value).toBe("en");
   select.value = "es-AR";
   select.dispatchEvent(new Event("change"));
@@ -129,7 +131,7 @@ test("pdf_tools_are_localized", () => {
   // An unsaved change, so Close asks first.
   p.receive({ type: "pdfChanged", info: { ...INFO, rev: 1 } });
   root.querySelector<HTMLButtonElement>('button[data-action="close"]')!.click();
-  expect(root.querySelector('button[data-action="close"]')!.textContent).toBe("⟦Close without saving?⟧");
+  expect(root.querySelector('button[data-action="close"]')!.textContent).toMatch(/^⟦Close without saving\?~+⟧$/);
   p.receive({ type: "pdfPasswordNeeded", name: "locked.pdf", retry: true });
   p.receive({ type: "pdfCompressed", before: 2_000_000, after: 1_000_000, fileName: "small.pdf" });
   expectLocalized(root);
@@ -157,6 +159,11 @@ test("drawing_editor_gets_spanish_lang_code", () => {
   expect(excalidrawLangCode("es")).toBe("es-ES");
   expect(excalidrawLangCode("es-ES")).toBe("es-ES");
   expect(excalidrawLangCode("en")).toBe("en");
+  expect(excalidrawLangCode("pt-BR")).toBe("pt-BR");
+  expect(excalidrawLangCode("pt-PT")).toBe("pt-PT");
+  expect(excalidrawLangCode("fr")).toBe("fr-FR");
+  expect(excalidrawLangCode("de")).toBe("de-DE");
+  expect(excalidrawLangCode("it")).toBe("it-IT");
 });
 
 test("panel_relabels_on_language_switch", () => {

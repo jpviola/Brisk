@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn unknown_language_in_settings_follows_windows() {
-        let s = Settings { language: Some("fr".into()), ..Settings::default() };
+        let s = Settings { language: Some("xx".into()), ..Settings::default() };
         assert_eq!(s.lang("es-AR"), Lang::EsAr);
         let s = Settings { language: Some("ES-ar".into()), ..Settings::default() };
         assert_eq!(s.lang("en-US"), Lang::EsAr);

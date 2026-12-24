@@ -11,11 +11,58 @@ pub enum Lang {
     EsAr,
     /// Spain's Spanish: only the words that differ from `Es`.
     EsEs,
+    /// Brazilian Portuguese, the base for `PtPt`.
+    PtBr,
+    /// Portugal's Portuguese: only the words that differ from `PtBr`.
+    PtPt,
+    Fr,
+    De,
+    It,
+}
+
+/// Whether this is a release build (`BRISK_RELEASE` set at compile time): it hides draft languages.
+pub const RELEASE: bool = option_env!("BRISK_RELEASE").is_some();
+
+/// Which languages have a current review (scripts/l10n_review.py --write-status writes it).
+const STATUS: &str = include_str!("../../../ui/shared/l10n/status.txt");
+
+/// The codes on `<code> shipped` lines of a status file; comments and blank lines are ignored.
+pub fn shipped_in(status: &str) -> Vec<&str> {
+    status
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+            [code, "shipped"] => Some(code),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The languages the selector offers: all of them in a dev build; in a release, English and
+/// only the languages the status file marks shipped (one it doesn't list stays hidden).
+pub fn selectable_in(status: &str, release: bool) -> Vec<Lang> {
+    let shipped = shipped_in(status);
+    Lang::ALL
+        .into_iter()
+        .filter(|l| !release || *l == Lang::En || shipped.contains(&l.code()))
+        .collect()
+}
+
+/// The languages this build offers.
+pub fn selectable() -> Vec<Lang> {
+    selectable_in(STATUS, RELEASE)
+}
+
+/// One of `among`'s exact codes, any letter case. Anything else is `None`.
+pub fn from_code_in(s: &str, among: &[Lang]) -> Option<Lang> {
+    among.iter().copied().find(|l| l.code().eq_ignore_ascii_case(s))
 }
 
 impl Lang {
     /// In the order the language selector lists them.
-    pub const ALL: [Lang; 4] = [Lang::En, Lang::Es, Lang::EsAr, Lang::EsEs];
+    pub const ALL: [Lang; 9] =
+        [Lang::En, Lang::Es, Lang::EsAr, Lang::EsEs, Lang::PtBr, Lang::PtPt, Lang::Fr, Lang::De, Lang::It];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -23,12 +70,24 @@ impl Lang {
             Lang::Es => "es",
             Lang::EsAr => "es-AR",
             Lang::EsEs => "es-ES",
+            Lang::PtBr => "pt-BR",
+            Lang::PtPt => "pt-PT",
+            Lang::Fr => "fr",
+            Lang::De => "de",
+            Lang::It => "it",
         }
     }
 
-    /// One of the four exact codes, any letter case. Anything else is `None`.
+    /// One of the selectable languages' exact codes, any letter case. Anything else
+    /// (including a draft language in a release build) is `None`.
     pub fn from_code(s: &str) -> Option<Lang> {
-        Lang::ALL.into_iter().find(|l| l.code().eq_ignore_ascii_case(s))
+        from_code_in(s, &selectable())
+    }
+
+    /// Whether no current review covers this language (the status file doesn't mark it
+    /// shipped). English is never a draft.
+    pub fn is_draft(self) -> bool {
+        self != Lang::En && !shipped_in(STATUS).contains(&self.code())
     }
 
     /// The catalogues to look a message up in, most specific first.
@@ -38,6 +97,11 @@ impl Lang {
             Lang::Es => &["es", "en"],
             Lang::EsAr => &["es-AR", "es", "en"],
             Lang::EsEs => &["es-ES", "es", "en"],
+            Lang::PtBr => &["pt-BR", "en"],
+            Lang::PtPt => &["pt-PT", "pt-BR", "en"],
+            Lang::Fr => &["fr", "en"],
+            Lang::De => &["de", "en"],
+            Lang::It => &["it", "en"],
         }
     }
 
@@ -48,6 +112,11 @@ impl Lang {
             Lang::Es => "Español (Latinoamérica)",
             Lang::EsAr => "Español (Argentina)",
             Lang::EsEs => "Español (España)",
+            Lang::PtBr => "Português (Brasil)",
+            Lang::PtPt => "Português (Portugal)",
+            Lang::Fr => "Français",
+            Lang::De => "Deutsch",
+            Lang::It => "Italiano",
         }
     }
 }
@@ -70,12 +139,23 @@ fn parts(locale: &str) -> (String, String) {
 
 /// The language Brisk follows when the user has not chosen one.
 pub fn lang_for_windows(locale: &str) -> Lang {
-    match parts(locale) {
+    lang_for_windows_in(locale, &selectable())
+}
+
+/// As `lang_for_windows`, among `among`: a pick not in it gives English.
+pub fn lang_for_windows_in(locale: &str, among: &[Lang]) -> Lang {
+    let pick = match parts(locale) {
         (l, r) if l == "es" && matches!(r.as_str(), "AR" | "UY" | "PY") => Lang::EsAr,
         (l, r) if l == "es" && r == "ES" => Lang::EsEs,
         (l, _) if l == "es" => Lang::Es,
+        (l, r) if l == "pt" && matches!(r.as_str(), "PT" | "AO" | "MZ" | "CV" | "GW" | "ST" | "TL") => Lang::PtPt,
+        (l, _) if l == "pt" => Lang::PtBr,
+        (l, _) if l == "fr" => Lang::Fr,
+        (l, _) if l == "de" => Lang::De,
+        (l, _) if l == "it" => Lang::It,
         _ => Lang::En,
-    }
+    };
+    if among.contains(&pick) { pick } else { Lang::En }
 }
 
 /// The locale Chromium's own menus and dialogs use.
@@ -84,16 +164,31 @@ pub fn chromium_locale(lang: Lang) -> &'static str {
         Lang::En => "en-US",
         Lang::Es | Lang::EsAr => "es-419",
         Lang::EsEs => "es",
+        Lang::PtBr => "pt-BR",
+        Lang::PtPt => "pt-PT",
+        Lang::Fr => "fr",
+        Lang::De => "de",
+        Lang::It => "it",
     }
 }
 
 /// The languages websites are asked for. With English chosen on a Windows in
 /// another language, websites are asked for the Windows language first.
 pub fn accept_languages(lang: Lang, windows_locale: &str) -> String {
+    let regional = |l: &str, default_region: &str| {
+        let (wl, wr) = parts(windows_locale);
+        let region = if wl == l && wr.len() == 2 { wr } else { default_region.to_string() };
+        format!("{l}-{region},{l},en")
+    };
     match lang {
         Lang::EsAr => "es-AR,es,en".into(),
         Lang::Es => "es-419,es,en".into(),
         Lang::EsEs => "es-ES,es,en".into(),
+        Lang::PtBr => "pt-BR,pt,en".into(),
+        Lang::PtPt => "pt-PT,pt,en".into(),
+        Lang::Fr => regional("fr", "FR"),
+        Lang::De => regional("de", "DE"),
+        Lang::It => regional("it", "IT"),
         Lang::En => {
             let (l, r) = parts(windows_locale);
             let real_language = (2..=3).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphabetic());
@@ -124,7 +219,12 @@ pub fn search_region(windows_locale: &str) -> &'static str {
         ("pt", "BR") => "br-pt",
         ("pt", "PT") => "pt-pt",
         ("fr", "FR") => "fr-fr",
+        ("fr", "CA") => "ca-fr",
+        ("fr", "BE") => "be-fr",
+        ("fr", "CH") => "ch-fr",
         ("de", "DE") => "de-de",
+        ("de", "AT") => "at-de",
+        ("de", "CH") => "ch-de",
         ("it", "IT") => "it-it",
         _ => "wt-wt",
     }
@@ -144,12 +244,22 @@ const EN_FTL: &str = include_str!("../../../ui/shared/l10n/en.ftl");
 const ES_FTL: &str = include_str!("../../../ui/shared/l10n/es.ftl");
 const ES_AR_FTL: &str = include_str!("../../../ui/shared/l10n/es-AR.ftl");
 const ES_ES_FTL: &str = include_str!("../../../ui/shared/l10n/es-ES.ftl");
+const PT_BR_FTL: &str = include_str!("../../../ui/shared/l10n/pt-BR.ftl");
+const PT_PT_FTL: &str = include_str!("../../../ui/shared/l10n/pt-PT.ftl");
+const FR_FTL: &str = include_str!("../../../ui/shared/l10n/fr.ftl");
+const DE_FTL: &str = include_str!("../../../ui/shared/l10n/de.ftl");
+const IT_FTL: &str = include_str!("../../../ui/shared/l10n/it.ftl");
 
 fn built_in(code: &str) -> &'static str {
     match code {
         "es" => ES_FTL,
         "es-AR" => ES_AR_FTL,
         "es-ES" => ES_ES_FTL,
+        "pt-BR" => PT_BR_FTL,
+        "pt-PT" => PT_PT_FTL,
+        "fr" => FR_FTL,
+        "de" => DE_FTL,
+        "it" => IT_FTL,
         _ => EN_FTL,
     }
 }
@@ -233,7 +343,7 @@ mod tests {
         assert_eq!(lang_for_windows("es-ES"), Lang::EsEs);
         assert_eq!(lang_for_windows("es-MX"), Lang::Es);
         assert_eq!(lang_for_windows("en-US"), Lang::En);
-        assert_eq!(lang_for_windows("pt-BR"), Lang::En);
+        assert_eq!(lang_for_windows("pt-BR"), Lang::PtBr);
     }
 
     #[test]
@@ -275,7 +385,8 @@ mod tests {
             ("es-PE", "pe-es"), ("es-ES", "es-es"), ("es-UY", "xl-es"), ("es-419", "xl-es"),
             ("en-US", "us-en"), ("en-GB", "uk-en"), ("pt-BR", "br-pt"), ("pt-PT", "pt-pt"),
             ("fr-FR", "fr-fr"), ("de-DE", "de-de"), ("it-IT", "it-it"),
-            ("en-AU", "wt-wt"), ("ja-JP", "wt-wt"), ("fr-CA", "wt-wt"),
+            ("fr-CA", "ca-fr"), ("fr-BE", "be-fr"), ("fr-CH", "ch-fr"), ("de-AT", "at-de"), ("de-CH", "ch-de"),
+            ("en-AU", "wt-wt"), ("ja-JP", "wt-wt"), ("it-CH", "wt-wt"),
         ];
         for (loc, region) in rows {
             assert_eq!(search_region(loc), region, "{loc}");
@@ -296,18 +407,102 @@ mod tests {
         assert_eq!(Lang::Es.chain(), ["es", "en"]);
         assert_eq!(Lang::EsAr.chain(), ["es-AR", "es", "en"]);
         assert_eq!(Lang::EsEs.chain(), ["es-ES", "es", "en"]);
+        assert_eq!(Lang::PtBr.chain(), ["pt-BR", "en"]);
+        assert_eq!(Lang::PtPt.chain(), ["pt-PT", "pt-BR", "en"]);
+        assert_eq!(Lang::Fr.chain(), ["fr", "en"]);
+        assert_eq!(Lang::De.chain(), ["de", "en"]);
+        assert_eq!(Lang::It.chain(), ["it", "en"]);
     }
 
     #[test]
     fn codes_round_trip() {
         for lang in Lang::ALL {
-            assert_eq!(Lang::from_code(lang.code()), Some(lang));
+            assert_eq!(from_code_in(lang.code(), &Lang::ALL), Some(lang));
         }
-        assert_eq!(Lang::from_code("ES-ar"), Some(Lang::EsAr));
-        assert_eq!(Lang::from_code("es-MX"), None);
-        assert_eq!(Lang::from_code("fr"), None);
+        assert_eq!(from_code_in("ES-ar", &Lang::ALL), Some(Lang::EsAr));
+        assert_eq!(from_code_in("pt-br", &Lang::ALL), Some(Lang::PtBr));
+        assert_eq!(from_code_in("es-MX", &Lang::ALL), None);
+        assert_eq!(from_code_in("pt", &Lang::ALL), None);
         let names: Vec<_> = Lang::ALL.iter().map(|l| l.native_name()).collect();
-        assert_eq!(names, ["English", "Español (Latinoamérica)", "Español (Argentina)", "Español (España)"]);
+        assert_eq!(
+            names,
+            [
+                "English", "Español (Latinoamérica)", "Español (Argentina)", "Español (España)",
+                "Português (Brasil)", "Português (Portugal)", "Français", "Deutsch", "Italiano",
+            ]
+        );
+    }
+
+    #[test]
+    fn windows_locale_new_languages() {
+        let all = Lang::ALL;
+        for (loc, want) in [
+            ("pt-BR", Lang::PtBr), ("pt-PT", Lang::PtPt), ("pt-AO", Lang::PtPt), ("pt-MZ", Lang::PtPt),
+            ("pt-CV", Lang::PtPt), ("pt", Lang::PtBr), ("fr-CA", Lang::Fr), ("fr-FR", Lang::Fr),
+            ("de-AT", Lang::De), ("it-CH", Lang::It), ("zh-TW", Lang::En),
+        ] {
+            assert_eq!(lang_for_windows_in(loc, &all), want, "{loc}");
+        }
+        assert_eq!(lang_for_windows_in("fr-FR", &[Lang::En, Lang::Es]), Lang::En, "a hidden language counts as unknown");
+    }
+
+    #[test]
+    fn release_hides_drafts() {
+        let status = "# x\nes shipped\nes-AR shipped\nes-ES shipped\npt-BR draft\npt-PT draft\nfr shipped\nde draft\nit draft\n";
+        assert_eq!(selectable_in(status, true), vec![Lang::En, Lang::Es, Lang::EsAr, Lang::EsEs, Lang::Fr]);
+        assert_eq!(selectable_in(status, false), Lang::ALL.to_vec());
+        assert_eq!(shipped_in("# de shipped\n\n  it shipped \r\nfr draft\n"), vec!["it"]);
+    }
+
+    #[test]
+    fn release_fails_closed_on_a_language_without_a_status_line() {
+        // A language Brisk knows but the status file doesn't list is not reviewed: a release hides it.
+        assert_eq!(selectable_in("es shipped\n", true), vec![Lang::En, Lang::Es]);
+        assert_eq!(selectable_in("", true), vec![Lang::En]);
+        assert_eq!(selectable_in("", false), Lang::ALL.to_vec());
+    }
+
+    #[test]
+    fn status_file_lists_every_language() {
+        // scripts/l10n_review.py writes one line per language in its table; Lang must agree.
+        let listed: Vec<&str> = STATUS
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .filter_map(|l| l.split_whitespace().next())
+            .collect();
+        let known: Vec<&str> = Lang::ALL.iter().filter(|l| **l != Lang::En).map(|l| l.code()).collect();
+        assert_eq!(listed, known, "status.txt and Lang::ALL disagree: add the language to scripts/l10n_review.py and run --write-status");
+    }
+
+    #[test]
+    fn release_ignores_a_draft_language_in_settings() {
+        let shown = selectable_in("de draft\n", true);
+        assert_eq!(from_code_in("de", &shown), None);
+        assert_eq!(from_code_in("DE", &Lang::ALL), Some(Lang::De));
+    }
+
+    #[test]
+    fn english_is_never_a_draft() {
+        assert!(!Lang::En.is_draft());
+        assert!(selectable_in("en draft\n", true).contains(&Lang::En));
+    }
+
+    #[test]
+    fn new_chains_and_locales() {
+        assert_eq!(Lang::PtPt.chain(), &["pt-PT", "pt-BR", "en"]);
+        assert_eq!(chromium_locale(Lang::PtPt), "pt-PT");
+        assert_eq!(chromium_locale(Lang::PtBr), "pt-BR");
+        assert_eq!(chromium_locale(Lang::Fr), "fr");
+        assert_eq!(chromium_locale(Lang::De), "de");
+        assert_eq!(chromium_locale(Lang::It), "it");
+        assert_eq!(accept_languages(Lang::Fr, "fr-CA"), "fr-CA,fr,en");
+        assert_eq!(accept_languages(Lang::Fr, "en-US"), "fr-FR,fr,en");
+        assert_eq!(accept_languages(Lang::De, "de-AT"), "de-AT,de,en");
+        assert_eq!(accept_languages(Lang::It, "it"), "it-IT,it,en");
+        assert_eq!(accept_languages(Lang::PtBr, "pt-PT"), "pt-BR,pt,en");
+        assert_eq!(accept_languages(Lang::PtPt, "pt-BR"), "pt-PT,pt,en");
+        assert_eq!(search_region("de-AT"), "at-de");
     }
 }
 
@@ -379,41 +574,87 @@ mod catalog_tests {
         }
     }
 
-    fn files() -> [(&'static str, &'static str); 4] {
-        [("en", EN_FTL), ("es", ES_FTL), ("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)]
+    /// Variant catalogues and the catalogue they hold differences from; every other file is complete.
+    const VARIANT_BASE: [(&str, &str); 3] = [("es-AR", "es"), ("es-ES", "es"), ("pt-PT", "pt-BR")];
+    /// Catalogues whose language `Lang` doesn't have yet.
+    const PENDING: &[&str] = &[];
+
+    /// Every `*.ftl` in ui/shared/l10n, as (code, text), read at test time so a new file is covered.
+    fn catalogue_files() -> Vec<(String, String)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/shared/l10n");
+        let mut found: Vec<(String, String)> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                (path.extension()? == "ftl").then(|| {
+                    let code = path.file_stem().unwrap().to_string_lossy().into_owned();
+                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                    (code, text)
+                })
+            })
+            .collect();
+        found.sort();
+        assert!(found.len() >= 4, "found only {found:?}");
+        found
+    }
+
+    fn base_of(code: &str) -> Option<&'static str> {
+        VARIANT_BASE.iter().find(|(v, _)| *v == code).map(|(_, b)| *b)
     }
 
     #[test]
     fn every_file_parses() {
-        for (code, text) in files() {
-            assert!(FluentResource::try_new(text.to_string()).is_ok(), "{code}.ftl has Fluent errors");
+        for (code, text) in catalogue_files() {
+            assert!(FluentResource::try_new(text).is_ok(), "{code}.ftl has Fluent errors");
         }
     }
 
     #[test]
-    fn base_spanish_has_every_english_message() {
+    fn every_complete_catalogue_has_every_english_message() {
         let en = messages(EN_FTL);
-        let es = messages(ES_FTL);
-        let missing: Vec<_> = en.keys().filter(|k| !es.contains_key(*k)).collect();
-        assert!(missing.is_empty(), "es.ftl lacks {missing:?}");
         assert!(en.contains_key("lang-menu") && en.contains_key("restart-chromium"));
+        for (code, text) in catalogue_files().iter().filter(|(c, _)| base_of(c).is_none()) {
+            let have = messages(text);
+            let missing: Vec<_> = en.keys().filter(|k| !have.contains_key(*k)).collect();
+            assert!(missing.is_empty(), "{code}.ftl lacks {missing:?}");
+        }
     }
 
     #[test]
-    fn variants_only_override_base_messages() {
-        let es = messages(ES_FTL);
-        for (code, text) in [("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)] {
+    fn complete_catalogues_have_no_extra_messages() {
+        let en = messages(EN_FTL);
+        for (code, text) in catalogue_files().iter().filter(|(c, _)| base_of(c).is_none()) {
+            let extra: Vec<_> = messages(text).into_keys().filter(|k| !en.contains_key(k)).collect();
+            assert!(extra.is_empty(), "{code}.ftl has {extra:?}, which en.ftl lacks");
+        }
+    }
+
+    #[test]
+    fn variants_only_override_their_base() {
+        let files = catalogue_files();
+        for (code, text) in &files {
+            let Some(base) = base_of(code) else { continue };
+            let base_text = &files.iter().find(|(c, _)| c == base).unwrap_or_else(|| panic!("{code}.ftl without {base}.ftl")).1;
+            let base_ids = messages(base_text);
             for id in messages(text).keys() {
-                assert!(es.contains_key(id), "{code}.ftl has {id}, which es.ftl lacks");
+                assert!(base_ids.contains_key(id), "{code}.ftl has {id}, which {base}.ftl lacks");
             }
+        }
+    }
+
+    #[test]
+    fn every_catalogue_file_is_a_known_language() {
+        for (code, _) in catalogue_files() {
+            let known = code == "en" || Lang::ALL.iter().any(|l| l.code() == code) || PENDING.contains(&code.as_str());
+            assert!(known, "{code}.ftl is not a language Brisk knows");
         }
     }
 
     #[test]
     fn translations_use_the_english_variables() {
         let en = messages(EN_FTL);
-        for (code, text) in files() {
-            for (id, vars) in messages(text) {
+        for (code, text) in catalogue_files() {
+            for (id, vars) in messages(&text) {
                 if let Some(en_vars) = en.get(&id) {
                     assert_eq!(&vars, en_vars, "{code}.ftl {id} variables");
                 }
@@ -423,8 +664,8 @@ mod catalog_tests {
 
     #[test]
     fn no_parenthesised_plurals() {
-        for (_, text) in files() {
-            messages(text); // asserts inside
+        for (_, text) in catalogue_files() {
+            messages(&text); // asserts inside
         }
         let r = std::panic::catch_unwind(|| messages("x = file(s)"));
         assert!(r.is_err(), "the check itself catches (s)");
@@ -458,5 +699,25 @@ mod catalog_tests {
         assert_eq!(Catalog::new(Lang::EsAr).t("no-such-message", &[]), "no-such-message");
         assert_eq!(Catalog::new(Lang::EsAr).t("lang-menu", &[]), "Idioma…");
         assert_eq!(Catalog::new(Lang::En).t("lang-menu", &[]), "Language…");
+    }
+
+    #[test]
+    fn catalog_pt_pt_falls_back_to_brazil() {
+        // an id pt-PT.ftl lacks comes from pt-BR, not English
+        let pt_pt = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/shared/l10n/pt-PT.ftl")).unwrap();
+        assert!(!messages(&pt_pt).contains_key("lang-menu"), "pick an id pt-PT.ftl does not override");
+        let c = Catalog::new(Lang::PtPt);
+        assert_ne!(c.t("lang-menu", &[]), Catalog::new(Lang::En).t("lang-menu", &[]));
+        assert_eq!(c.t("lang-menu", &[]), Catalog::new(Lang::PtBr).t("lang-menu", &[]));
+    }
+
+    #[test]
+    fn every_language_has_its_built_in_catalogue() {
+        for lang in Lang::ALL {
+            for code in lang.chain() {
+                assert!(built_in(code).contains("lang-menu") || base_of(code).is_some(), "{code}");
+                assert!(code == &"en" || built_in(code) != EN_FTL, "{code} falls back to English");
+            }
+        }
     }
 }

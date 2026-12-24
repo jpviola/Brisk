@@ -4,8 +4,14 @@ import enText from "./l10n/en.ftl?raw";
 import esText from "./l10n/es.ftl?raw";
 import esArText from "./l10n/es-AR.ftl?raw";
 import esEsText from "./l10n/es-ES.ftl?raw";
+import ptBrText from "./l10n/pt-BR.ftl?raw";
+import ptPtText from "./l10n/pt-PT.ftl?raw";
+import frText from "./l10n/fr.ftl?raw";
+import deText from "./l10n/de.ftl?raw";
+import itText from "./l10n/it.ftl?raw";
+import statusText from "./l10n/status.txt?raw";
 
-export type LangCode = "en" | "es" | "es-AR" | "es-ES";
+export type LangCode = "en" | "es" | "es-AR" | "es-ES" | "pt-BR" | "pt-PT" | "fr" | "de" | "it";
 
 /** The selector's names, never translated. */
 export const LANG_NAMES: Record<LangCode, string> = {
@@ -13,19 +19,86 @@ export const LANG_NAMES: Record<LangCode, string> = {
   es: "Español (Latinoamérica)",
   "es-AR": "Español (Argentina)",
   "es-ES": "Español (España)",
+  "pt-BR": "Português (Brasil)",
+  "pt-PT": "Português (Portugal)",
+  fr: "Français",
+  de: "Deutsch",
+  it: "Italiano",
 };
 
-const TEXTS: Record<LangCode, string> = { en: enText, es: esText, "es-AR": esArText, "es-ES": esEsText };
+const TEXTS: Record<LangCode, string> = {
+  en: enText,
+  es: esText,
+  "es-AR": esArText,
+  "es-ES": esEsText,
+  "pt-BR": ptBrText,
+  "pt-PT": ptPtText,
+  fr: frText,
+  de: deText,
+  it: itText,
+};
 
 const CHAINS: Record<LangCode, LangCode[]> = {
   en: ["en"],
   es: ["es", "en"],
   "es-AR": ["es-AR", "es", "en"],
   "es-ES": ["es-ES", "es", "en"],
+  "pt-BR": ["pt-BR", "en"],
+  "pt-PT": ["pt-PT", "pt-BR", "en"],
+  fr: ["fr", "en"],
+  de: ["de", "en"],
+  it: ["it", "en"],
 };
 
 /** The locale dates and numbers are written in. */
-const INTL_LOCALE: Record<LangCode, string> = { en: "en-US", es: "es-419", "es-AR": "es-AR", "es-ES": "es-ES" };
+const INTL_LOCALE: Record<LangCode, string> = {
+  en: "en-US",
+  es: "es-419",
+  "es-AR": "es-AR",
+  "es-ES": "es-ES",
+  "pt-BR": "pt-BR",
+  "pt-PT": "pt-PT",
+  fr: "fr-FR",
+  de: "de-DE",
+  it: "it-IT",
+};
+
+/** The codes on `<code> shipped` lines of a status file; comments and blank lines are ignored. */
+export function shippedIn(status: string): Set<string> {
+  const shipped = new Set<string>();
+  for (const line of status.split("\n")) {
+    const words = line.trim().split(/\s+/);
+    if (!line.trim().startsWith("#") && words.length === 2 && words[1] === "shipped") shipped.add(words[0]);
+  }
+  return shipped;
+}
+
+/**
+ * The languages the selector offers, in its order: all in a dev build; in a release, English and
+ * only the shipped languages (one the status file doesn't list stays hidden).
+ */
+export function selectableIn(shipped: Set<string>, release: boolean): LangCode[] {
+  return (Object.keys(LANG_NAMES) as LangCode[]).filter((c) => !release || c === "en" || shipped.has(c));
+}
+
+/** The selector's name for `code`: in a dev build, marked " (draft)" while no review covers it. */
+export function labelIn(code: LangCode, shipped: Set<string>, release: boolean): string {
+  return LANG_NAMES[code] + (!release && code !== "en" && !shipped.has(code) ? " (draft)" : "");
+}
+
+/** A release build (VITE_BRISK_RELEASE=1) hides draft languages; a dev build labels them. */
+const RELEASE = import.meta.env.VITE_BRISK_RELEASE === "1";
+const SHIPPED = shippedIn(statusText);
+
+/** The languages this build offers. */
+export function selectableLangs(): LangCode[] {
+  return selectableIn(SHIPPED, RELEASE);
+}
+
+/** The selector's name for `code` in this build. */
+export function langLabel(code: LangCode): string {
+  return labelIn(code, SHIPPED, RELEASE);
+}
 
 const PSEUDO = "x-pseudo";
 
@@ -37,7 +110,7 @@ let bundles: FluentBundle[] = [];
 const listeners = new Set<() => void>();
 
 function toCode(s: string): LangCode | undefined {
-  return (Object.keys(TEXTS) as LangCode[]).find((c) => c.toLowerCase() === s.trim().toLowerCase());
+  return selectableLangs().find((c) => c.toLowerCase() === s.trim().toLowerCase());
 }
 
 function build(requested: string): void {
@@ -71,7 +144,8 @@ export function t(id: string, args?: Record<string, string | number>): string {
     const errors: Error[] = [];
     const text = bundle.formatPattern(message.value, args as Record<string, FluentVariable> | undefined, errors);
     if (!text) continue;
-    return pseudo ? `⟦${text}⟧` : text;
+    // Pseudo text runs about 40% longer, like German or French, so cramped layouts show in tests.
+    return pseudo ? `⟦${text}${"~".repeat(Math.ceil(text.length * 0.4))}⟧` : text;
   }
   return id;
 }

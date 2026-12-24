@@ -33,9 +33,9 @@ test("t never returns empty: an unknown id returns the id", () => {
   expect(t("no-such-message")).toBe("no-such-message");
 });
 
-test("pseudo mode wraps the English text", () => {
+test("pseudo mode wraps and lengthens the English text", () => {
   initL10n("x-pseudo");
-  expect(t("lang-menu")).toBe("⟦Language…⟧");
+  expect(t("lang-menu")).toBe("⟦Language…~~~~⟧");
 });
 
 test("setLang rebuilds and notifies subscribers until they unsubscribe", () => {
@@ -74,4 +74,46 @@ test("set_lang_retitles_the_page", () => {
   setLang("es");
   expect(document.title).toBe("Te damos la bienvenida a Brisk");
   document.documentElement.lang = "en";
+});
+
+test("a release offers English and the shipped languages; a dev build shows all nine", async () => {
+  const { selectableIn } = await import("../shared/l10n");
+  const shipped = new Set(["es", "es-AR", "es-ES", "pt-BR", "pt-PT", "it"]);
+  const shown = selectableIn(shipped, true);
+  expect(shown).toEqual(["en", "es", "es-AR", "es-ES", "pt-BR", "pt-PT", "it"]);
+  expect(selectableIn(shipped, false)).toEqual(["en", "es", "es-AR", "es-ES", "pt-BR", "pt-PT", "fr", "de", "it"]);
+  expect(selectableIn(new Set(), true)).toEqual(["en"]);
+});
+
+test("shippedIn reads the shipped lines of a status file", async () => {
+  const { shippedIn } = await import("../shared/l10n");
+  expect([...shippedIn("# de shipped\n\n  it shipped \r\nfr draft\n")]).toEqual(["it"]);
+});
+
+test("the status file lists every language Brisk knows", async () => {
+  const { LANG_NAMES } = await import("../shared/l10n");
+  const { default: status } = await import("../shared/l10n/status.txt?raw");
+  const listed = status
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"))
+    .map((l) => l.split(/\s+/)[0]);
+  expect(listed).toEqual(Object.keys(LANG_NAMES).filter((c) => c !== "en"));
+});
+
+test("Portugal's Portuguese falls back to Brazil's, not English", () => {
+  initL10n("pt-BR");
+  const brazil = t("lang-menu");
+  initL10n("pt-PT");
+  expect(currentLang()).toBe("pt-PT");
+  expect(t("lang-menu")).toBe(brazil);
+  expect(brazil).not.toBe("Language…");
+});
+
+test("a language without a review is labelled in a dev build only", async () => {
+  const { labelIn, LANG_NAMES } = await import("../shared/l10n");
+  expect(labelIn("fr", new Set(), false)).toBe(`${LANG_NAMES.fr} (draft)`);
+  expect(labelIn("fr", new Set(["fr"]), false)).toBe(LANG_NAMES.fr);
+  expect(labelIn("fr", new Set(), true)).toBe(LANG_NAMES.fr);
+  expect(labelIn("en", new Set(), false)).toBe("English");
 });

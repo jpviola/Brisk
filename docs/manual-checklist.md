@@ -447,3 +447,35 @@ runs used their own data folder:
 | Warm start to the top bar's `ready` | < 1 s | 569, 581, 587, 535 ms (4 runs: the first in English, the others after a pick of "Español (Argentina)" in setup); 593 ms on the very first start with a fresh data folder | Pass |
 | A language picked in setup | saved, and the next start uses it | `"language": "es-AR"` in the copy's `settings.json`; the next start logged `l10n: es-AR (Windows "en-GB", chosen Some("es-AR"))` | Pass |
 | An untouched first start on an English Windows | stays English, saves no language | `l10n: en (Windows "en-GB", chosen None)`; no `settings.json` written | Pass |
+
+## Languages, Batch 1 (2026-12-23)
+
+Each row is for the owner to check on screen, on a development build (drafts show "(draft)"
+after their name). Repeat the first rows for each of Português (Brasil), Português (Portugal),
+Français, Deutsch and Italiano.
+
+| Check | Expected | Result |
+|---|---|---|
+| ⋯ menu → Language… | Nine languages in order: English, the three Spanish, the two Portuguese, Français, Deutsch, Italiano; each draft followed by "(draft)" | Not checked by eye yet |
+| First-run setup in the language | The setup reads in the language ("Wer nutzt diesen Computer?", "Chi usa questo computer?"…) and its list shows it selected | Not checked by eye yet |
+| The Family page and its PIN pad | Every label in the language; the PIN prompt names the adult in charge (Erwachsenen-PIN, PIN dell'adulto responsabile…) | Not checked by eye yet |
+| A blocked site | The block page reads in the language, with "Ask a parent" as the adult in charge | Not checked by eye yet |
+| The side panel (notes and reminders) | Every label in the language | Not checked by eye yet |
+| The PDF tools with a PDF open | The toolbar, the forms (split, page numbers, watermark, protect) and the page editor in the language | Not checked by eye yet |
+| The drawing tool | Brisk's words and Excalidraw's own menus in the language (pt-BR, pt-PT, fr-FR, de-DE, it-IT) | Not checked by eye yet |
+| Português (Portugal) | Portugal's words where they differ (ficheiro, guardar, Transferências, separador); everything else in Brazil's Portuguese, never English | Not checked by eye yet |
+| Français | A non-breaking space before `: ; ? !` and `%`: no punctuation alone at the start of a line | Not checked by eye yet |
+| Deutsch in the side panel and the setup | Nothing cut or overlapping with the longer German words | Not checked by eye yet |
+| A Windows set to pt-AO or pt-MZ, with no language chosen | Brisk starts in Português (Portugal) | Not checked by eye yet |
+| A release-flagged build (`bundle.ps1`) while the new languages have no marks | The language lists show only English and the three Spanish; a `settings.json` saved with `"language": "fr"` starts in Windows' language instead | Not checked by eye yet |
+| The installer, built by `release.ps1` with one new language marked | Inno Setup offers that language when Windows is in it, with Brisk's two lines translated | Not checked by eye yet |
+
+Checked without the screen:
+
+| Check | Expected | Measured | Result |
+|---|---|---|---|
+| The installer script compiles with every language define, and with none | exit 0 both times | exit 0 with `/DLangEs /DLangPtBR /DLangPtPT /DLangFr /DLangDe /DLangIt` (2.09 MB) and with no defines (2.07 MB), with a stand-in bundle | Pass |
+| `bundle.ps1` with no Spanish marks | refuses before building | "A release bundle ships only Spanish the owner has reviewed.", exit 1 (run on a scratch copy in which the two data lists were marked approved) | Pass |
+| `bundle.ps1` with Spanish marked | rewrites the status file, then builds | "Shipping: en, es, es-AR, es-ES" and "Left out (no current review): pt-BR, pt-PT, fr, de, it", then `npm ci` (same scratch copy; stopped there) | Pass |
+| UI bundle size (`ui/dist/assets` total) | recorded | 9,185,655 bytes before this batch, 9,285,757 after (+100 KB) | Recorded |
+| Warm start to the top bar's `ready`, dev build (no release flag) on an optimised portable copy in a scratch folder (deleted afterwards) | within 535–593 ms (the Spanish batch's range) | 584, 572, 564 ms on three starts each with a fresh data folder; 555, 544, 557 ms on repeat starts (two of them in French, picked in setup); 632 ms on the very first start right after the build, before Windows had the files cached | Pass |
