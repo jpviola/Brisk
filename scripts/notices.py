@@ -218,7 +218,8 @@ def main():
            "Contents: 1. Chromium Embedded Framework and Chromium  2. PDFium",
            "3. The HaGeZi blocklist  4. Fonts  5. Interface libraries (npm)  6. Rust crates",
            "7. Open blocklists and the Brisk blocked-sites list",
-           "8. EasyList, EasyPrivacy and EasyList Spanish"]
+           "8. EasyList, EasyPrivacy and EasyList Spanish",
+           "9. Inno Setup Simplified Chinese messages"]
 
     out.append(section("1. Chromium Embedded Framework (CEF) and Chromium"))
     out.append("Brisk is built on CEF (https://bitbucket.org/chromiumembedded/cef), BSD-3-Clause:\n")
@@ -258,6 +259,9 @@ def main():
 
     out.append(section("8. EasyList, EasyPrivacy and EasyList Spanish"))
     out.append((ROOT / "crates/brisk/assets/lists/shield/NOTICE.txt").read_text(encoding="utf-8"))
+
+    out.append(section("9. Inno Setup Simplified Chinese messages"))
+    out.append((ROOT / "installer/ChineseSimplified-NOTICE.txt").read_text(encoding="utf-8"))
 
     Path(args.out).write_text("\n".join(out).rstrip() + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote {args.out}: {len(rust)} Rust crates, {len(npm)} npm packages, "
