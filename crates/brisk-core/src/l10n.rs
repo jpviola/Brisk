@@ -577,7 +577,7 @@ mod catalog_tests {
     /// Variant catalogues and the catalogue they hold differences from; every other file is complete.
     const VARIANT_BASE: [(&str, &str); 3] = [("es-AR", "es"), ("es-ES", "es"), ("pt-PT", "pt-BR")];
     /// Catalogues whose language `Lang` doesn't have yet.
-    const PENDING: &[&str] = &[];
+    const PENDING: &[&str] = &["ar", "he", "zh-Hans", "ja", "ko"];
 
     /// Every `*.ftl` in ui/shared/l10n, as (code, text), read at test time so a new file is covered.
     fn catalogue_files() -> Vec<(String, String)> {

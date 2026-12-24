@@ -10,6 +10,11 @@ const NEVER: Record<string, RegExp> = {
   fr: /sûr|sans danger|safe/,
   de: /sicher|safe/,
   it: /sicur|safe/,
+  ar: /آمن|safe/,
+  he: /בטוח|safe/,
+  zh: /安全|safe/,
+  ja: /安全|safe/,
+  ko: /안전|safe/,
 };
 
 /** Message id -> its text (the "id =" line and its indented continuation), lowercased. */
