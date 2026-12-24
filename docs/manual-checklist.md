@@ -479,3 +479,36 @@ Checked without the screen:
 | `bundle.ps1` with Spanish marked | rewrites the status file, then builds | "Shipping: en, es, es-AR, es-ES" and "Left out (no current review): pt-BR, pt-PT, fr, de, it", then `npm ci` (same scratch copy; stopped there) | Pass |
 | UI bundle size (`ui/dist/assets` total) | recorded | 9,185,655 bytes before this batch, 9,285,757 after (+100 KB) | Recorded |
 | Warm start to the top bar's `ready`, dev build (no release flag) on an optimised portable copy in a scratch folder (deleted afterwards) | within 535–593 ms (the Spanish batch's range) | 584, 572, 564 ms on three starts each with a fresh data folder; 555, 544, 557 ms on repeat starts (two of them in French, picked in setup); 632 ms on the very first start right after the build, before Windows had the files cached | Pass |
+
+## Languages, Batch 2 (2026-12-24)
+
+Each row is for the owner to check on screen, on a development build (drafts show "(draft)"
+after their name). Repeat the first rows for each of العربية, עברית, 中文（简体）, 日本語 and
+한국어.
+
+| Check | Expected | Result |
+|---|---|---|
+| ⋯ menu → Language… | Fourteen languages: the nine of Batch 1, then العربية, עברית, 中文（简体）, 日本語, 한국어; each draft followed by "(draft)" | Not checked by eye yet |
+| First-run setup in the language | The setup reads in the language and its list shows it selected | Not checked by eye yet |
+| The Family page and its PIN pad | Every label in the language; the PIN prompt names the adult in charge | Not checked by eye yet |
+| A blocked site | The block page reads in the language; the blocked address reads left to right | Not checked by eye yet |
+| The side panel (notes and reminders) | Every label in the language | Not checked by eye yet |
+| The PDF tools with a PDF open | The toolbar, the forms (split, page numbers, watermark, protect) and the page editor in the language | Not checked by eye yet |
+| The drawing tool | Brisk's words and Excalidraw's own menus in the language (ar-SA, he-IL, zh-CN, ja-JP, ko-KR) | Not checked by eye yet |
+| Arabic and Hebrew: the top bar and every Brisk page | Mirrored, like a mirror image of the English layout: the logo at the right end, text aligned right, nothing overlapping or cut | Not checked by eye yet |
+| Arabic and Hebrew: back and forward | The back arrow points right and goes back; forward points left | Not checked by eye yet |
+| Arabic and Hebrew: an address, a PIN, a page number | The address bar, the PIN pad and the PDF page numbers read left to right | Not checked by eye yet |
+| Arabic and Hebrew: a sentence with a site name (the block page, the Lens badge) | The site name sits whole where the sentence puts it; the words around it keep their order | Not checked by eye yet |
+| Chinese, Japanese and Korean: every page | No blank boxes or question marks in place of characters; the text uses the language's own font (YaHei, Yu Gothic, Malgun Gothic) | Not checked by eye yet |
+| Japanese: a long label that wraps | No line starts with a small kana (ゃ, ゅ, ょ, っ) or a long-vowel mark (ー) | Not checked by eye yet |
+| A Windows set to zh-TW (Traditional Chinese), with no language chosen | Brisk starts in English | Not checked by eye yet |
+| A Windows set to zh-CN or zh-SG, with no language chosen | Brisk starts in 中文（简体） | Not checked by eye yet |
+| The installer, built by `release.ps1` with one new language marked | Inno Setup offers that language when Windows is in it, right to left for Arabic and Hebrew, with Brisk's two lines translated | Not checked by eye yet |
+| Optional: text in Chinese, Japanese or Korean placed on a PDF (watermark, page numbers) | Try it: the PDF page text uses Segoe UI, so these characters may need font work later | Not checked by eye yet |
+
+Checked without the screen:
+
+| Check | Expected | Measured | Result |
+|---|---|---|---|
+| The installer script compiles with every language define, and with none | exit 0 both times | exit 0 with `/DLangEs /DLangPtBR /DLangPtPT /DLangFr /DLangDe /DLangIt /DLangAr /DLangHe /DLangZhHans /DLangJa /DLangKo` (2.10 MB, no warnings) and with no defines (2.06 MB), with a stand-in bundle | Pass |
+| UI bundle size (`ui/dist/assets` total) | recorded | 9,285,757 bytes before this batch, 9,413,033 after (+127 KB) | Recorded |

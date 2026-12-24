@@ -223,8 +223,9 @@ the owner sets after reviewing it.
 
 Brisk speaks English; Spanish (Latin America), Spanish (Argentina, with voseo; also used in
 Uruguay and Paraguay) and Spanish (Spain); Portuguese (Brazil) and Portuguese (Portugal);
-French; German; and Italian. Claude, an AI model by Anthropic, drafted the Portuguese,
-French, German and Italian; each waits for a native reviewer.
+French; German; Italian; Arabic; Hebrew; Chinese (Simplified); Japanese; and Korean.
+Claude, an AI model by Anthropic, drafted the Portuguese, French, German, Italian, Arabic,
+Hebrew, Chinese, Japanese and Korean; each waits for a native reviewer.
 
 - **Required, shipped and draft:** English and Spanish are required. The release bundle
   script refuses to build until every Spanish file has a current review mark. Each other
@@ -237,27 +238,40 @@ French, German and Italian; each waits for a native reviewer.
   Spanish: `es-AR`, `es-UY` and `es-PY` give Argentina, `es-ES` gives Spain, and any other
   Spanish gives Latin America. Portuguese: Portugal, Angola, Mozambique, Cape Verde,
   Guinea-Bissau, São Tomé and Príncipe and East Timor give Portugal, and any other Portuguese
-  gives Brazil. Any French, German or Italian gives that language. Anything else, including
-  Traditional Chinese, gives English. The first-run setup has a language list above its first
+  gives Brazil. Any French, German, Italian, Arabic, Japanese or Korean gives that language,
+  and so does Hebrew (`he`, or the old code `iw`). Chinese: Simplified (`zh-Hans`, `zh-CN`,
+  `zh-SG`) gives Chinese (Simplified); Traditional (`zh-Hant`, `zh-TW`, `zh-HK`, `zh-MO`)
+  gives English until Traditional Chinese is added. Anything else gives English. The first-run setup has a language list above its first
   question, and the top bar's ⋯ menu has "Language…" with "Follow Windows" and the languages.
   The choice is `"language"` in `settings.json` (`null` = follow Windows); it needs no PIN. A
   saved language that a release build doesn't offer is ignored, and Brisk follows Windows.
 - **What follows it:** the top bar and setup relabel at once; other open Brisk pages switch
   when next opened. Chromium's own menus and error pages, and the language sites are asked
-  for (`Accept-Language`), switch at the next start. For French, German and Italian, sites
-  are asked for Windows' region when Windows is in the same language (`fr-CA,fr,en` in
-  Canada), otherwise France, Germany or Italy. With the default search, DuckDuckGo gets the
+  for (`Accept-Language`), switch at the next start. For French, German, Italian, Arabic,
+  Hebrew, Japanese and Korean, sites are asked for Windows' region when Windows is in the same
+  language (`fr-CA,fr,en` in Canada, `ar-EG,ar,en` in Egypt), otherwise France, Germany,
+  Italy, Saudi Arabia, Israel, Japan or Korea; Chinese (Simplified) asks for `zh-CN,zh,en`. With the default search, DuckDuckGo gets the
   region of Windows' locale (`&kl=ar-es` in Argentina, `&kl=ca-fr` in French Canada); a custom
   search address is never changed, and the search sends only the query. The installer picks
   its language from Windows' display language, among English and the shipped languages. The
   portable copy carries `README-portable.txt` plus the shipped languages' READMEs (Portugal
   shares Brazil's).
+- **Right to left and fonts:** Arabic and Hebrew read right to left: the top bar and every
+  page mirror, and the back and forward arrows turn round. Addresses, site names, PINs, page
+  numbers and file names stay left to right inside them, and a sentence that names a site
+  keeps its word order. The pages use Windows' own fonts: Segoe UI and Tahoma for Arabic and
+  Hebrew, Microsoft YaHei UI for Chinese, Yu Gothic UI and Meiryo UI for Japanese (lines never
+  break before small kana), and Malgun Gothic for Korean. Brisk carries no font files.
 - **Where the words are:** `ui/shared/l10n/en.ftl` is the source. `es.ftl`, `pt-BR.ftl`,
-  `fr.ftl`, `de.ftl` and `it.ftl` are complete. `es-AR.ftl`, `es-ES.ftl` and `pt-PT.ftl` hold
+  `fr.ftl`, `de.ftl`, `it.ftl`, `ar.ftl`, `he.ftl`, `zh-Hans.ftl`, `ja.ftl` and `ko.ftl` are
+  complete. `es-AR.ftl`, `es-ES.ftl` and `pt-PT.ftl` hold
   only the lines that differ from their base (Portugal's falls back to Brazil's, not to
   English). Both the pages and the Rust shell read these [Fluent](https://projectfluent.org/)
   files. The installer's own words are in `installer/brisk-<code>.isl` (Inno Setup's own
-  translations ship as they are).
+  translations ship as they are). Inno Setup 6 installs no Simplified Chinese file, so Brisk
+  carries `installer/ChineseSimplified.isl` from Inno Setup's unofficial translations
+  (THIRD-PARTY-NOTICES, section 9); the Chinese reviewer marks it with `zh-Hans.ftl` and
+  `brisk-zh-Hans.isl`.
 - **Reviewing a language:** [docs/l10n/reviewer-guide.md](docs/l10n/reviewer-guide.md) is
   for the person reviewing: who reads Brisk, the tone, the glossary, and how to mark. The
   command is `python -I scripts/l10n_review.py <file> --reviewer <handle>`, once for each

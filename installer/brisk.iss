@@ -54,16 +54,18 @@ RestartApplications=no
 ; Inno Setup's own words as they ship, plus Brisk's few (brisk-<code>.isl). English always;
 ; each other language only when release.ps1 passes its /DLang<Id> define, which
 ; scripts/l10n_review.py --inno-defines prints for the languages with a current review.
-; ShowLanguageDialog stays auto: the dialog appears when the Windows language isn't English.
+; ShowLanguageDialog stays auto: the dialog appears only when the Windows language matches none
+; of the languages included. Portugal's Portuguese comes before Brazil's, so a Windows in another
+; Portuguese (pt-AO, pt-MZ) gets Portugal's installer, like the app; pt-BR still matches its own.
 Name: "english"; MessagesFile: "compiler:Default.isl,brisk-en.isl"
 #ifdef LangEs
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl,brisk-es.isl"
 #endif
-#ifdef LangPtBR
-Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl,brisk-pt-BR.isl"
-#endif
 #ifdef LangPtPT
 Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl,brisk-pt-PT.isl"
+#endif
+#ifdef LangPtBR
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl,brisk-pt-BR.isl"
 #endif
 #ifdef LangFr
 Name: "french"; MessagesFile: "compiler:Languages\French.isl,brisk-fr.isl"
@@ -73,6 +75,22 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl,brisk-de.isl"
 #endif
 #ifdef LangIt
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl,brisk-it.isl"
+#endif
+#ifdef LangAr
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl,brisk-ar.isl"
+#endif
+#ifdef LangHe
+Name: "hebrew"; MessagesFile: "compiler:Languages\Hebrew.isl,brisk-he.isl"
+#endif
+#ifdef LangZhHans
+; Inno Setup 6 doesn't install a Simplified Chinese file: Brisk carries it (THIRD-PARTY-NOTICES, 9).
+Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl,brisk-zh-Hans.isl"
+#endif
+#ifdef LangJa
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl,brisk-ja.isl"
+#endif
+#ifdef LangKo
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl,brisk-ko.isl"
 #endif
 
 [Tasks]
