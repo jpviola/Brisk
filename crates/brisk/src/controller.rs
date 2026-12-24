@@ -529,8 +529,18 @@ impl Controller {
                 crate::log(&format!("l10n: switched to {} (chosen {:?})", now.code(), choice.map(Lang::code)));
                 let msg = self.language_message();
                 self.send(&msg);
-                if self.window().and_then(|w| w.ui_browser()).map(|b| b.identifier()) != Some(from.identifier()) {
-                    send_to_ui(from, &msg);
+                // Also the page that asked, the side panel (never reloaded) and, during first run,
+                // the setup tab: the pages that relabel at once.
+                let w = self.window();
+                let ui = w.as_ref().and_then(|w| w.ui_browser()).map(|b| b.identifier());
+                let panel = w.as_ref().and_then(|w| w.panel_browser());
+                let active = self.model.borrow().active();
+                let setup_tab = if self.setup.get() { active.and_then(|id| w.as_ref().and_then(|w| w.content_browser(id))) } else { None };
+                let candidates: Vec<Browser> = [Some(from.clone()), panel.clone(), setup_tab.clone()].into_iter().flatten().collect();
+                for id in language_recipients(ui, from.identifier(), panel.map(|b| b.identifier()), setup_tab.map(|b| b.identifier())) {
+                    if let Some(b) = candidates.iter().find(|b| b.identifier() == id) {
+                        send_to_ui(b, &msg);
+                    }
                 }
                 self.push_state();
             }
@@ -1069,9 +1079,34 @@ wrap_task! {
     }
 }
 
+/// Who gets a Language message besides the top bar (which `send` reaches): the page that asked,
+/// the side panel and the setup tab. Browser ids in that order, without the top bar's and
+/// without repeats.
+fn language_recipients(ui: Option<i32>, from: i32, panel: Option<i32>, setup_tab: Option<i32>) -> Vec<i32> {
+    let mut ids = Vec::new();
+    for id in [Some(from), setup_tab, panel].into_iter().flatten() {
+        if Some(id) != ui && !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_reaches_the_panel_and_setup() {
+        // Top bar 1 asks: the panel 5 relabels; no setup tab.
+        assert_eq!(language_recipients(Some(1), 1, Some(5), None), vec![5]);
+        // Setup tab 9 asks during first run: it gets the answer once, and so does the panel.
+        assert_eq!(language_recipients(Some(1), 9, Some(5), Some(9)), vec![9, 5]);
+        // The top bar asks during first run: setup relabels too.
+        assert_eq!(language_recipients(Some(1), 1, None, Some(9)), vec![9]);
+        // No window yet: the page that asked still gets its answer.
+        assert_eq!(language_recipients(None, 9, None, None), vec![9]);
+    }
 
     #[test]
     fn block_page_url_carries_domain_and_reason() {

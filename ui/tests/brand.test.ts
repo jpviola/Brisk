@@ -119,6 +119,8 @@ test("fonts_are_chosen_by_language_in_one_place", () => {
 
 test("pointing_icons_flip_in_rtl", async () => {
   expect(brandCss).toMatch(/\[dir="rtl"\] \.flip-rtl\s*{\s*transform: scaleX\(-1\);?\s*}/);
+  // A transform needs a box: the ‹ › spans are inline, so flip-rtl makes them inline-block.
+  expect(brandCss).toMatch(/(^|\n)\.flip-rtl\s*{\s*display: inline-block;?\s*}/);
   // Top bar: back and forward. The ‹ › glyphs sit in an ltr span, so bidi mirroring doesn't flip them twice.
   const topbar = new DOMParser().parseFromString(readFileSync(join(uiRoot, "topbar/index.html"), "utf8"), "text/html");
   for (const id of ["back", "forward"]) {

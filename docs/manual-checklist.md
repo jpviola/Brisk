@@ -429,6 +429,9 @@ passes, the Spanish is a draft for that review.
 |---|---|---|
 | First run on a Windows set to Spanish (Argentina) | Setup in Argentine Spanish ("Elegí el PIN del adulto responsable"); the language list above "¿Quién usa esta computadora?" shows "Español (Argentina)" | Not checked by eye yet |
 | ⋯ menu → Idioma… → "Español (España)", with a PDF open in the PDF tools | The top bar relabels at once ("Añadir Brisk al escritorio"); the menu stays open; the PDF keeps its pages and unsaved changes | Not checked by eye yet |
+| Notes open in the side panel, a note half typed, then ⋯ menu → Idioma… → "Español (Latinoamérica)" | The panel relabels at once ("Notas", "Esta página"); the half-typed note is saved and listed | Not checked by eye yet |
+| During first run, a language picked from the top bar's ⋯ menu | The setup page relabels at once and its list shows the new language; the tab title changes too | Not checked by eye yet |
+| After a switch and a restart, a page that shows the request headers (for example httpbin.org/headers) | `Accept-Language` starts with the chosen language (`es-AR,es,en` for Argentina) | Not checked by eye yet |
 | After a restart in Spanish | Chromium's right-click menu and an error page (for example a site that doesn't exist) are in Spanish | Not checked by eye yet |
 | A search from the address bar on a Windows set to Spanish (Argentina) | DuckDuckGo shows Argentine results (the address has `&kl=ar-es` and `&kp=1`) | Not checked by eye yet |
 | Longest Spanish labels | Nothing cut or overlapping in the ⋯ menu, the PIN pads (top bar, block screen, Family page), the Family page's switches and the PDF toolbar | Not checked by eye yet |

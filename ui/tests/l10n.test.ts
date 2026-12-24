@@ -1,4 +1,4 @@
-import { currentLang, formatDate, initL10n, onLangChange, setLang, t } from "../shared/l10n";
+import { currentLang, formatDate, initL10n, onLangChange, setLang, startPage, t } from "../shared/l10n";
 import { expectLocalized } from "./l10n-helpers";
 
 afterEach(() => initL10n("en"));
@@ -65,4 +65,13 @@ test("expectLocalized fails on bare text and passes on wrapped text and user dat
   const ok = document.createElement("div");
   ok.innerHTML = `<p title="⟦Tip⟧">⟦Hello⟧</p> <span data-l10n-data><b>example.com</b></span>`;
   expect(() => expectLocalized(ok)).not.toThrow();
+});
+
+test("set_lang_retitles_the_page", () => {
+  document.documentElement.lang = "en";
+  startPage("setup-title");
+  expect(document.title).toBe("Welcome to Brisk");
+  setLang("es");
+  expect(document.title).toBe("Te damos la bienvenida a Brisk");
+  document.documentElement.lang = "en";
 });

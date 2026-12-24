@@ -30,6 +30,8 @@ const INTL_LOCALE: Record<LangCode, string> = { en: "en-US", es: "es-419", "es-A
 const PSEUDO = "x-pseudo";
 
 let lang: LangCode = "en";
+/** The page's title message, from startPage, so a language switch retitles the tab. */
+let titleId: string | undefined;
 let pseudo = false;
 let bundles: FluentBundle[] = [];
 const listeners = new Set<() => void>();
@@ -54,7 +56,8 @@ export function initL10n(requested?: string): void {
 }
 
 /** Starts a Brisk page: loads its language (from `<html lang>`) and labels its marked HTML. */
-export function startPage(titleId?: string): void {
+export function startPage(title?: string): void {
+  titleId = title;
   initL10n();
   applyL10n(document.documentElement);
   if (titleId) document.title = t(titleId);
@@ -82,6 +85,7 @@ export function setLang(requested: string): void {
   build(requested);
   if (!pseudo) document.documentElement.lang = lang;
   applyL10n(document.documentElement);
+  if (titleId) document.title = t(titleId);
   for (const cb of [...listeners]) cb();
 }
 

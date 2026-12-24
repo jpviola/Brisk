@@ -1,7 +1,7 @@
 import type { PanelTool, RustMessage, UiMessage } from "../shared/protocol";
 import { setupNotes } from "./notes";
 import { setupReminders } from "./reminders";
-import { t } from "../shared/l10n";
+import { setLang, t } from "../shared/l10n";
 
 const TITLES: Record<PanelTool, string> = { notes: "panel-notes", reminders: "panel-reminders" };
 
@@ -57,5 +57,25 @@ export function setupPanel(root: HTMLElement, send: (m: UiMessage) => void) {
   };
 
   send({ type: "panelReady" });
-  return { receive, tools };
+  return { receive, tools, flush: notes.flush };
+}
+
+/**
+ * The side panel as the page runs it: on a language switch it saves the note being typed,
+ * then builds itself again in the new language and asks Rust for its state (panelReady,
+ * remindersReady). The panel is never reloaded, so this is how it follows the ⋯ menu.
+ */
+export function mountPanel(root: HTMLElement, send: (m: UiMessage) => void) {
+  let panel = setupPanel(root, send);
+  return {
+    receive(msg: RustMessage) {
+      if (msg.type === "language") {
+        panel.flush();
+        setLang(msg.lang);
+        panel = setupPanel(root, send);
+        return;
+      }
+      panel.receive(msg);
+    },
+  };
 }

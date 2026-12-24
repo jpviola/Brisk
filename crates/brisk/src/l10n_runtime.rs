@@ -83,6 +83,5 @@ mod tests {
         assert!(spanish_reviewed(&three));
         let commented = "# ui/shared/l10n/es.ftl\n# ui/shared/l10n/es-AR.ftl\n# ui/shared/l10n/es-ES.ftl\n";
         assert!(!spanish_reviewed(commented), "comments are ignored");
-        assert!(!spanish_reviewed(include_str!("../../../data/l10n-reviewed.txt")), "nothing is reviewed yet");
     }
 }

@@ -2,7 +2,7 @@
 import { excalidrawLangCode } from "../draw/lang";
 import { setupDrawList } from "../draw/list";
 import { setupFamily } from "../family/family";
-import { setupPanel } from "../panel/panel";
+import { mountPanel, setupPanel } from "../panel/panel";
 import { setupPdf } from "../pdf/page";
 import { setupSetup } from "../setup/setup";
 import { initL10n, LANG_NAMES } from "../shared/l10n";
@@ -157,4 +157,33 @@ test("drawing_editor_gets_spanish_lang_code", () => {
   expect(excalidrawLangCode("es")).toBe("es-ES");
   expect(excalidrawLangCode("es-ES")).toBe("es-ES");
   expect(excalidrawLangCode("en")).toBe("en");
+});
+
+test("panel_relabels_on_language_switch", () => {
+  vi.useFakeTimers();
+  try {
+    initL10n("en");
+    const sent: UiMessage[] = [];
+    const root = mount();
+    const p = mountPanel(root, (m) => sent.push(m));
+    const page = { url: "https://a.test/x", title: "Page X", host: "a.test" };
+    p.receive({ type: "panelState", open: "notes" });
+    p.receive({ type: "pageNotes", page, thisPage: [], thisSite: [], unattached: [] });
+    const box = root.querySelector<HTMLTextAreaElement>("textarea.new-note")!;
+    box.value = "half typed";
+    box.dispatchEvent(new Event("input"));
+    sent.length = 0;
+    p.receive({ type: "language", lang: "es", choice: "es" });
+    // The note being typed is saved first, then the panel asks Rust for its state again.
+    expect(sent[0]).toMatchObject({ type: "saveNote", text: "half typed" });
+    expect(sent.map((m) => m.type)).toEqual(expect.arrayContaining(["remindersReady", "panelReady"]));
+    p.receive({ type: "panelState", open: "notes" });
+    p.receive({ type: "pageNotes", page, thisPage: [], thisSite: [], unattached: [] });
+    expect(root.querySelector("h1")!.textContent).toBe("Notas");
+    expect(root.querySelector("button.page-notes")!.textContent).toBe("Esta página");
+    expect(root.querySelectorAll("textarea.new-note")).toHaveLength(1);
+    expect(document.documentElement.lang).toBe("es");
+  } finally {
+    vi.useRealTimers();
+  }
 });

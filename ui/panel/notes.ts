@@ -256,5 +256,10 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
     }
   };
 
-  return { receive };
+  /** Saves the note being typed now, if its autosave is still waiting. */
+  const flushPending = () => {
+    if (timer) flush();
+  };
+
+  return { receive, flush: flushPending };
 }
