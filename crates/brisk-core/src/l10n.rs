@@ -18,6 +18,12 @@ pub enum Lang {
     Fr,
     De,
     It,
+    Ar,
+    He,
+    /// Simplified Chinese.
+    ZhHans,
+    Ja,
+    Ko,
 }
 
 /// Whether this is a release build (`BRISK_RELEASE` set at compile time): it hides draft languages.
@@ -61,8 +67,22 @@ pub fn from_code_in(s: &str, among: &[Lang]) -> Option<Lang> {
 
 impl Lang {
     /// In the order the language selector lists them.
-    pub const ALL: [Lang; 9] =
-        [Lang::En, Lang::Es, Lang::EsAr, Lang::EsEs, Lang::PtBr, Lang::PtPt, Lang::Fr, Lang::De, Lang::It];
+    pub const ALL: [Lang; 14] = [
+        Lang::En,
+        Lang::Es,
+        Lang::EsAr,
+        Lang::EsEs,
+        Lang::PtBr,
+        Lang::PtPt,
+        Lang::Fr,
+        Lang::De,
+        Lang::It,
+        Lang::Ar,
+        Lang::He,
+        Lang::ZhHans,
+        Lang::Ja,
+        Lang::Ko,
+    ];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -75,6 +95,11 @@ impl Lang {
             Lang::Fr => "fr",
             Lang::De => "de",
             Lang::It => "it",
+            Lang::Ar => "ar",
+            Lang::He => "he",
+            Lang::ZhHans => "zh-Hans",
+            Lang::Ja => "ja",
+            Lang::Ko => "ko",
         }
     }
 
@@ -102,7 +127,17 @@ impl Lang {
             Lang::Fr => &["fr", "en"],
             Lang::De => &["de", "en"],
             Lang::It => &["it", "en"],
+            Lang::Ar => &["ar", "en"],
+            Lang::He => &["he", "en"],
+            Lang::ZhHans => &["zh-Hans", "en"],
+            Lang::Ja => &["ja", "en"],
+            Lang::Ko => &["ko", "en"],
         }
+    }
+
+    /// Whether the language is written right to left (its pages get `dir="rtl"`).
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Lang::Ar | Lang::He)
     }
 
     /// The selector's name for the language, never translated.
@@ -117,6 +152,11 @@ impl Lang {
             Lang::Fr => "Français",
             Lang::De => "Deutsch",
             Lang::It => "Italiano",
+            Lang::Ar => "العربية",
+            Lang::He => "עברית",
+            Lang::ZhHans => "中文（简体）",
+            Lang::Ja => "日本語",
+            Lang::Ko => "한국어",
         }
     }
 }
@@ -137,6 +177,16 @@ fn parts(locale: &str) -> (String, String) {
     (lang, region)
 }
 
+/// A Windows locale's script subtag (four letters, as "Hans"), title-cased; empty if none.
+fn script(locale: &str) -> String {
+    let norm = locale.trim().replace('_', "-");
+    norm.split('-')
+        .skip(1)
+        .find(|t| t.len() == 4 && t.chars().all(|c| c.is_ascii_alphabetic()))
+        .map(|t| t[..1].to_ascii_uppercase() + &t[1..].to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
 /// The language Brisk follows when the user has not chosen one.
 pub fn lang_for_windows(locale: &str) -> Lang {
     lang_for_windows_in(locale, &selectable())
@@ -153,6 +203,18 @@ pub fn lang_for_windows_in(locale: &str, among: &[Lang]) -> Lang {
         (l, _) if l == "fr" => Lang::Fr,
         (l, _) if l == "de" => Lang::De,
         (l, _) if l == "it" => Lang::It,
+        (l, _) if l == "ar" => Lang::Ar,
+        (l, _) if l == "he" || l == "iw" => Lang::He,
+        (l, r) if l == "zh" => match (script(locale).as_str(), r.as_str()) {
+            // Traditional Chinese stays English until zh-Hant exists.
+            ("Hant", _) => Lang::En,
+            ("Hans", _) => Lang::ZhHans,
+            (_, "TW" | "HK" | "MO") => Lang::En,
+            (_, "CN" | "SG") => Lang::ZhHans,
+            _ => Lang::En,
+        },
+        (l, _) if l == "ja" => Lang::Ja,
+        (l, _) if l == "ko" => Lang::Ko,
         _ => Lang::En,
     };
     if among.contains(&pick) { pick } else { Lang::En }
@@ -169,6 +231,11 @@ pub fn chromium_locale(lang: Lang) -> &'static str {
         Lang::Fr => "fr",
         Lang::De => "de",
         Lang::It => "it",
+        Lang::Ar => "ar",
+        Lang::He => "he",
+        Lang::ZhHans => "zh-CN",
+        Lang::Ja => "ja",
+        Lang::Ko => "ko",
     }
 }
 
@@ -189,6 +256,11 @@ pub fn accept_languages(lang: Lang, windows_locale: &str) -> String {
         Lang::Fr => regional("fr", "FR"),
         Lang::De => regional("de", "DE"),
         Lang::It => regional("it", "IT"),
+        Lang::Ar => regional("ar", "SA"),
+        Lang::He => regional("he", "IL"),
+        Lang::ZhHans => "zh-CN,zh,en".into(),
+        Lang::Ja => regional("ja", "JP"),
+        Lang::Ko => regional("ko", "KR"),
         Lang::En => {
             let (l, r) = parts(windows_locale);
             let real_language = (2..=3).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphabetic());
@@ -226,6 +298,13 @@ pub fn search_region(windows_locale: &str) -> &'static str {
         ("de", "AT") => "at-de",
         ("de", "CH") => "ch-de",
         ("it", "IT") => "it-it",
+        ("ar", _) => "xa-ar",
+        ("he", "IL") => "il-he",
+        ("zh", "CN") => "cn-zh",
+        ("zh", "TW") => "tw-tzh",
+        ("zh", "HK") => "hk-tzh",
+        ("ja", "JP") => "jp-jp",
+        ("ko", "KR") => "kr-kr",
         _ => "wt-wt",
     }
 }
@@ -249,6 +328,11 @@ const PT_PT_FTL: &str = include_str!("../../../ui/shared/l10n/pt-PT.ftl");
 const FR_FTL: &str = include_str!("../../../ui/shared/l10n/fr.ftl");
 const DE_FTL: &str = include_str!("../../../ui/shared/l10n/de.ftl");
 const IT_FTL: &str = include_str!("../../../ui/shared/l10n/it.ftl");
+const AR_FTL: &str = include_str!("../../../ui/shared/l10n/ar.ftl");
+const HE_FTL: &str = include_str!("../../../ui/shared/l10n/he.ftl");
+const ZH_HANS_FTL: &str = include_str!("../../../ui/shared/l10n/zh-Hans.ftl");
+const JA_FTL: &str = include_str!("../../../ui/shared/l10n/ja.ftl");
+const KO_FTL: &str = include_str!("../../../ui/shared/l10n/ko.ftl");
 
 fn built_in(code: &str) -> &'static str {
     match code {
@@ -260,6 +344,11 @@ fn built_in(code: &str) -> &'static str {
         "fr" => FR_FTL,
         "de" => DE_FTL,
         "it" => IT_FTL,
+        "ar" => AR_FTL,
+        "he" => HE_FTL,
+        "zh-Hans" => ZH_HANS_FTL,
+        "ja" => JA_FTL,
+        "ko" => KO_FTL,
         _ => EN_FTL,
     }
 }
@@ -296,7 +385,8 @@ impl Catalog {
                 let code = lang.chain().get(i).copied().unwrap_or("en");
                 let id: unic_langid::LanguageIdentifier = code.parse().unwrap_or_default();
                 let mut bundle = Bundle::new_concurrent(vec![id]);
-                bundle.set_use_isolating(false);
+                // Isolation marks keep an address or name whole inside right-to-left text.
+                bundle.set_use_isolating(lang.is_rtl());
                 let resource = fluent_bundle::FluentResource::try_new(text.to_string()).unwrap_or_else(|(res, _)| res);
                 let _ = bundle.add_resource(resource);
                 bundle
@@ -329,6 +419,11 @@ impl Catalog {
         }
         id.to_string()
     }
+
+    /// `t` without the isolation marks (U+2066–U+2069), for file names and other plain text.
+    pub fn t_name(&self, id: &str, args: &[(&str, Arg)]) -> String {
+        self.t(id, args).chars().filter(|c| !('\u{2066}'..='\u{2069}').contains(c)).collect()
+    }
 }
 
 #[cfg(test)]
@@ -351,9 +446,10 @@ mod tests {
         assert_eq!(lang_for_windows("es_AR"), Lang::EsAr);
         assert_eq!(lang_for_windows("ES-ar"), Lang::EsAr);
         assert_eq!(lang_for_windows("es-419"), Lang::Es);
-        for loc in ["", "x-iv", "zh-Hans-CN"] {
+        for loc in ["", "x-iv"] {
             assert_eq!(lang_for_windows(loc), Lang::En, "{loc:?}");
         }
+        assert_eq!(lang_for_windows_in("zh-Hans-CN", &Lang::ALL), Lang::ZhHans);
         assert_eq!(search_region("es_AR"), "ar-es");
         assert_eq!(search_region(""), "wt-wt");
     }
@@ -386,7 +482,9 @@ mod tests {
             ("en-US", "us-en"), ("en-GB", "uk-en"), ("pt-BR", "br-pt"), ("pt-PT", "pt-pt"),
             ("fr-FR", "fr-fr"), ("de-DE", "de-de"), ("it-IT", "it-it"),
             ("fr-CA", "ca-fr"), ("fr-BE", "be-fr"), ("fr-CH", "ch-fr"), ("de-AT", "at-de"), ("de-CH", "ch-de"),
-            ("en-AU", "wt-wt"), ("ja-JP", "wt-wt"), ("it-CH", "wt-wt"),
+            ("en-AU", "wt-wt"), ("ja-JP", "jp-jp"), ("it-CH", "wt-wt"),
+            ("ar-EG", "xa-ar"), ("ar-SA", "xa-ar"), ("he-IL", "il-he"), ("zh-CN", "cn-zh"), ("zh-TW", "tw-tzh"),
+            ("zh-HK", "hk-tzh"), ("ko-KR", "kr-kr"), ("zh-SG", "wt-wt"),
         ];
         for (loc, region) in rows {
             assert_eq!(search_region(loc), region, "{loc}");
@@ -412,6 +510,11 @@ mod tests {
         assert_eq!(Lang::Fr.chain(), ["fr", "en"]);
         assert_eq!(Lang::De.chain(), ["de", "en"]);
         assert_eq!(Lang::It.chain(), ["it", "en"]);
+        assert_eq!(Lang::Ar.chain(), ["ar", "en"]);
+        assert_eq!(Lang::He.chain(), ["he", "en"]);
+        assert_eq!(Lang::ZhHans.chain(), ["zh-Hans", "en"]);
+        assert_eq!(Lang::Ja.chain(), ["ja", "en"]);
+        assert_eq!(Lang::Ko.chain(), ["ko", "en"]);
     }
 
     #[test]
@@ -429,6 +532,7 @@ mod tests {
             [
                 "English", "Español (Latinoamérica)", "Español (Argentina)", "Español (España)",
                 "Português (Brasil)", "Português (Portugal)", "Français", "Deutsch", "Italiano",
+                "العربية", "עברית", "中文（简体）", "日本語", "한국어",
             ]
         );
     }
@@ -503,6 +607,69 @@ mod tests {
         assert_eq!(accept_languages(Lang::PtBr, "pt-PT"), "pt-BR,pt,en");
         assert_eq!(accept_languages(Lang::PtPt, "pt-BR"), "pt-PT,pt,en");
         assert_eq!(search_region("de-AT"), "at-de");
+    }
+
+    #[test]
+    fn windows_locale_eastern_languages() {
+        let all = Lang::ALL;
+        for (loc, want) in [
+            ("ar-EG", Lang::Ar), ("ar", Lang::Ar), ("he-IL", Lang::He), ("iw-IL", Lang::He),
+            ("zh-CN", Lang::ZhHans), ("zh-SG", Lang::ZhHans), ("zh-Hans", Lang::ZhHans),
+            ("zh-Hans-HK", Lang::ZhHans), ("zh-TW", Lang::En), ("zh-HK", Lang::En), ("zh-MO", Lang::En),
+            ("zh-Hant-SG", Lang::En), ("ja-JP", Lang::Ja), ("ko-KR", Lang::Ko),
+        ] {
+            assert_eq!(lang_for_windows_in(loc, &all), want, "{loc}");
+        }
+    }
+
+    #[test]
+    fn eastern_chains_and_locales() {
+        assert_eq!(chromium_locale(Lang::ZhHans), "zh-CN");
+        assert_eq!(chromium_locale(Lang::Ar), "ar");
+        assert_eq!(chromium_locale(Lang::He), "he");
+        assert_eq!(chromium_locale(Lang::Ja), "ja");
+        assert_eq!(chromium_locale(Lang::Ko), "ko");
+        assert_eq!(accept_languages(Lang::ZhHans, "zh-SG"), "zh-CN,zh,en");
+        assert_eq!(accept_languages(Lang::Ar, "ar-EG"), "ar-EG,ar,en");
+        assert_eq!(accept_languages(Lang::Ar, "en-US"), "ar-SA,ar,en");
+        assert_eq!(accept_languages(Lang::He, "iw-IL"), "he-IL,he,en");
+        assert_eq!(accept_languages(Lang::Ja, "ja"), "ja-JP,ja,en");
+        assert_eq!(accept_languages(Lang::Ko, "ko-KR"), "ko-KR,ko,en");
+        assert_eq!(search_region("ar-EG"), "xa-ar");
+        assert_eq!(search_region("zh-TW"), "tw-tzh");
+    }
+
+    #[test]
+    fn isolation_only_in_rtl() {
+        let he = Catalog::new(Lang::He).t("rust-search-for", &[("query", Arg::Str("example.com"))]);
+        assert!(he.contains("\u{2068}example.com\u{2069}"), "{he:?}");
+        let es = Catalog::new(Lang::Es).t("rust-search-for", &[("query", Arg::Str("example.com"))]);
+        assert!(!es.contains('\u{2068}'), "{es:?}");
+        assert!(Lang::Ar.is_rtl() && Lang::He.is_rtl());
+        assert!(Lang::ALL.iter().filter(|l| l.is_rtl()).count() == 2);
+    }
+
+    #[test]
+    fn names_have_no_isolation_marks() {
+        let c = Catalog::new(Lang::Ar);
+        let marks = |s: &str| s.chars().any(|ch| ('\u{2066}'..='\u{2069}').contains(&ch));
+        let file = c.t_name("rust-notes-export-file", &[("date", Arg::Str("2026-12-24"))]);
+        let pages = c.t_name("rust-pdf-name-pages", &[("first", Arg::Num(1.0)), ("last", Arg::Num(3.0))]);
+        assert!(!marks(&file) && !marks(&pages), "{file:?} {pages:?}");
+        assert!(file.contains("2026-12-24") && pages.contains('3'));
+        assert!(marks(&c.t("rust-notes-export-file", &[("date", Arg::Str("2026-12-24"))])), "t keeps the marks");
+    }
+
+    #[test]
+    fn arabic_plurals_pick_six_forms() {
+        let c = Catalog::new(Lang::Ar);
+        let forms: std::collections::BTreeSet<String> =
+            // Six wordings, not six numbers: the digits are taken out before counting.
+            [0.0, 1.0, 2.0, 3.0, 11.0, 100.0]
+                .iter()
+                .map(|n| c.t("pin-locked", &[("minutes", Arg::Num(*n))]).replace(|ch: char| ch.is_ascii_digit(), "#"))
+                .collect();
+        assert_eq!(forms.len(), 6, "{forms:?}");
     }
 }
 

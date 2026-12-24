@@ -47,10 +47,11 @@ class Language(NamedTuple):
     isl: str  # installer messages
     readme: str  # portable README
     inno: str | None  # the [Languages] Name; None rides on its base's entry
+    extra: tuple[str, ...] = ()  # other files it needs, each reviewed against itself
 
 
-def _lang(chain: list[str], isl: str, readme: str, inno: str | None) -> Language:
-    return Language(chain, f"installer/brisk-{isl}.isl", f"installer/README-portable-{readme}.txt", inno)
+def _lang(chain: list[str], isl: str, readme: str, inno: str | None, extra: tuple[str, ...] = ()) -> Language:
+    return Language(chain, f"installer/brisk-{isl}.isl", f"installer/README-portable-{readme}.txt", inno, extra)
 
 
 # Every translation, in the language selector's order (English is the source, always shipped).
@@ -63,6 +64,11 @@ LANGUAGES: dict[str, Language] = {
     "fr": _lang(["fr"], "fr", "fr", "french"),
     "de": _lang(["de"], "de", "de", "german"),
     "it": _lang(["it"], "it", "it", "italian"),
+    "ar": _lang(["ar"], "ar", "ar", "arabic"),
+    "he": _lang(["he"], "he", "he", "hebrew"),
+    "zh-Hans": _lang(["zh-Hans"], "zh-Hans", "zh-Hans", "chinesesimplified", extra=("installer/ChineseSimplified.isl",)),
+    "ja": _lang(["ja"], "ja", "ja", "japanese"),
+    "ko": _lang(["ko"], "ko", "ko", "korean"),
 }
 
 # A release is refused unless these are reviewed as they stand.
@@ -70,9 +76,9 @@ REQUIRED = ("es", "es-AR", "es-ES")
 
 
 def files_for(code: str) -> list[str]:
-    """The files a language uses: its chain's catalogues, its installer file and its README."""
+    """The files a language uses: its chain's catalogues, its installer file, its README and any extra."""
     lang = LANGUAGES[code]
-    found = [f"ui/shared/l10n/{c}.ftl" for c in lang.chain] + [lang.isl, lang.readme]
+    found = [f"ui/shared/l10n/{c}.ftl" for c in lang.chain] + [lang.isl, lang.readme, *lang.extra]
     return list(dict.fromkeys(found))
 
 
@@ -82,8 +88,11 @@ def _english_source(rel: str) -> str:
     return EN_ISL if rel.endswith(".isl") else EN_README
 
 
-# Each reviewed file and the English file it translates.
-REVIEWED: dict[str, str] = {rel: _english_source(rel) for code in LANGUAGES for rel in files_for(code)}
+_EXTRA = {rel for lang in LANGUAGES.values() for rel in lang.extra}
+
+# Each reviewed file and the English file it translates (an extra file stands for itself).
+REVIEWED: dict[str, str] = {rel: rel if rel in _EXTRA else _english_source(rel)
+                            for code in LANGUAGES for rel in files_for(code)}
 
 MESSAGE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)\s*=")
 

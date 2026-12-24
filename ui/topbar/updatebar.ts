@@ -1,5 +1,5 @@
 import type { RustMessage, UiMessage } from "../shared/protocol";
-import { t } from "../shared/l10n";
+import { t, markData } from "../shared/l10n";
 
 /**
  * The update bar under the toolbar: a new version is ready, the download's progress,
@@ -16,7 +16,7 @@ export function setupUpdateBar(root: HTMLElement, send: (m: UiMessage) => void, 
     if (notes) {
       const n = document.createElement("span");
       n.className = "update-notes";
-      n.setAttribute("data-l10n-data", ""); // the release's own notes
+      markData(n, "auto"); // the release's own notes
       n.textContent = notes;
       root.append(n);
     }

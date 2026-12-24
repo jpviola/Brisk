@@ -1,7 +1,7 @@
 import type { PanelTool, RustMessage, UiMessage } from "../shared/protocol";
 import { setupNotes } from "./notes";
 import { setupReminders } from "./reminders";
-import { setLang, t } from "../shared/l10n";
+import { setLang, t, markData } from "../shared/l10n";
 
 const TITLES: Record<PanelTool, string> = { notes: "panel-notes", reminders: "panel-reminders" };
 
@@ -23,10 +23,10 @@ export function setupPanel(root: HTMLElement, send: (m: UiMessage) => void) {
   const h1 = document.createElement("h1");
   const pageTitle = document.createElement("p");
   pageTitle.className = "page-title";
-  pageTitle.setAttribute("data-l10n-data", "");
+  markData(pageTitle, "auto");
   const pageSite = document.createElement("p");
   pageSite.className = "page-site";
-  pageSite.setAttribute("data-l10n-data", "");
+  markData(pageSite, "ltr");
   header.append(h1, pageTitle, pageSite);
 
   const section = (tool: PanelTool) => {

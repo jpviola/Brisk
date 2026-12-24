@@ -11,7 +11,7 @@ use brisk_core::files::{safe_file_name, unique_path};
 use brisk_core::pages::{ApiRoute, Page};
 use brisk_core::protocol::{RustMessage, UiMessage};
 use brisk_core::tabs::TabId;
-use crate::l10n_runtime::t;
+use crate::l10n_runtime::{t, t_name};
 use brisk_core::l10n::Arg;
 use brisk_pdf::{split_ranges, DocId, PdfCommand, PdfEngine, PdfError, RangeError, MAX_FILE_BYTES};
 use cef::*;
@@ -76,7 +76,7 @@ fn stem(name: &str) -> String {
         _ => base,
     };
     if base.trim().is_empty() {
-        return t("rust-pdf-name-document", &[]);
+        return t_name("rust-pdf-name-document", &[]);
     }
     safe_file_name(base.trim())
 }
@@ -89,9 +89,9 @@ fn output_name(doc_name: &str, what: &str) -> String {
 /// "page 5" or "pages 1-3" for one group of 0-based pages from `split_ranges`.
 fn range_label(pages: &[u32]) -> String {
     match pages {
-        [one] => t("rust-pdf-name-page", &[("page", Arg::Num(f64::from(one + 1)))]),
-        [first, .., last] => t("rust-pdf-name-pages", &[("first", Arg::Num(f64::from(first + 1))), ("last", Arg::Num(f64::from(last + 1)))]),
-        [] => t("rust-pdf-name-no-pages", &[]),
+        [one] => t_name("rust-pdf-name-page", &[("page", Arg::Num(f64::from(one + 1)))]),
+        [first, .., last] => t_name("rust-pdf-name-pages", &[("first", Arg::Num(f64::from(first + 1))), ("last", Arg::Num(f64::from(last + 1)))]),
+        [] => t_name("rust-pdf-name-no-pages", &[]),
     }
 }
 
@@ -481,7 +481,7 @@ pub fn handle(from: &Browser, msg: UiMessage) {
             Err(err) => Outcome::failed(&err),
         }),
         UiMessage::PdfSave { doc, save_as: false } => {
-            let file = output_name(&name, &t("rust-pdf-name-edited", &[]));
+            let file = output_name(&name, &t_name("rust-pdf-name-edited", &[]));
             run(browser, "rust-pdf-busy-saving", move |e| attempt(|| {
                 let path = downloads_path(&file)?;
                 e.save(doc, &path).map_err(|err| Outcome::failed(&err))?;
@@ -489,7 +489,7 @@ pub fn handle(from: &Browser, msg: UiMessage) {
             }));
         }
         UiMessage::PdfSave { doc, save_as: true } => {
-            let default = dirs::download_dir().map(|d| d.join(output_name(&name, &t("rust-pdf-name-edited", &[]))));
+            let default = dirs::download_dir().map(|d| d.join(output_name(&name, &t_name("rust-pdf-name-edited", &[]))));
             dialog(from, FileDialogMode::SAVE, &t("rust-pdf-dialog-save-as", &[]), default.as_deref(), &pdf_filter(), move |paths| {
                 let path = with_pdf_extension(paths[0].clone());
                 run(browser, "rust-pdf-busy-saving", move |e| match e.save(doc, &path) {
@@ -500,13 +500,13 @@ pub fn handle(from: &Browser, msg: UiMessage) {
         }
         UiMessage::PdfSplit { doc, ranges } => run(browser, "rust-pdf-busy-splitting", move |e| split(e, doc, &name, &ranges)),
         UiMessage::PdfToImages { doc } => run(browser, "rust-pdf-busy-making-pictures", move |e| attempt(|| {
-            let folder = downloads_path(&format!("{} ({})", stem(&name), t("rust-pdf-name-images", &[])))?;
+            let folder = downloads_path(&format!("{} ({})", stem(&name), t_name("rust-pdf-name-images", &[])))?;
             std::fs::create_dir(&folder).map_err(|err| Outcome::failed(&PdfError::Io(err.to_string())))?;
             e.pdf_to_images(doc, &folder, IMAGE_DPI).map_err(|err| Outcome::failed(&err))?;
             Ok(Outcome::message(RustMessage::PdfSaved { file_names: vec![file_name(&folder)] }))
         })),
         UiMessage::PdfProtect { doc, password } => {
-            let file = output_name(&name, &t("rust-pdf-name-protected", &[]));
+            let file = output_name(&name, &t_name("rust-pdf-name-protected", &[]));
             run(browser, "rust-pdf-busy-protecting", move |e| attempt(|| {
                 let path = downloads_path(&file)?;
                 e.protect(doc, &password, &path).map_err(|err| Outcome::failed(&err))?;
@@ -514,7 +514,7 @@ pub fn handle(from: &Browser, msg: UiMessage) {
             }));
         }
         UiMessage::PdfCompress { doc } => {
-            let file = output_name(&name, &t("rust-pdf-name-compressed", &[]));
+            let file = output_name(&name, &t_name("rust-pdf-name-compressed", &[]));
             run(browser, "rust-pdf-busy-compressing", move |e| attempt(|| {
                 let path = downloads_path(&file)?;
                 let (before, after) = e.compress(doc, &path).map_err(|err| Outcome::failed(&err))?;
@@ -703,7 +703,7 @@ pub fn claim_download(id: u32, urls: &[String], suggested: &str) -> Option<PathB
     static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = dir.join(format!("edit-{}-{n}.pdf", crate::controller::now_ms()));
-    let name = if suggested.trim().is_empty() { format!("{}.pdf", t("rust-pdf-name-document", &[])) } else { suggested.to_string() };
+    let name = if suggested.trim().is_empty() { format!("{}.pdf", t_name("rust-pdf-name-document", &[])) } else { suggested.to_string() };
     DOWNLOADS.with(|d| d.borrow_mut().insert(id, (path.clone(), name)));
     Some(path)
 }

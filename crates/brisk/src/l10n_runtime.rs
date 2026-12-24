@@ -50,6 +50,11 @@ pub fn t(id: &str, args: &[(&str, Arg)]) -> String {
     CATALOG.read().unwrap_or_else(|e| e.into_inner()).t(id, args)
 }
 
+/// `t` without isolation marks, for file names.
+pub fn t_name(id: &str, args: &[(&str, Arg)]) -> String {
+    CATALOG.read().unwrap_or_else(|e| e.into_inner()).t_name(id, args)
+}
+
 /// Runs `f` with the current catalogue (for core functions that take one).
 pub fn with<R>(f: impl FnOnce(&Catalog) -> R) -> R {
     f(&CATALOG.read().unwrap_or_else(|e| e.into_inner()))

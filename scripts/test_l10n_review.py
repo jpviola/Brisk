@@ -14,6 +14,7 @@ import l10n_review  # noqa: E402
 EN = "hello = Hello\nbye = Goodbye\nonly-en = Only in English\n"
 ES = "hello = Hola\nbye = Adiós\nonly-en = Solo en inglés\n"
 ES_AR = "hello = Hola, che\n"
+EASTERN = ("ar", "he", "zh-Hans", "ja", "ko")
 
 
 class ReviewTest(unittest.TestCase):
@@ -38,6 +39,11 @@ class ReviewTest(unittest.TestCase):
             self.write(f"installer/brisk-{code}.isl", f"[CustomMessages]\nStartBrisk={code}\n")
         for code in ("pt-BR", "fr", "de", "it"):
             self.write(f"installer/README-portable-{code}.txt", f"Brisk {code}\n")
+        for code in EASTERN:
+            self.write(f"ui/shared/l10n/{code}.ftl", f"hello = {code}\nbye = {code}\nonly-en = {code}\n")
+            self.write(f"installer/brisk-{code}.isl", f"[CustomMessages]\nStartBrisk={code}\n")
+            self.write(f"installer/README-portable-{code}.txt", f"Brisk {code}\n")
+        self.write("installer/ChineseSimplified.isl", "[LangOptions]\nLanguageName=zh\n")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -174,6 +180,24 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.run_cli("--readmes").split(), ["installer/README-portable-es.txt"])
         self.mark_language("pt-PT")
         self.assertEqual(self.run_cli("--inno-defines").split(), ["/DLangEs", "/DLangPtPT"])
+
+    def test_chinese_needs_the_vendored_inno_file(self):
+        self.assertEqual(l10n_review.files_for("zh-Hans")[-1], "installer/ChineseSimplified.isl")
+
+    def test_vendored_file_is_reviewed_against_itself(self):
+        self.mark_language("zh-Hans")
+        self.write("ui/shared/l10n/en.ftl", EN.replace("Hello", "Hi there"))
+        self.assertNotIn("installer/ChineseSimplified.isl", [p for p, _ in l10n_review.problems_in(
+            self.root, l10n_review.files_for("zh-Hans"))])
+        self.write("installer/ChineseSimplified.isl", "[LangOptions]\nLanguageName=changed\n")
+        self.assertIn("installer/ChineseSimplified.isl", [p for p, _ in l10n_review.problems_in(
+            self.root, l10n_review.files_for("zh-Hans"))])
+
+    def test_inno_defines_for_eastern_languages(self):
+        for code in EASTERN:
+            self.mark_language(code, reviewer="rv")
+        self.assertEqual(self.run_cli("--inno-defines").split(),
+                         ["/DLangAr", "/DLangHe", "/DLangZhHans", "/DLangJa", "/DLangKo"])
 
     def test_bad_reviewer_handle_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

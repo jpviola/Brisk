@@ -2,7 +2,7 @@ import type { DocInfo, PdfCommand, RustMessage, UiMessage } from "../shared/prot
 import { pictureAspect, setupEditor, typedSignaturePng, type EditorDeps } from "./editor";
 import { setupGrid } from "./grid";
 import { setupToolForms } from "./tools";
-import { t } from "../shared/l10n";
+import { t, markData } from "../shared/l10n";
 
 async function postPicture(url: string, body: Blob): Promise<{ id: number }> {
   const response = await fetch(url, { method: "POST", body });
@@ -93,7 +93,7 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
 
   // ---- Grid view ----
   const docName = el("h1", { className: "doc-name" });
-  docName.setAttribute("data-l10n-data", "");
+  markData(docName, "ltr");
   const docNote = el("p", { className: "doc-note", hidden: true, textContent: t("pdf-has-password") });
   const selectionLabel = el("span", { className: "selection-label" });
   const pageActions = el(

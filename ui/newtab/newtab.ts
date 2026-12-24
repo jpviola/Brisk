@@ -1,7 +1,7 @@
 import type { HistoryEntry, UiMessage } from "../shared/protocol";
 import { truncate } from "../shared/format";
 import { lockup } from "../shared/logo";
-import { label, labelAttr } from "../shared/l10n";
+import { label, labelAttr, markData } from "../shared/l10n";
 
 const MAX_TILES = 8;
 const LABEL_MAX = 24;
@@ -16,7 +16,7 @@ export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): Ne
     <main class="newtab">
       <div class="brand"></div>
       <form class="searchform" role="search">
-        <input class="search" type="text" name="q" spellcheck="false" autocomplete="off" autofocus />
+        <input class="search" type="text" name="q" dir="ltr" spellcheck="false" autocomplete="off" autofocus />
       </form>
       <div class="hint-slot"></div>
       <nav class="tiles" hidden></nav>
@@ -79,7 +79,7 @@ function makeTile(item: HistoryEntry): HTMLAnchorElement | null {
   a.className = "tile lift";
   a.href = item.url;
   a.title = item.title || url.host;
-  a.setAttribute("data-l10n-data", ""); // the site's own title and address
+  markData(a, "auto"); // the site's own title and address
 
   const icon = document.createElement("span");
   icon.className = "icon";

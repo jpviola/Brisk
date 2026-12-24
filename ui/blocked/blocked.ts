@@ -23,7 +23,7 @@ export function setupBlocked(root: HTMLElement, send: (m: UiMessage) => void, se
   root.innerHTML = `
     <main class="blocked">
       <h1></h1>
-      <p class="domain" data-l10n-data></p>
+      <p class="domain" data-l10n-data dir="ltr"></p>
       <div class="ask-area">
         <button type="button" class="ask btn-primary" data-l10n="blocked-ask"></button>
       </div>

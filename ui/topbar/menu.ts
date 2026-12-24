@@ -1,6 +1,6 @@
 import type { ShieldTab, UiMessage } from "../shared/protocol";
 import { siteOf } from "./adspin";
-import { label, labelAttr, langLabel, selectableLangs } from "../shared/l10n";
+import { label, labelAttr, langLabel, selectableLangs, markData } from "../shared/l10n";
 
 /**
  * The top bar's menu: a button that opens a short list (Shield's "Allow ads here" on web
@@ -57,7 +57,7 @@ export function setupMenu(
     else {
       b.textContent = name;
       b.lang = code;
-      b.setAttribute("data-l10n-data", ""); // a language's own name, never translated
+      markData(b, "auto"); // a language's own name, never translated
     }
     b.addEventListener("click", () => send({ type: "setLanguage", lang: code === "windows" ? null : code }));
     li.append(b);

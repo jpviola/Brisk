@@ -61,7 +61,7 @@ test("language_item_sends_set_language", () => {
   const option = (code: string) => document.querySelector<HTMLButtonElement>(`#menu [data-lang="${code}"]`)!;
   expect(option("es-AR").textContent).toBe(langLabel("es-AR"));
   const codes = [...document.querySelectorAll<HTMLButtonElement>("#menu [data-lang]")].map((b) => b.dataset.lang);
-  expect(codes).toEqual(["windows", "en", "es", "es-AR", "es-ES", "pt-BR", "pt-PT", "fr", "de", "it"]);
+  expect(codes).toEqual(["windows", "en", "es", "es-AR", "es-ES", "pt-BR", "pt-PT", "fr", "de", "it", "ar", "he", "zh-Hans", "ja", "ko"]);
   option("es-AR").click();
   option("windows").click();
   expect(sent).toEqual([

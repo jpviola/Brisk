@@ -8,3 +8,8 @@ pt-PT draft
 fr draft
 de draft
 it draft
+ar draft
+he draft
+zh-Hans draft
+ja draft
+ko draft

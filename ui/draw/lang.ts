@@ -1,7 +1,9 @@
 import type { LangCode } from "../shared/l10n";
 
 /** Excalidraw's language for Brisk's: it has one Spanish ("es-ES"), used for every Spanish. */
-export function excalidrawLangCode(lang: LangCode): "es-ES" | "pt-BR" | "pt-PT" | "fr-FR" | "de-DE" | "it-IT" | "en" {
+export function excalidrawLangCode(
+  lang: LangCode,
+): "es-ES" | "pt-BR" | "pt-PT" | "fr-FR" | "de-DE" | "it-IT" | "ar-SA" | "he-IL" | "zh-CN" | "ja-JP" | "ko-KR" | "en" {
   switch (lang) {
     case "es":
     case "es-AR":
@@ -16,6 +18,16 @@ export function excalidrawLangCode(lang: LangCode): "es-ES" | "pt-BR" | "pt-PT" 
       return "de-DE";
     case "it":
       return "it-IT";
+    case "ar":
+      return "ar-SA";
+    case "he":
+      return "he-IL";
+    case "zh-Hans":
+      return "zh-CN";
+    case "ja":
+      return "ja-JP";
+    case "ko":
+      return "ko-KR";
     default:
       return "en";
   }

@@ -1,5 +1,5 @@
 import type { Reminder, RustMessage, UiMessage } from "../shared/protocol";
-import { formatDate, t } from "../shared/l10n";
+import { formatDate, t, markData } from "../shared/l10n";
 
 /**
  * A `datetime-local` value ("2026-07-15T09:30") read as this computer's local time,
@@ -122,15 +122,16 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
     li.dataset.id = String(r.id);
     li.classList.toggle("focused", r.id === focused);
     const text = el("div", "reminder-text", r.title);
-    text.setAttribute("data-l10n-data", "");
+    markData(text, "auto");
     li.append(text);
     const meta = el("div", "reminder-meta");
     const time = el("time", "", formatDate(r.dueMs, WHEN));
-    time.setAttribute("data-l10n-data", "");
+    markData(time, "auto");
     meta.append(time);
     if (r.pageUrl) {
       const a = el("a", "page-link", r.pageTitle || r.pageUrl);
-      a.setAttribute("data-l10n-data", "");
+      // Usually the page's own title, in any language; a bare address still reads left to right.
+      markData(a, "auto");
       a.href = r.pageUrl;
       a.addEventListener("click", (e) => {
         e.preventDefault();

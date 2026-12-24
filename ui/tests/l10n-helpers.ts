@@ -12,7 +12,12 @@ const hasWords = (s: string) => /\p{L}/u.test(s);
 export function expectLocalized(root: Element): void {
   const bad: string[] = [];
   const visit = (el: Element) => {
-    if (el.hasAttribute("data-l10n-data")) return;
+    if (el.hasAttribute("data-l10n-data")) {
+      // Data reads in its own direction: "ltr" for addresses and names, "auto" for user text.
+      const dir = el.getAttribute("dir");
+      if (dir !== "ltr" && dir !== "auto") bad.push(`${el.tagName.toLowerCase()}[data-l10n-data] without dir="ltr" or dir="auto"`);
+      return;
+    }
     if (el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
     const dataAttrs = (el.getAttribute("data-l10n-data-attrs") ?? "").split(/\s+/);
     for (const a of ATTRS) {
