@@ -1,7 +1,7 @@
 import type { AgeGroup, RustMessage, UiMessage } from "../shared/protocol";
 import { createPinPad } from "../shared/pinpad";
 import { lockup } from "../shared/logo";
-import { currentLang, label, LANG_NAMES, setLang, type LangCode } from "../shared/l10n";
+import { currentLang, label, langLabel, selectableLangs, setLang, type LangCode } from "../shared/l10n";
 
 /** The three ages: `age-<age>` is the bold opening, `age-<age>-rest` the rest of the sentence. */
 export const AGES: AgeGroup[] = ["child", "teen", "adult"];
@@ -41,10 +41,10 @@ export function setupSetup(root: HTMLElement, send: (m: UiMessage) => void, port
   root.querySelector(".brand")!.append(lockup(40));
   label(root.querySelector(".lang span")!, "setup-lang-label");
   const langSelect = root.querySelector<HTMLSelectElement>("select.lang-select")!;
-  for (const [code, name] of Object.entries(LANG_NAMES)) {
+  for (const code of selectableLangs()) {
     const option = document.createElement("option");
     option.value = code;
-    option.textContent = name;
+    option.textContent = langLabel(code);
     option.setAttribute("data-l10n-data", "");
     langSelect.append(option);
   }

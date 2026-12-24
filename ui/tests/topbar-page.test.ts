@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import type { RustMessage, UiMessage } from "../shared/protocol";
 import { expectLocalized } from "./l10n-helpers";
 import { tab } from "./helpers";
+import { langLabel } from "../shared/l10n";
 
 const sent: UiMessage[] = [];
 let receive: ((json: string) => void) | null = null;
@@ -58,7 +59,9 @@ test("language_item_sends_set_language", () => {
   const langItem = menuButtons().find((b) => b.dataset.l10n === "lang-menu")!;
   if (!document.querySelector("#menu [data-lang]")) langItem.click();
   const option = (code: string) => document.querySelector<HTMLButtonElement>(`#menu [data-lang="${code}"]`)!;
-  expect(option("es-AR").textContent).toBe("Español (Argentina)");
+  expect(option("es-AR").textContent).toBe(langLabel("es-AR"));
+  const codes = [...document.querySelectorAll<HTMLButtonElement>("#menu [data-lang]")].map((b) => b.dataset.lang);
+  expect(codes).toEqual(["windows", "en", "es", "es-AR", "es-ES", "pt-BR", "pt-PT", "fr", "de", "it"]);
   option("es-AR").click();
   option("windows").click();
   expect(sent).toEqual([
