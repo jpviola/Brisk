@@ -50,26 +50,31 @@
 
 /* Fonts, chosen by the page's language in this one place. Latin scripts use Allo (also the
    fallback for any language without an entry). Allo has only Latin letters, so Arabic, Hebrew,
-   Chinese, Japanese and Korean use the Windows fonts made for their scripts, never Allo. */
+   Chinese, Japanese and Korean use the fonts made for their scripts, never Allo. Each stack
+   names the Windows fonts first, then the Linux ones (Noto, DejaVu), then a generic family. */
 :root, :root:lang(en), :root:lang(es) {
-  --font-ui: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Allo", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-ui: "Allo", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+  --font-display: "Allo", "Segoe UI Variable Display", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
 }
-:root:lang(ar), :root:lang(he) {
-  --font-ui: "Segoe UI", Tahoma, sans-serif;
-  --font-display: "Segoe UI", Tahoma, sans-serif;
+:root:lang(ar) {
+  --font-ui: "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
+  --font-display: "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
+}
+:root:lang(he) {
+  --font-ui: "Segoe UI", Tahoma, "Noto Sans Hebrew", sans-serif;
+  --font-display: "Segoe UI", Tahoma, "Noto Sans Hebrew", sans-serif;
 }
 :root:lang(zh-Hans) {
-  --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --font-display: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-display: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 :root:lang(ja) {
-  --font-ui: "Yu Gothic UI", "Meiryo UI", sans-serif;
-  --font-display: "Yu Gothic UI", "Meiryo UI", sans-serif;
+  --font-ui: "Yu Gothic UI", "Meiryo UI", "Noto Sans CJK JP", sans-serif;
+  --font-display: "Yu Gothic UI", "Meiryo UI", "Noto Sans CJK JP", sans-serif;
 }
 :root:lang(ko) {
-  --font-ui: "Malgun Gothic", sans-serif;
-  --font-display: "Malgun Gothic", sans-serif;
+  --font-ui: "Malgun Gothic", "Noto Sans CJK KR", sans-serif;
+  --font-display: "Malgun Gothic", "Noto Sans CJK KR", sans-serif;
 }
 /* Japanese line breaks follow the strict rules (no small kana or prolonged mark starting a line). */
 :root:lang(ja) body {

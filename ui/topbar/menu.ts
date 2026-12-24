@@ -1,6 +1,7 @@
 import type { ShieldTab, UiMessage } from "../shared/protocol";
 import { siteOf } from "./adspin";
 import { label, labelAttr, langLabel, selectableLangs, markData } from "../shared/l10n";
+import { pageFlags } from "../shared/page-flags";
 
 /**
  * The top bar's menu: a button that opens a short list (Shield's "Allow ads here" on web
@@ -13,6 +14,9 @@ export function setupMenu(
   onToggle: () => void,
   onAllowAds: (site: string) => void = () => {},
 ) {
+  // On Linux there is no desktop shortcut to add and the language follows the system's; in a
+  // school room nobody may allow ads, so Shield's "Allow ads here" is left out.
+  const { linux, room } = pageFlags();
   menu.hidden = true;
   menu.setAttribute("role", "menu");
   button.setAttribute("aria-haspopup", "menu");
@@ -53,7 +57,7 @@ export function setupMenu(
     b.type = "button";
     b.setAttribute("role", "menuitemradio");
     b.dataset.lang = code;
-    if (name === null) label(b, "lang-follow-windows");
+    if (name === null) label(b, linux ? "lang-follow-system" : "lang-follow-windows");
     else {
       b.textContent = name;
       b.lang = code;
@@ -90,7 +94,7 @@ export function setupMenu(
   menu.append(
     shieldSlot,
     item("menu-family", () => send({ type: "openFamily" })),
-    item("menu-desktop", () => send({ type: "addDesktopShortcut" })),
+    ...(linux ? [] : [item("menu-desktop", () => send({ type: "addDesktopShortcut" }))]),
     langItem,
   );
 
@@ -106,7 +110,7 @@ export function setupMenu(
     /** Shows Shield's item for the active tab: absent off the web or when Shield is off. */
     setTab(tab: { url: string; shield: ShieldTab } | null) {
       const shield = tab?.shield ?? "none";
-      if (shield === "on" && tab) {
+      if (shield === "on" && tab && room === "home") {
         const site = siteOf(tab.url);
         shieldSlot.replaceChildren(...item("menu-allow-ads", () => onAllowAds(site)).childNodes);
       } else if (shield === "allowed") {

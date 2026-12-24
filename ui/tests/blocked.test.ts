@@ -93,3 +93,32 @@ test("block_screen_kind_text_in_spanish", async () => {
     initL10n("en");
   }
 });
+
+describe("in a school room", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.room;
+  });
+
+  test("room_block_page_allows_today_only", () => {
+    document.documentElement.dataset.room = "managed";
+    const { root, sent } = page("?domain=game.example&reason=parent");
+    const ask = root.querySelector<HTMLButtonElement>("button.ask")!;
+    expect(ask.textContent).toBe("Ask a teacher");
+    ask.click();
+    expect(root.querySelector('input[name="duration"]')).toBeNull();
+    expect(root.querySelector(".lead")!.textContent).toBe("A teacher can let this site through until midnight with the school PIN.");
+    expect(root.querySelector("button.submit")!.textContent).toBe("Allow today");
+    expect(root.querySelector("input.pin")!.getAttribute("aria-label")).toBe("School PIN");
+    enterPin(root, "12345678");
+    expect(sent).toEqual([{ type: "allowDomain", pin: "12345678", domain: "game.example", duration: "today" }]);
+  });
+
+  test("unreadable_block_page_has_no_ask", () => {
+    document.documentElement.dataset.room = "unreadable";
+    const { root } = page("?domain=game.example&reason=parent");
+    expect(root.querySelector("button.ask")).toBeNull();
+    expect(root.querySelector(".room-note")!.textContent).toBe(
+      "This computer's school settings can't be read, so the strictest settings apply. Ask the school's IT.",
+    );
+  });
+});

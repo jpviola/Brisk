@@ -1,13 +1,15 @@
 import { label as labelText, labelAttr, t } from "./l10n";
-
-const MIN_DIGITS = 4;
-const MAX_DIGITS = 6;
+import { pageFlags } from "./page-flags";
 
 /**
  * A PIN pad: a masked field that takes digits only (from the keyboard or the on-screen
- * keys), up to 6, and submits at 4 to 6 digits.
+ * keys). A family PIN has 4 to 6 digits; a school room's PIN has 8 to 12 (with a hint).
+ * `submitId` names the submit button ("OK" by default).
  */
-export function createPinPad(onSubmit: (pin: string) => void, labelId = "pin-label"): HTMLElement {
+export function createPinPad(onSubmit: (pin: string) => void, labelId = "pin-label", submitId = "pin-ok"): HTMLElement {
+  const inRoom = pageFlags().room !== "home";
+  const MIN_DIGITS = inRoom ? 8 : 4;
+  const MAX_DIGITS = inRoom ? 12 : 6;
   const form = document.createElement("form");
   form.className = "pinpad";
   form.autocomplete = "off";
@@ -26,7 +28,7 @@ export function createPinPad(onSubmit: (pin: string) => void, labelId = "pin-lab
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.className = "submit btn-primary";
-  labelText(submit, "pin-ok");
+  labelText(submit, submitId);
 
   const sync = () => {
     input.value = input.value.replace(/\D/g, "").slice(0, MAX_DIGITS);
@@ -70,7 +72,14 @@ export function createPinPad(onSubmit: (pin: string) => void, labelId = "pin-lab
   });
 
   sync();
-  form.append(input, keys, submit);
+  form.append(input);
+  if (inRoom) {
+    const hint = document.createElement("p");
+    hint.className = "pin-hint line";
+    labelText(hint, "pin-room-hint");
+    form.append(hint);
+  }
+  form.append(keys, submit);
   return form;
 }
 

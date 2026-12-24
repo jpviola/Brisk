@@ -2,6 +2,7 @@ import type { AgeGroup, DnsChoice, FamilyChange, FamilyView, RustMessage, UiMess
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import { lockup } from "../shared/logo";
 import { formatDate as formatIn, t, markData } from "../shared/l10n";
+import { pageFlags } from "../shared/page-flags";
 
 // The same sentences as setup, with the same opening words in bold.
 const AGES: AgeGroup[] = ["child", "teen", "adult"];
@@ -42,13 +43,21 @@ function lastSevenDays(now = new Date()): string[] {
   return days;
 }
 
-/** The family page: a PIN pad, then every family setting. */
+/**
+ * The family page: a PIN pad, then every family setting. In a school room the school PIN
+ * opens it read-only (the room's settings come from the school); in a room whose settings
+ * can't be read there is no PIN, so it only says so.
+ */
 export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): FamilyPage {
   let token: string | null = null;
+  const { linux, room } = pageFlags();
+  const inRoom = room !== "home";
 
   const change = (c: FamilyChange) => {
-    if (token) send({ type: "updateFamily", token, change: c });
+    if (token && !inRoom) send({ type: "updateFamily", token, change: c });
   };
+
+  const roomNote = () => el("p", "room-note lead", t(room === "unreadable" ? "family-school-unreadable" : "family-school-managed"));
 
   function frame(): HTMLElement {
     root.replaceChildren();
@@ -64,10 +73,15 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     token = null;
     const main = frame();
     main.classList.add("locked");
-    main.append(el("h1", undefined, t("family-title")), el("p", "lead", t("family-enter-pin")));
+    main.append(el("h1", undefined, t("family-title")));
+    if (room === "unreadable") {
+      main.append(roomNote());
+      return;
+    }
+    main.append(el("p", "lead", t(inRoom ? "family-enter-pin-school" : "family-enter-pin")));
     const error = el("p", "error", message ?? "");
     error.setAttribute("role", "alert");
-    main.append(error, createPinPad((pin) => send({ type: "unlockFamily", pin }), "family-pin-label"));
+    main.append(error, createPinPad((pin) => send({ type: "unlockFamily", pin }), inRoom ? "pin-label-school" : "family-pin-label"));
     main.querySelector<HTMLInputElement>("input.pin")!.focus();
   }
 
@@ -146,6 +160,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
   function unlocked(v: FamilyView) {
     const main = frame();
     main.append(el("h1", undefined, t("family-title")));
+    if (inRoom) main.append(roomNote());
 
     // Who uses this computer.
     const ageCard = section(main, "family-who");
@@ -245,16 +260,18 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     siteList(section(main, "family-allowed"), v.allowed, (domain) => ({ type: "allow", domain }), "family-allowed-placeholder");
     siteList(section(main, "family-blocked"), v.blocked, (domain) => ({ type: "block", domain }), "family-blocked-placeholder");
 
-    // Change PIN.
-    const pin = section(main, "family-change-pin");
-    const pinNote = el("p", "line", t("family-new-pin-line"));
-    pinNote.setAttribute("role", "status");
-    pin.append(
-      pinNote,
-      createPinPad((newPin) => {
-        if (token) send({ type: "changePin", token, newPin });
-      }, "family-new-pin-label"),
-    );
+    // Change PIN (a room's PIN is the school's, set in the room file).
+    if (!inRoom) {
+      const pin = section(main, "family-change-pin");
+      const pinNote = el("p", "line", t("family-new-pin-line"));
+      pinNote.setAttribute("role", "status");
+      pin.append(
+        pinNote,
+        createPinPad((newPin) => {
+          if (token) send({ type: "changePin", token, newPin });
+        }, "family-new-pin-label"),
+      );
+    }
 
     // Blocked pages per day.
     const stats = section(main, "family-stats");
@@ -279,7 +296,15 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     about.append(
       el("p", "date", v.listUpdatedMs !== null ? t("family-list-updated", { date: formatDate(v.listUpdatedMs) }) : t("family-list-not-yet")),
     );
-    about.append(el("p", "limits", t("family-limits")), el("p", "note", t("family-data-note")));
+    about.append(el("p", "limits", t(linux ? "family-limits-linux" : "family-limits")));
+    // In a room, deleting the data folder doesn't reset the school's settings.
+    if (!inRoom) about.append(el("p", "note", t("family-data-note")));
+
+    // A room's settings are only to read: nothing to add, remove or switch.
+    if (inRoom) {
+      main.querySelectorAll("form.add, button.remove, .confirm").forEach((e) => e.remove());
+      main.querySelectorAll<HTMLInputElement>("input").forEach((i) => (i.disabled = true));
+    }
   }
 
   locked(null);

@@ -31,7 +31,7 @@ const DATING_LIST: &str = include_str!("../assets/lists/dating.txt");
 pub const ROOM_FILE: &str = "/etc/brisk/school.json";
 
 /// Whether this computer is a school room, and in what state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Room {
     /// No room file: a family computer.
     Home,
@@ -232,8 +232,7 @@ impl FamilyRuntime {
         rt
     }
 
-    /// Whether this computer is a school room. (The pages use it from Task 4 on.)
-    #[allow(dead_code)]
+    /// Whether this computer is a school room (the pages show it: scheme::PageFlags).
     pub fn room(&self) -> Room {
         self.save_as.room
     }
@@ -630,6 +629,9 @@ thread_local! {
 /// The filter, for request handlers on any thread (set once at startup).
 pub static FILTER: std::sync::OnceLock<Arc<RwLock<Filter>>> = std::sync::OnceLock::new();
 
+/// The room, for the brisk:// pages served on CEF's IO thread (set once at startup).
+pub static ROOM: std::sync::OnceLock<Room> = std::sync::OnceLock::new();
+
 /// Loads the runtime, forces DoH and starts the updater. Call on the UI thread before
 /// any browser exists.
 pub fn start(data_dir: &Path) {
@@ -649,6 +651,7 @@ pub fn start(data_dir: &Path) {
     crate::shield_runtime::start(data_dir, trust, move |entry| update_sealed(&config, &dir, &save_as, |c| c.shield_trust.cache = Some(entry)));
     rt.start_updater();
     let _ = FILTER.set(rt.filter());
+    let _ = ROOM.set(rt.room());
     RUNTIME.with(|r| *r.borrow_mut() = Some(rt));
 }
 

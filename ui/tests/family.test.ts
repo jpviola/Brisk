@@ -145,3 +145,66 @@ test("the always-allowed list still removes with remove", () => {
   root.querySelector<HTMLButtonElement>('button[aria-label="Remove school.example"]')!.click();
   expect(sent.pop()).toEqual({ type: "updateFamily", token: "tok", change: { type: "remove", domain: "school.example" } });
 });
+
+describe("in a school room and on Linux", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.room;
+    delete document.documentElement.dataset.os;
+  });
+
+  function roomUnlocked(v = view()) {
+    const sent: UiMessage[] = [];
+    const root = document.createElement("div");
+    document.body.append(root);
+    const p = setupFamily(root, (m) => sent.push(m));
+    expect(root.querySelector(".lead")!.textContent).toBe("Enter the school PIN.");
+    expect(root.querySelector("input.pin")!.getAttribute("aria-label")).toBe("School PIN");
+    enterPin(root, "12345678");
+    expect(sent).toEqual([{ type: "unlockFamily", pin: "12345678" }]);
+    sent.length = 0;
+    p.receive({ type: "familyUnlocked", token: "tok", view: v });
+    return { root, sent, p };
+  }
+
+  test("room_family_page_is_read_only", () => {
+    document.documentElement.dataset.room = "managed";
+    const { root, sent } = roomUnlocked(view({ adsAllowed: ["elpais.com"], blocked: ["game.example"] }));
+    expect(root.querySelector(".room-note")!.textContent).toBe(
+      "This computer's settings come from your school. Ask the school's IT to change them.",
+    );
+    expect(root.querySelector("h1 + .room-note")).not.toBeNull();
+    expect([...root.querySelectorAll<HTMLInputElement>("input")].filter((i) => !i.disabled)).toEqual([]);
+    expect(root.querySelector("button.remove")).toBeNull();
+    expect(root.querySelector("form.add")).toBeNull();
+    expect(root.querySelector(".pinpad")).toBeNull();
+    expect(root.querySelector(".confirm button")).toBeNull();
+    // The lists are still shown, to read.
+    expect(root.textContent).toContain("school.example");
+    expect(root.textContent).toContain("game.example");
+    expect(root.textContent).not.toContain("Deleting Brisk's data folder");
+    // A forced change event sends nothing.
+    const sw = root.querySelector<HTMLInputElement>("input.social")!;
+    sw.checked = true;
+    sw.dispatchEvent(new Event("change"));
+    expect(sent).toEqual([]);
+  });
+
+  test("unreadable_family_page_explains_and_has_no_pad", () => {
+    document.documentElement.dataset.room = "unreadable";
+    const root = document.createElement("div");
+    setupFamily(root, () => {});
+    expect(root.querySelector("input.pin")).toBeNull();
+    expect(root.querySelector(".room-note")!.textContent).toBe(
+      "This computer's school settings can't be read, so the strictest settings apply. Ask the school's IT.",
+    );
+  });
+
+  test("linux_family_page_has_linux_limits", () => {
+    document.documentElement.dataset.os = "linux";
+    const { root } = unlocked();
+    expect(root.querySelector(".limits")!.textContent).toBe(
+      "What Brisk can't do: it only protects browsing inside Brisk. A student who uses another browser bypasses it, so remove other browsers and give each student a standard account, not an administrator one.",
+    );
+    expect(root.textContent).not.toContain("Microsoft Family Safety");
+  });
+});
