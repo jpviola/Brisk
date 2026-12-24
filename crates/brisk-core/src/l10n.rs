@@ -26,25 +26,26 @@ pub const RELEASE: bool = option_env!("BRISK_RELEASE").is_some();
 /// Which languages have a current review (scripts/l10n_review.py --write-status writes it).
 const STATUS: &str = include_str!("../../../ui/shared/l10n/status.txt");
 
-/// The codes on `<code> draft` lines of a status file; comments and blank lines are ignored.
-pub fn drafts_in(status: &str) -> Vec<&str> {
+/// The codes on `<code> shipped` lines of a status file; comments and blank lines are ignored.
+pub fn shipped_in(status: &str) -> Vec<&str> {
     status
         .lines()
         .map(str::trim)
         .filter(|l| !l.starts_with('#'))
         .filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
-            [code, "draft"] => Some(code),
+            [code, "shipped"] => Some(code),
             _ => None,
         })
         .collect()
 }
 
-/// The languages the selector offers: all of them, minus drafts in a release. English always.
+/// The languages the selector offers: all of them in a dev build; in a release, English and
+/// only the languages the status file marks shipped (one it doesn't list stays hidden).
 pub fn selectable_in(status: &str, release: bool) -> Vec<Lang> {
-    let drafts = drafts_in(status);
+    let shipped = shipped_in(status);
     Lang::ALL
         .into_iter()
-        .filter(|l| !release || *l == Lang::En || !drafts.contains(&l.code()))
+        .filter(|l| !release || *l == Lang::En || shipped.contains(&l.code()))
         .collect()
 }
 
@@ -83,9 +84,10 @@ impl Lang {
         from_code_in(s, &selectable())
     }
 
-    /// Whether no current review covers this language. English is never a draft.
+    /// Whether no current review covers this language (the status file doesn't mark it
+    /// shipped). English is never a draft.
     pub fn is_draft(self) -> bool {
-        self != Lang::En && drafts_in(STATUS).contains(&self.code())
+        self != Lang::En && !shipped_in(STATUS).contains(&self.code())
     }
 
     /// The catalogues to look a message up in, most specific first.
@@ -449,7 +451,28 @@ mod tests {
         let status = "# x\nes shipped\nes-AR shipped\nes-ES shipped\npt-BR draft\npt-PT draft\nfr shipped\nde draft\nit draft\n";
         assert_eq!(selectable_in(status, true), vec![Lang::En, Lang::Es, Lang::EsAr, Lang::EsEs, Lang::Fr]);
         assert_eq!(selectable_in(status, false), Lang::ALL.to_vec());
-        assert_eq!(drafts_in("# de draft\n\n  it draft \r\nfr shipped\n"), vec!["it"]);
+        assert_eq!(shipped_in("# de shipped\n\n  it shipped \r\nfr draft\n"), vec!["it"]);
+    }
+
+    #[test]
+    fn release_fails_closed_on_a_language_without_a_status_line() {
+        // A language Brisk knows but the status file doesn't list is not reviewed: a release hides it.
+        assert_eq!(selectable_in("es shipped\n", true), vec![Lang::En, Lang::Es]);
+        assert_eq!(selectable_in("", true), vec![Lang::En]);
+        assert_eq!(selectable_in("", false), Lang::ALL.to_vec());
+    }
+
+    #[test]
+    fn status_file_lists_every_language() {
+        // scripts/l10n_review.py writes one line per language in its table; Lang must agree.
+        let listed: Vec<&str> = STATUS
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .filter_map(|l| l.split_whitespace().next())
+            .collect();
+        let known: Vec<&str> = Lang::ALL.iter().filter(|l| **l != Lang::En).map(|l| l.code()).collect();
+        assert_eq!(listed, known, "status.txt and Lang::ALL disagree: add the language to scripts/l10n_review.py and run --write-status");
     }
 
     #[test]

@@ -63,33 +63,41 @@ const INTL_LOCALE: Record<LangCode, string> = {
   it: "it-IT",
 };
 
-/** The codes on `<code> draft` lines of a status file; comments and blank lines are ignored. */
-export function draftsIn(status: string): Set<string> {
-  const drafts = new Set<string>();
+/** The codes on `<code> shipped` lines of a status file; comments and blank lines are ignored. */
+export function shippedIn(status: string): Set<string> {
+  const shipped = new Set<string>();
   for (const line of status.split("\n")) {
     const words = line.trim().split(/\s+/);
-    if (!line.trim().startsWith("#") && words.length === 2 && words[1] === "draft") drafts.add(words[0]);
+    if (!line.trim().startsWith("#") && words.length === 2 && words[1] === "shipped") shipped.add(words[0]);
   }
-  return drafts;
+  return shipped;
 }
 
-/** The languages the selector offers, in its order: all, minus drafts in a release. English always. */
-export function selectableIn(drafts: Set<string>, release: boolean): LangCode[] {
-  return (Object.keys(LANG_NAMES) as LangCode[]).filter((c) => !release || c === "en" || !drafts.has(c));
+/**
+ * The languages the selector offers, in its order: all in a dev build; in a release, English and
+ * only the shipped languages (one the status file doesn't list stays hidden).
+ */
+export function selectableIn(shipped: Set<string>, release: boolean): LangCode[] {
+  return (Object.keys(LANG_NAMES) as LangCode[]).filter((c) => !release || c === "en" || shipped.has(c));
+}
+
+/** The selector's name for `code`: in a dev build, marked " (draft)" while no review covers it. */
+export function labelIn(code: LangCode, shipped: Set<string>, release: boolean): string {
+  return LANG_NAMES[code] + (!release && code !== "en" && !shipped.has(code) ? " (draft)" : "");
 }
 
 /** A release build (VITE_BRISK_RELEASE=1) hides draft languages; a dev build labels them. */
 const RELEASE = import.meta.env.VITE_BRISK_RELEASE === "1";
-const DRAFTS = draftsIn(statusText);
+const SHIPPED = shippedIn(statusText);
 
 /** The languages this build offers. */
 export function selectableLangs(): LangCode[] {
-  return selectableIn(DRAFTS, RELEASE);
+  return selectableIn(SHIPPED, RELEASE);
 }
 
-/** The selector's name for `code`, marked " (draft)" in a dev build while no review covers it. */
+/** The selector's name for `code` in this build. */
 export function langLabel(code: LangCode): string {
-  return LANG_NAMES[code] + (!RELEASE && code !== "en" && DRAFTS.has(code) ? " (draft)" : "");
+  return labelIn(code, SHIPPED, RELEASE);
 }
 
 const PSEUDO = "x-pseudo";
