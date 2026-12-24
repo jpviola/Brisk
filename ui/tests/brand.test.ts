@@ -111,10 +111,33 @@ test("no_physical_directions_in_css", () => {
 });
 
 test("fonts_are_chosen_by_language_in_one_place", () => {
-  const blocks = [...brandCss.matchAll(/([^{}]+)\{[^}]*--font-ui:/g)].map((m) => m[1].trim());
-  expect(blocks).toHaveLength(1);
-  expect(blocks[0]).toMatch(/:lang\(en\)/);
-  expect(blocks[0]).toMatch(/:lang\(es\)/);
+  // Selector (comments removed) and body of every block that sets --font-ui.
+  const blocks = [...brandCss.matchAll(/([^{}]+)\{([^}]*--font-ui:[^}]*)\}/g)].map((m) => ({
+    selector: m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim(),
+    body: m[2],
+  }));
+  expect(blocks).toHaveLength(5);
+  expect(blocks[0].selector).toMatch(/:lang\(en\)/);
+  expect(blocks[0].selector).toMatch(/:lang\(es\)/);
+  const eastern: [string, string[]][] = [
+    [":root:lang(ar), :root:lang(he)", ['"Segoe UI"', "Tahoma"]],
+    [":root:lang(zh-Hans)", ['"Microsoft YaHei UI"', '"Microsoft YaHei"']],
+    [":root:lang(ja)", ['"Yu Gothic UI"', '"Meiryo UI"']],
+    [":root:lang(ko)", ['"Malgun Gothic"']],
+  ];
+  eastern.forEach(([selector, fonts], i) => {
+    const block = blocks[i + 1];
+    expect(block.selector).toBe(selector);
+    // Allo has only Latin letters: these scripts would show boxes or a mismatched fallback.
+    expect(block.body, selector).not.toMatch(/Allo/);
+    const stack = `${fonts.join(", ")}, sans-serif`;
+    expect(block.body, selector).toContain(`--font-ui: ${stack};`);
+    expect(block.body, selector).toContain(`--font-display: ${stack};`);
+  });
+  expect(brandCss).toMatch(/:root:lang\(ja\) body\s*{[^}]*line-break: strict/);
+  expect(brandCss).toMatch(
+    /:root:lang\(zh-Hans\) :is\(em, i\),\s*:root:lang\(ja\) :is\(em, i\),\s*:root:lang\(ko\) :is\(em, i\)\s*{\s*font-style: normal;\s*font-weight: 700;\s*}/,
+  );
 });
 
 test("pointing_icons_flip_in_rtl", async () => {
