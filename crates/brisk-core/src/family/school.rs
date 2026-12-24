@@ -223,16 +223,18 @@ mod tests {
     }
 
     fn busy_home() -> FamilyConfig {
-        let mut home = FamilyConfig::default();
-        home.temp_allowed = vec![("x.example".into(), u64::MAX)];
+        let mut home = FamilyConfig {
+            temp_allowed: vec![("x.example".into(), u64::MAX)],
+            kind_choices: vec![(Kind::Dating, true)],
+            ads_allowed: vec!["a.example".into()],
+            shield_on: false,
+            local_blocking: false,
+            allowed: vec!["home.example".into()],
+            pin: Some(hash_pin("1234", [1; 16])),
+            age_group: Some(AgeGroup::Adult),
+            ..Default::default()
+        };
         home.pin_guard.consecutive_failures = 3;
-        home.kind_choices = vec![(Kind::Dating, true)];
-        home.ads_allowed = vec!["a.example".into()];
-        home.shield_on = false;
-        home.local_blocking = false;
-        home.allowed = vec!["home.example".into()];
-        home.pin = Some(hash_pin("1234", [1; 16]));
-        home.age_group = Some(AgeGroup::Adult);
         home
     }
 
