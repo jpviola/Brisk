@@ -135,6 +135,11 @@ impl Lang {
         }
     }
 
+    /// Whether the language is written right to left (its pages get `dir="rtl"`).
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Lang::Ar | Lang::He)
+    }
+
     /// The selector's name for the language, never translated.
     pub fn native_name(self) -> &'static str {
         match self {
@@ -380,7 +385,8 @@ impl Catalog {
                 let code = lang.chain().get(i).copied().unwrap_or("en");
                 let id: unic_langid::LanguageIdentifier = code.parse().unwrap_or_default();
                 let mut bundle = Bundle::new_concurrent(vec![id]);
-                bundle.set_use_isolating(false);
+                // Isolation marks keep an address or name whole inside right-to-left text.
+                bundle.set_use_isolating(lang.is_rtl());
                 let resource = fluent_bundle::FluentResource::try_new(text.to_string()).unwrap_or_else(|(res, _)| res);
                 let _ = bundle.add_resource(resource);
                 bundle
@@ -412,6 +418,11 @@ impl Catalog {
             }
         }
         id.to_string()
+    }
+
+    /// `t` without the isolation marks (U+2066–U+2069), for file names and other plain text.
+    pub fn t_name(&self, id: &str, args: &[(&str, Arg)]) -> String {
+        self.t(id, args).chars().filter(|c| !('\u{2066}'..='\u{2069}').contains(c)).collect()
     }
 }
 
@@ -626,6 +637,27 @@ mod tests {
         assert_eq!(accept_languages(Lang::Ko, "ko-KR"), "ko-KR,ko,en");
         assert_eq!(search_region("ar-EG"), "xa-ar");
         assert_eq!(search_region("zh-TW"), "tw-tzh");
+    }
+
+    #[test]
+    fn isolation_only_in_rtl() {
+        let he = Catalog::new(Lang::He).t("rust-search-for", &[("query", Arg::Str("example.com"))]);
+        assert!(he.contains("\u{2068}example.com\u{2069}"), "{he:?}");
+        let es = Catalog::new(Lang::Es).t("rust-search-for", &[("query", Arg::Str("example.com"))]);
+        assert!(!es.contains('\u{2068}'), "{es:?}");
+        assert!(Lang::Ar.is_rtl() && Lang::He.is_rtl());
+        assert!(Lang::ALL.iter().filter(|l| l.is_rtl()).count() == 2);
+    }
+
+    #[test]
+    fn names_have_no_isolation_marks() {
+        let c = Catalog::new(Lang::Ar);
+        let marks = |s: &str| s.chars().any(|ch| ('\u{2066}'..='\u{2069}').contains(&ch));
+        let file = c.t_name("rust-notes-export-file", &[("date", Arg::Str("2026-12-24"))]);
+        let pages = c.t_name("rust-pdf-name-pages", &[("first", Arg::Num(1.0)), ("last", Arg::Num(3.0))]);
+        assert!(!marks(&file) && !marks(&pages), "{file:?} {pages:?}");
+        assert!(file.contains("2026-12-24") && pages.contains('3'));
+        assert!(marks(&c.t("rust-notes-export-file", &[("date", Arg::Str("2026-12-24"))])), "t keeps the marks");
     }
 
     #[test]

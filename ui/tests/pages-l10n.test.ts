@@ -3,10 +3,13 @@ import { excalidrawLangCode } from "../draw/lang";
 import { setupDrawList } from "../draw/list";
 import { setupFamily } from "../family/family";
 import { mountPanel, setupPanel } from "../panel/panel";
+import { setupBlocked } from "../blocked/blocked";
 import { setupPdf } from "../pdf/page";
 import { setupSetup } from "../setup/setup";
 import { initL10n, LANG_NAMES, langLabel, selectableLangs } from "../shared/l10n";
 import type { DocInfo, FamilyView, UiMessage } from "../shared/protocol";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expectLocalized } from "./l10n-helpers";
 
 afterEach(() => {
@@ -198,4 +201,43 @@ test("panel_relabels_on_language_switch", () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("rtl_pages_keep_addresses_and_pins_ltr", () => {
+  initL10n("he");
+  const ltr = (el: Element | null, what: string) => expect(el?.getAttribute("dir"), what).toBe("ltr");
+
+  const setup = mount();
+  setupSetup(setup, () => {}, true);
+  setup.querySelector<HTMLButtonElement>('button.age[data-age="child"]')!.click();
+  const setupPins = setup.querySelectorAll("input.pin");
+  expect(setupPins.length).toBeGreaterThan(0);
+  setupPins.forEach((pin) => ltr(pin, "setup pin"));
+
+  const blocked = mount();
+  setupBlocked(blocked, () => {}, "?domain=example.com&reason=porn");
+  ltr(blocked.querySelector(".domain"), "blocked domain");
+  blocked.querySelector<HTMLButtonElement>("button.ask")!.click();
+  blocked.querySelectorAll("input.pin").forEach((pin) => ltr(pin, "blocked pin"));
+
+  const family = mount();
+  const f = setupFamily(family, () => {});
+  family.querySelectorAll("input.pin").forEach((pin) => ltr(pin, "family pin"));
+  f.receive({ type: "familyUnlocked", token: "t", view: familyView() });
+  const sites = family.querySelectorAll("[data-l10n-data]");
+  expect(sites.length).toBeGreaterThan(0);
+  sites.forEach((site) => ltr(site, "family site"));
+
+  const pdf = mount();
+  const deps = { upload: async () => ({ id: 1 }), typedSignature: async () => ({ blob: new Blob(), aspect: 3 }), aspectOf: async () => 1 };
+  const p = setupPdf(pdf, () => {}, deps);
+  p.receive({ type: "pdfOpened", info: INFO });
+  ltr(pdf.querySelector(".doc-name"), "PDF name");
+  ltr(pdf.querySelector("#split-ranges"), "split ranges");
+  ltr(pdf.querySelector("#numbers-start"), "numbers start");
+  pdf.querySelector<HTMLButtonElement>("li.page button.edit")!.click();
+  ltr(pdf.querySelector(".page-view"), "page view");
+
+  const topbar = readFileSync(join(__dirname, "../topbar/index.html"), "utf8");
+  expect(topbar).toMatch(/<input id="address"[^>]*\sdir="ltr"/);
 });

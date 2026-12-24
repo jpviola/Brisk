@@ -14,6 +14,7 @@ export function createPinPad(onSubmit: (pin: string) => void, labelId = "pin-lab
 
   const input = document.createElement("input");
   input.className = "pin";
+  input.dir = "ltr"; // digits read left to right on every page
   input.type = "password";
   input.inputMode = "numeric";
   input.setAttribute("autocomplete", "off");

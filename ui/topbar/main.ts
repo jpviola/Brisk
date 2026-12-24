@@ -9,7 +9,7 @@ import { setupTools } from "./tools";
 import { setupLens } from "./lens";
 import { setupUpdateBar } from "./updatebar";
 import { setupAdsPin } from "./adspin";
-import { labelAttr, setLang, startPage } from "../shared/l10n";
+import { labelAttr, setLang, startPage, markData } from "../shared/l10n";
 
 startPage();
 
@@ -48,7 +48,7 @@ function renderAddressBar() {
       const li = document.createElement("li");
       li.setAttribute("role", "option");
       // Page titles, addresses and Rust's "Search for …" (already in the interface language).
-      li.setAttribute("data-l10n-data", "");
+      markData(li, "auto");
       li.classList.toggle("highlighted", i === ab.highlighted);
       li.setAttribute("aria-selected", String(i === ab.highlighted));
       const kind = document.createElement("span");

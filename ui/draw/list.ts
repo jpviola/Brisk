@@ -1,10 +1,11 @@
 import type { DrawingInfo, RustMessage, UiMessage } from "../shared/protocol";
-import { formatDate, t } from "../shared/l10n";
+import { formatDate, t, markData, tPlain } from "../shared/l10n";
 
 /** "Drawing 2026-12-22 21:05" ("Dibujo …" in Spanish) in this computer's local time. */
 export function defaultName(d: Date): string {
   const two = (n: number) => String(n).padStart(2, "0");
-  return t("draw-default-name", { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` });
+  // A drawing name can become a file name: no isolation marks.
+  return tPlain("draw-default-name", { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` });
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -47,7 +48,7 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
     openButton.append(frame);
 
     const name = el("p", "drawing-name", d.name);
-    name.setAttribute("data-l10n-data", "");
+    markData(name, "auto");
     const meta = el("p", "drawing-meta", t("draw-edited", { date: formatDate(d.updatedMs, EDITED) }));
     const actions = el("div", "drawing-actions");
 

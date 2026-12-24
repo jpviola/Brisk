@@ -46,7 +46,8 @@ fn empty(url: &str, status: i32, text: &str) -> Option<ResourceHandler> {
 /// Sets the page's language: `<html lang="en">` becomes `<html lang="<code>" dir="ltr">`.
 /// HTML without that exact tag is returned unchanged.
 pub fn localize_html(html: &str, lang: Lang) -> String {
-    html.replacen(r#"<html lang="en">"#, &format!(r#"<html lang="{}" dir="ltr">"#, lang.code()), 1)
+    let dir = if lang.is_rtl() { "rtl" } else { "ltr" };
+    html.replacen(r#"<html lang="en">"#, &format!(r#"<html lang="{}" dir="{dir}">"#, lang.code()), 1)
 }
 
 /// What brisk:// serves for `url`: the embedded file, with HTML pages carrying `lang`. Each
@@ -149,6 +150,10 @@ mod tests {
         );
         let bare = "<html><body>x</body></html>";
         assert_eq!(localize_html(bare, brisk_core::l10n::Lang::EsAr), bare);
+        let doc = "<html lang=\"en\"><body></body></html>";
+        assert!(localize_html(doc, brisk_core::l10n::Lang::He).starts_with("<html lang=\"he\" dir=\"rtl\">"));
+        assert!(localize_html(doc, brisk_core::l10n::Lang::Ar).starts_with("<html lang=\"ar\" dir=\"rtl\">"));
+        assert!(localize_html(doc, brisk_core::l10n::Lang::ZhHans).starts_with("<html lang=\"zh-Hans\" dir=\"ltr\">"));
     }
 
     #[test]
@@ -158,6 +163,8 @@ mod tests {
         assert!(std::str::from_utf8(html).unwrap().contains(r#"<html lang="es-AR" dir="ltr">"#));
         let (again, _) = serve("brisk://ui/", brisk_core::l10n::Lang::EsAr).unwrap();
         assert_eq!(html.as_ptr(), again.as_ptr(), "one copy per page and language");
+        let (ar, _) = serve("brisk://ui/", brisk_core::l10n::Lang::Ar).unwrap();
+        assert!(std::str::from_utf8(ar).unwrap().contains(r#"<html lang="ar" dir="rtl">"#));
         let (en, _) = serve("brisk://ui/", brisk_core::l10n::Lang::En).unwrap();
         assert!(std::str::from_utf8(en).unwrap().contains(r#"<html lang="en" dir="ltr">"#));
         let (asset, _) = lookup("brisk://ui/").unwrap();

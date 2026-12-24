@@ -57,7 +57,7 @@ export function setupToolForms(root: HTMLElement, actions: ToolActions) {
   }
 
   // Split
-  const ranges = el("input", { className: "field", type: "text", placeholder: "1-3, 5, 8-" });
+  const ranges = el("input", { className: "field", type: "text", placeholder: "1-3, 5, 8-", dir: "ltr" });
   form(
     "split",
     "pdf-split-title",
@@ -70,7 +70,7 @@ export function setupToolForms(root: HTMLElement, actions: ToolActions) {
   );
 
   // Page numbers
-  const startAt = el("input", { className: "field", type: "number", min: "0", value: "1" });
+  const startAt = el("input", { className: "field", type: "number", min: "0", value: "1", dir: "ltr" });
   const skipFirst = el("input", { type: "checkbox" });
   const position = el("select", { className: "field" });
   for (const [value, text] of [

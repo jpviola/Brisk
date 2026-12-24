@@ -1,5 +1,5 @@
 import type { Note, PageRef, RustMessage, UiMessage } from "../shared/protocol";
-import { formatDate, t } from "../shared/l10n";
+import { formatDate, t, markData } from "../shared/l10n";
 
 export const MAX_NOTE_CHARS = 20_000;
 const AUTOSAVE_MS = 600;
@@ -41,7 +41,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
 /** When a note changed, in the page's language; a date is data to the pseudo check. */
 const when = (ms: number) => {
   const time = el("time", "", formatDate(ms, { dateStyle: "medium", timeStyle: "short" }));
-  time.setAttribute("data-l10n-data", "");
+  markData(time, "auto");
   return time;
 };
 
@@ -167,12 +167,12 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
     const li = el("li", "note");
     li.dataset.id = String(n.id);
     const text = el("div", "note-text");
-    text.setAttribute("data-l10n-data", "");
+    markData(text, "auto");
     text.append(linkified(n.text, send));
     const meta = el("div", "note-meta");
     if (showPage && n.pageUrl) {
       const a = el("a", "page-link", n.pageTitle || n.pageUrl);
-      a.setAttribute("data-l10n-data", "");
+      markData(a, "ltr");
       a.href = n.pageUrl;
       a.addEventListener("click", (e) => {
         e.preventDefault();

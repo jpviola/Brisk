@@ -1,6 +1,6 @@
 import { tabLabel } from "../shared/format";
 import type { Tab, TabId, UiMessage } from "../shared/protocol";
-import { label as labelText, labelAttr } from "../shared/l10n";
+import { label as labelText, labelAttr, markData } from "../shared/l10n";
 
 const DRAG_TYPE = "text/brisk-tab";
 
@@ -26,7 +26,7 @@ export function renderTabs(root: HTMLElement, tabs: Tab[], activeId: TabId | nul
       const label = document.createElement("span");
       label.className = "label";
       label.textContent = tabLabel(t);
-      if (!t.url.startsWith("brisk://newtab")) label.setAttribute("data-l10n-data", "");
+      if (!t.url.startsWith("brisk://newtab")) markData(label, "auto");
       else labelText(label, "topbar-new-tab");
 
       const close = document.createElement("button");

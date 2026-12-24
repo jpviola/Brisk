@@ -1,4 +1,4 @@
-import { currentLang, formatDate, initL10n, onLangChange, setLang, startPage, t } from "../shared/l10n";
+import { currentLang, formatDate, initL10n, onLangChange, setLang, startPage, t, tPlain } from "../shared/l10n";
 import { expectLocalized } from "./l10n-helpers";
 
 afterEach(() => initL10n("en"));
@@ -71,6 +71,31 @@ test("Arabic dates use Latin digits", () => {
   expect(text).not.toMatch(/[٠-٩]/);
 });
 
+test("setLang sets the page direction both ways", () => {
+  setLang("he");
+  expect(document.documentElement.dir).toBe("rtl");
+  setLang("en");
+  expect(document.documentElement.dir).toBe("ltr");
+  setLang("ar");
+  expect(document.documentElement.dir).toBe("rtl");
+  setLang("en");
+});
+
+test("a sentence holding a domain keeps it whole", () => {
+  initL10n("he");
+  expect(t("adspin-heading", { site: "example.com" })).toContain("\u2068example.com\u2069");
+  initL10n("es");
+  expect(t("adspin-heading", { site: "example.com" })).not.toContain("\u2068");
+});
+
+test("tPlain strips isolation marks", () => {
+  initL10n("ar");
+  expect(t("draw-default-name", { date: "2026-12-24 10:00" })).toMatch(/[\u2066-\u2069]/);
+  const name = tPlain("draw-default-name", { date: "2026-12-24 10:00" });
+  expect(name).not.toMatch(/[\u2066-\u2069]/);
+  expect(name).toContain("2026-12-24 10:00");
+});
+
 test("expectLocalized fails on bare text and passes on wrapped text and user data", () => {
   const bare = document.createElement("div");
   bare.innerHTML = "<p>Hello</p>";
@@ -79,8 +104,11 @@ test("expectLocalized fails on bare text and passes on wrapped text and user dat
   label.innerHTML = `<button aria-label="Close">⟦x⟧</button>`;
   expect(() => expectLocalized(label)).toThrow();
   const ok = document.createElement("div");
-  ok.innerHTML = `<p title="⟦Tip⟧">⟦Hello⟧</p> <span data-l10n-data><b>example.com</b></span>`;
+  ok.innerHTML = `<p title="⟦Tip⟧">⟦Hello⟧</p> <span data-l10n-data dir="ltr"><b>example.com</b></span>`;
   expect(() => expectLocalized(ok)).not.toThrow();
+  const noDir = document.createElement("div");
+  noDir.innerHTML = `<span data-l10n-data>example.com</span>`;
+  expect(() => expectLocalized(noDir)).toThrow(/dir/);
 });
 
 test("set_lang_retitles_the_page", () => {

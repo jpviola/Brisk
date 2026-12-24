@@ -1,7 +1,7 @@
 import type { AgeGroup, DnsChoice, FamilyChange, FamilyView, RustMessage, UiMessage } from "../shared/protocol";
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import { lockup } from "../shared/logo";
-import { formatDate as formatIn, t } from "../shared/l10n";
+import { formatDate as formatIn, t, markData } from "../shared/l10n";
 
 // The same sentences as setup, with the same opening words in bold.
 const AGES: AgeGroup[] = ["child", "teen", "adult"];
@@ -28,7 +28,7 @@ const formatDate = (ms: number) => formatIn(ms, { year: "numeric", month: "long"
 
 /** Text that is data (a site, a name from Rust): never translated, skipped by the pseudo check. */
 const data = <E extends HTMLElement>(e: E): E => {
-  e.setAttribute("data-l10n-data", "");
+  markData(e, "ltr");
   return e;
 };
 

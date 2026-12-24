@@ -1,6 +1,6 @@
 import type { DocInfo, FormField, PdfCommand } from "../shared/protocol";
 import { renderUrl } from "./grid";
-import { t } from "../shared/l10n";
+import { t, markData } from "../shared/l10n";
 
 export interface Box {
   left: number;
@@ -153,7 +153,8 @@ export function setupEditor(
   const img = el("img", { alt: "", className: "page-image" });
   const overlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   overlay.classList.add("overlay");
-  const view = el("div", { className: "page-view" }, img, overlay);
+  // The page and its overlay are never mirrored: placed text and signatures keep their spot.
+  const view = el("div", { className: "page-view", dir: "ltr" }, img, overlay);
   const stage = el("div", { className: "page-stage" }, view);
   const fields = el("aside", { className: "fields-panel", hidden: true });
   fields.setAttribute("aria-label", t("pdf-tool-fields"));
@@ -342,7 +343,7 @@ export function setupEditor(
     }
     // The fields' names and choices are the PDF's own words.
     const form = el("div", { className: "field-list" });
-    form.setAttribute("data-l10n-data", "");
+    markData(form, "auto");
     for (const f of list) {
       const id = `field-${f.name.replace(/[^\w-]/g, "_")}`;
       const label = el("label", { htmlFor: id, textContent: f.name });
@@ -448,7 +449,7 @@ function setupSignature(deps: EditorDeps, use: (blob: Blob, aspect: number) => v
   const typed = el("input", { className: "field sign-text", type: "text", placeholder: t("pdf-sign-placeholder") });
   typed.setAttribute("aria-label", t("pdf-sign-name"));
   const preview = el("p", { className: "sign-preview" });
-  preview.setAttribute("data-l10n-data", "");
+  markData(preview, "auto");
   typed.addEventListener("input", () => (preview.textContent = typed.value));
   panes.set("type", el("div", { className: "sign-pane" }, typed, preview));
 

@@ -128,6 +128,11 @@ export function langLabel(code: LangCode): string {
   return labelIn(code, SHIPPED, RELEASE);
 }
 
+/** The direction `code` is written in: Arabic and Hebrew read right to left. */
+export function dirOf(code: LangCode): "rtl" | "ltr" {
+  return code === "ar" || code === "he" ? "rtl" : "ltr";
+}
+
 const PSEUDO = "x-pseudo";
 
 let lang: LangCode = "en";
@@ -145,7 +150,8 @@ function build(requested: string): void {
   pseudo = requested.trim().toLowerCase() === PSEUDO;
   lang = pseudo ? "en" : (toCode(requested) ?? "en");
   bundles = CHAINS[lang].map((code) => {
-    const bundle = new FluentBundle(code, { useIsolating: false });
+    // Isolation marks keep an address or name whole inside right-to-left text.
+    const bundle = new FluentBundle(code, { useIsolating: dirOf(lang) === "rtl" });
     bundle.addResource(new FluentResource(TEXTS[code]));
     return bundle;
   });
@@ -178,6 +184,11 @@ export function t(id: string, args?: Record<string, string | number>): string {
   return id;
 }
 
+/** `t` without the isolation marks (U+2066–U+2069), for file names and other plain text. */
+export function tPlain(id: string, args?: Record<string, string | number>): string {
+  return t(id, args).replace(/[\u2066-\u2069]/g, "");
+}
+
 export function currentLang(): LangCode {
   return lang;
 }
@@ -185,7 +196,10 @@ export function currentLang(): LangCode {
 /** Switches language, relabels the page's marked elements and tells every subscriber. */
 export function setLang(requested: string): void {
   build(requested);
-  if (!pseudo) document.documentElement.lang = lang;
+  if (!pseudo) {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = dirOf(lang);
+  }
   applyL10n(document.documentElement);
   if (titleId) document.title = t(titleId);
   for (const cb of [...listeners]) cb();
@@ -209,6 +223,16 @@ function readArgs(el: Element): Args | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Marks `el` as data (a site, a name, the user's own text): never translated, and read in its own
+ * direction. "ltr" for addresses, domains and file names; "auto" for text whose language is unknown.
+ */
+export function markData<T extends Element>(el: T, dir: "ltr" | "auto"): T {
+  el.setAttribute("data-l10n-data", "");
+  el.setAttribute("dir", dir);
+  return el;
 }
 
 /** Sets `el`'s text to message `id` and marks it, so `applyL10n` can relabel it in place. */

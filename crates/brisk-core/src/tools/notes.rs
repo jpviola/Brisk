@@ -152,14 +152,14 @@ pub fn export_file_name(format: ExportFormat, now_ms: u64, words: &crate::l10n::
         ExportFormat::Txt => "txt",
     };
     let date = crate::family::config::day_string(now_ms);
-    let name = words.t("rust-notes-export-file", &[("date", crate::l10n::Arg::Str(&date))]);
+    let name = words.t_name("rust-notes-export-file", &[("date", crate::l10n::Arg::Str(&date))]);
     format!("{}.{ext}", crate::files::safe_file_name(&name))
 }
 
 /// Every note as one document, grouped under its page in the order given.
 pub fn export_notes(notes: &[Note], format: ExportFormat, words: &crate::l10n::Catalog) -> String {
     let md = format == ExportFormat::Md;
-    let title = words.t("rust-notes-export-title", &[]);
+    let title = words.t_name("rust-notes-export-title", &[]);
     let unattached = words.t("rust-notes-unattached", &[]);
     let mut out = if md { format!("# {title}\n") } else { format!("{title}\n") };
     for n in notes {

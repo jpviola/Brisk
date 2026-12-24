@@ -1,3 +1,4 @@
+import { markData } from "./l10n";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Drawn on a 32-unit grid. */
@@ -29,7 +30,7 @@ export function speedB(size: number): SVGSVGElement {
   svg.setAttribute("height", String(size));
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "Brisk");
-  svg.setAttribute("data-l10n-data", ""); // the brand name, never translated
+  markData(svg, "ltr"); // the brand name, never translated
   svg.append(path(TILE, "#0FA38A", "tile"), path(B, "#FFFFFF", "b"));
   if (size >= 32) {
     svg.append(path(NOTCH, "#0FA38A", "notch"));
@@ -44,7 +45,7 @@ export function lockup(size: number): HTMLElement {
   const word = document.createElement("span");
   word.className = "wordmark";
   word.textContent = "Brisk";
-  word.setAttribute("data-l10n-data", "");
+  markData(word, "ltr");
   span.append(speedB(size), word);
   return span;
 }
