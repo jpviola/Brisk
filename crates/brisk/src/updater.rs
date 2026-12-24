@@ -237,12 +237,7 @@ fn one_line(s: &str) -> String {
     cut
 }
 
-/// Today's local date, `YYYY-MM-DD`.
-fn local_today() -> String {
-    // SAFETY: GetLocalTime only fills in the returned struct.
-    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay)
-}
+use crate::clock::local_today;
 
 #[cfg(test)]
 mod tests {

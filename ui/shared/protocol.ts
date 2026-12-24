@@ -49,7 +49,7 @@ export interface HistoryEntry {
 }
 
 export type DnsChoice = "cleanBrowsing" | "cloudflare" | "off";
-export type AllowFor = "hour" | "always";
+export type AllowFor = "hour" | "always" | "today";
 export type AgeGroup = "child" | "teen" | "adult";
 
 export type FamilyChange =

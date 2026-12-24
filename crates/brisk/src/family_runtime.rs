@@ -7,6 +7,7 @@ use brisk_core::family::blocklist::{accept_update, update_due};
 use brisk_core::family::config::{seal, unseal, FamilyConfig, Protector};
 use brisk_core::family::matcher::{DomainSet, Filter};
 use brisk_core::family::pin::{hash_pin, new_salt, valid_pin, verify_pin};
+use brisk_core::family::school::{self, SchoolPolicy};
 use brisk_core::protocol::{AllowFor, FamilyChange, FamilyView};
 use cef::*;
 use std::collections::HashMap;
@@ -24,6 +25,61 @@ const HOUR_MS: u64 = 3_600_000;
 const SOCIAL_LIST: &str = include_str!("../assets/lists/social.txt");
 const STRANGERS_LIST: &str = include_str!("../assets/lists/strangers-chat.txt");
 const DATING_LIST: &str = include_str!("../assets/lists/dating.txt");
+
+/// The room settings file on Linux (spec: docs/superpowers/specs/2026-12-24-brisk-linux-schools-design.md).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub const ROOM_FILE: &str = "/etc/brisk/school.json";
+
+/// Whether this computer is a school room, and in what state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Room {
+    /// No room file: a family computer.
+    Home,
+    /// A valid room file sets the rules.
+    Managed,
+    /// A room file that can't be used: the strictest settings apply.
+    Unreadable,
+}
+
+/// What reading the room file found.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[derive(Debug, Clone, PartialEq)]
+pub enum RoomRead {
+    Absent,
+    Policy(SchoolPolicy),
+    Unreadable(String),
+}
+
+/// Reads the room file. Only "not found" means there is no room: any other read error
+/// (permissions, a directory) or a bad file fails closed.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn read_room(path: &Path) -> RoomRead {
+    match std::fs::read(path) {
+        Ok(bytes) => match school::parse(&bytes) {
+            Ok(policy) => RoomRead::Policy(policy),
+            Err(e) => RoomRead::Unreadable(e.to_string()),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => RoomRead::Absent,
+        Err(e) => RoomRead::Unreadable(e.to_string()),
+    }
+}
+
+/// How the settings are written: as they are at home; in a room, the user's own home
+/// settings plus the state that can't let anything through (`school::persisted`).
+#[derive(Clone)]
+struct SaveAs {
+    room: Room,
+    home: Arc<FamilyConfig>,
+}
+
+impl SaveAs {
+    fn seal(&self, running: &FamilyConfig) -> Vec<u8> {
+        match self.room {
+            Room::Home => seal(running, &DpapiProtector),
+            Room::Managed | Room::Unreadable => seal(&school::persisted(&self.home, running), &DpapiProtector),
+        }
+    }
+}
 
 /// Why first-run setup was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,6 +160,7 @@ pub struct FamilyRuntime {
     tokens: HashMap<String, (i32, u64)>,
     /// Social sites, strangers-chat and dating lists (built in).
     categories: CategoryLists,
+    save_as: SaveAs,
 }
 
 impl FamilyRuntime {
@@ -117,21 +174,39 @@ impl FamilyRuntime {
                 crate::log("no blocklist snapshot found; only DNS filtering until the list downloads");
                 String::new()
             });
-        Self::load_with(data_dir, now_ms, &snapshot, built_in_categories(data_dir))
+        #[cfg(target_os = "linux")]
+        let room = read_room(Path::new(ROOM_FILE));
+        #[cfg(not(target_os = "linux"))]
+        let room = RoomRead::Absent;
+        Self::load_with(data_dir, now_ms, &snapshot, built_in_categories(data_dir), room)
     }
 
     #[cfg(test)]
     pub fn load_with_snapshot(data_dir: &Path, now_ms: u64, snapshot: &str) -> FamilyRuntime {
-        Self::load_with(data_dir, now_ms, snapshot, CategoryLists::default())
+        Self::load_with(data_dir, now_ms, snapshot, CategoryLists::default(), RoomRead::Absent)
     }
 
-    pub fn load_with(data_dir: &Path, now_ms: u64, snapshot: &str, categories: CategoryLists) -> FamilyRuntime {
+    pub fn load_with(data_dir: &Path, now_ms: u64, snapshot: &str, categories: CategoryLists, room: RoomRead) -> FamilyRuntime {
         let path = data_dir.join("family.json");
-        let config = match std::fs::read(&path) {
+        let home = match std::fs::read(&path) {
             Ok(bytes) => unseal(&bytes, &DpapiProtector, now_ms),
             // No file yet: a first run, not tampering.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => FamilyConfig::default(),
             Err(_) => unseal(&[], &DpapiProtector, now_ms),
+        };
+        let (config, room) = match &room {
+            RoomRead::Absent => {
+                crate::log("family: room home");
+                (home.clone(), Room::Home)
+            }
+            RoomRead::Policy(policy) => {
+                crate::log(&format!("family: room managed ({:?})", policy.age_group));
+                (school::apply(policy, &home), Room::Managed)
+            }
+            RoomRead::Unreadable(why) => {
+                crate::log(&format!("family: room unreadable ({why}); the strictest settings apply"));
+                (school::strictest(&home), Room::Unreadable)
+            }
         };
         // Parse the snapshot only when it's needed: counting its entries is enough to
         // judge a downloaded list (saves ~150 ms at startup with 315k domains).
@@ -149,11 +224,22 @@ impl FamilyRuntime {
             filter: Arc::new(RwLock::new(filter)),
             tokens: HashMap::new(),
             categories,
+            save_as: SaveAs { room, home: Arc::new(home) },
         };
         if !path.exists() {
             rt.save();
         }
         rt
+    }
+
+    /// Whether this computer is a school room. (The pages use it from Task 4 on.)
+    #[allow(dead_code)]
+    pub fn room(&self) -> Room {
+        self.save_as.room
+    }
+
+    fn in_room(&self) -> bool {
+        self.save_as.room != Room::Home
     }
 
     pub fn filter(&self) -> Arc<RwLock<Filter>> {
@@ -192,13 +278,13 @@ impl FamilyRuntime {
 
     /// Writes the sealed settings atomically (temp file, then rename).
     pub fn save(&self) {
-        let bytes = seal(&self.config.lock().unwrap(), &DpapiProtector);
+        let bytes = self.save_as.seal(&self.config.lock().unwrap());
         save_sealed(&self.data_dir, &bytes);
     }
 
     /// First run (or settings without a PIN or an age group): setup must run.
     pub fn needs_setup(&self) -> bool {
-        self.config.lock().unwrap().needs_setup()
+        !self.in_room() && self.config.lock().unwrap().needs_setup()
     }
 
     /// Saves the parent PIN and the age group, then rebuilds the filter. Refused once
@@ -208,7 +294,7 @@ impl FamilyRuntime {
     pub fn complete_setup(&mut self, pin: &str, age: AgeGroup, now_ms: u64) -> Result<(), SetupError> {
         {
             let mut cfg = self.config.lock().unwrap();
-            if !cfg.needs_setup() {
+            if self.save_as.room != Room::Home || !cfg.needs_setup() {
                 return Err(SetupError::AlreadySet);
             }
             if !valid_pin(pin) {
@@ -245,12 +331,20 @@ impl FamilyRuntime {
 
     /// "Ask a parent" on the block screen: with the right PIN, allows `domain` for an hour
     /// or always. Wrong PINs count toward the same lockout as the family page.
+    /// In a school room only "today" is offered: until the next local midnight; other
+    /// durations are refused before the PIN is checked, so they don't count as wrong PINs.
     pub fn allow_with_pin(&mut self, pin: &str, domain: &str, duration: AllowFor, now_ms: u64) -> Result<(), Option<u64>> {
+        if self.in_room() && duration != AllowFor::Today {
+            return Err(None);
+        }
         self.check_pin(pin, now_ms)?;
         {
             let mut cfg = self.config.lock().unwrap();
             match duration {
-                AllowFor::Hour => cfg.allow_until(domain, now_ms + HOUR_MS),
+                AllowFor::Today if self.save_as.room != Room::Home => {
+                    cfg.allow_until(domain, crate::clock::next_local_midnight_ms(now_ms))
+                }
+                AllowFor::Hour | AllowFor::Today => cfg.allow_until(domain, now_ms + HOUR_MS),
                 AllowFor::Always => cfg.add_allowed(domain),
             };
         }
@@ -261,7 +355,7 @@ impl FamilyRuntime {
 
     /// Applies a family-page change if `token` is still valid for that browser.
     pub fn apply_with_token(&mut self, token: &str, browser_id: i32, change: FamilyChange, now_ms: u64) -> bool {
-        if !self.token_valid(token, browser_id, now_ms) {
+        if self.in_room() || !self.token_valid(token, browser_id, now_ms) {
             return false;
         }
         self.apply_change(change);
@@ -270,7 +364,7 @@ impl FamilyRuntime {
 
     /// Sets a new PIN; needs a valid token and a 4-8 digit PIN.
     pub fn change_pin(&mut self, token: &str, browser_id: i32, new_pin: &str, now_ms: u64) -> bool {
-        if !self.token_valid(token, browser_id, now_ms) || !valid_pin(new_pin) {
+        if self.in_room() || !self.token_valid(token, browser_id, now_ms) || !valid_pin(new_pin) {
             return false;
         }
         self.config.lock().unwrap().pin = Some(hash_pin(new_pin, new_salt()));
@@ -300,6 +394,10 @@ impl FamilyRuntime {
 
     /// Applies one change from the family page, saves, and rebuilds the filter.
     pub fn apply_change(&mut self, change: FamilyChange) {
+        if self.in_room() {
+            crate::log("family: a change was refused (this computer's settings come from the school)");
+            return;
+        }
         {
             let mut cfg = self.config.lock().unwrap();
             match change {
@@ -330,6 +428,9 @@ impl FamilyRuntime {
     /// "Allow ads here" in the top bar menu: with the right PIN, allows ads on `domain`
     /// and its subdomains for good. Wrong PINs count toward the same lockout.
     pub fn allow_ads_with_pin(&mut self, pin: &str, domain: &str, now_ms: u64) -> Result<(), Option<u64>> {
+        if self.in_room() {
+            return Err(None);
+        }
         self.check_pin(pin, now_ms)?;
         self.config.lock().unwrap().allow_ads(domain);
         self.save();
@@ -357,6 +458,7 @@ impl FamilyRuntime {
         let config = self.config.clone();
         let filter = self.filter.clone();
         let dir = self.data_dir.clone();
+        let save_as = self.save_as.clone();
         let spawned = std::thread::Builder::new().name("brisk-blocklist".into()).spawn(move || loop {
             let last = config.lock().unwrap().list_updated_ms;
             if update_due(last, crate::controller::now_ms()) {
@@ -371,7 +473,7 @@ impl FamilyRuntime {
                             let bytes = {
                                 let mut cfg = config.lock().unwrap();
                                 cfg.list_updated_ms = Some(crate::controller::now_ms());
-                                seal(&cfg, &DpapiProtector)
+                                save_as.seal(&cfg)
                             };
                             save_sealed(&dir, &bytes);
                             crate::log(&format!("blocklist updated: {n} domains"));
@@ -388,7 +490,7 @@ impl FamilyRuntime {
             let trust = config.lock().unwrap().shield_trust.clone();
             let written = crate::shield_runtime::update_if_due(&dir, crate::controller::now_ms(), &trust);
             if !written.is_empty() {
-                update_sealed(&config, &dir, |c| written.into_iter().for_each(|(file, print)| c.shield_trust.record(&file, print)));
+                update_sealed(&config, &dir, &save_as, |c| written.into_iter().for_each(|(file, print)| c.shield_trust.record(&file, print)));
             }
             std::thread::sleep(UPDATE_CHECK_EVERY);
         });
@@ -435,11 +537,11 @@ fn save_sealed(dir: &Path, bytes: &[u8]) {
 }
 
 /// Changes the shared settings and writes them sealed (from a background thread).
-fn update_sealed(config: &Mutex<FamilyConfig>, dir: &Path, change: impl FnOnce(&mut FamilyConfig)) {
+fn update_sealed(config: &Mutex<FamilyConfig>, dir: &Path, save_as: &SaveAs, change: impl FnOnce(&mut FamilyConfig)) {
     let bytes = {
         let mut cfg = config.lock().unwrap();
         change(&mut cfg);
-        seal(&cfg, &DpapiProtector)
+        save_as.seal(&cfg)
     };
     save_sealed(dir, &bytes);
 }
@@ -543,8 +645,8 @@ pub fn start(data_dir: &Path) {
     crate::trust_runtime::start(data_dir);
     rt.push_shield();
     let trust = rt.config.lock().unwrap().shield_trust.clone();
-    let (config, dir) = (rt.config.clone(), data_dir.to_path_buf());
-    crate::shield_runtime::start(data_dir, trust, move |entry| update_sealed(&config, &dir, |c| c.shield_trust.cache = Some(entry)));
+    let (config, dir, save_as) = (rt.config.clone(), data_dir.to_path_buf(), rt.save_as.clone());
+    crate::shield_runtime::start(data_dir, trust, move |entry| update_sealed(&config, &dir, &save_as, |c| c.shield_trust.cache = Some(entry)));
     rt.start_updater();
     let _ = FILTER.set(rt.filter());
     RUNTIME.with(|r| *r.borrow_mut() = Some(rt));
@@ -613,6 +715,144 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    fn policy(blocked: &[&str]) -> brisk_core::family::school::SchoolPolicy {
+        brisk_core::family::school::SchoolPolicy {
+            age_group: AgeGroup::Teen,
+            pin: hash_pin("12345678", [5; 16]),
+            allowed: vec![],
+            blocked: blocked.iter().map(|s| s.to_string()).collect(),
+            dns: brisk_core::family::config::DnsChoice::CleanBrowsing,
+        }
+    }
+
+    fn room_runtime(dir: &Path, room: RoomRead) -> FamilyRuntime {
+        FamilyRuntime::load_with(dir, 0, "adult.example\n", CategoryLists::default(), room)
+    }
+
+    fn room_blocked(rt: &FamilyRuntime, url: &str, now_ms: u64) -> bool {
+        matches!(rt.filter().read().unwrap().check(url, true, now_ms), brisk_core::family::matcher::Verdict::Block { .. })
+    }
+
+    fn seal_home(dir: &Path, cfg: &FamilyConfig) {
+        std::fs::write(dir.join("family.json"), seal(cfg, &DpapiProtector)).unwrap();
+    }
+
+    fn saved(dir: &Path) -> FamilyConfig {
+        unseal(&std::fs::read(dir.join("family.json")).unwrap(), &DpapiProtector, 0)
+    }
+
+    #[test]
+    fn room_skips_setup_and_refuses_changes() {
+        use brisk_core::protocol::FamilyChange;
+        for room in [RoomRead::Policy(policy(&[])), RoomRead::Unreadable("test".into())] {
+            let dir = temp_dir("room-refuse");
+            let mut rt = room_runtime(&dir, room);
+            assert_ne!(rt.room(), Room::Home);
+            assert!(!rt.needs_setup());
+            assert_eq!(rt.complete_setup("123456", AgeGroup::Adult, 0), Err(SetupError::AlreadySet));
+            let before = rt.config();
+            rt.apply_change(FamilyChange::SetShield { on: false });
+            assert_eq!(rt.config(), before, "apply_change changes nothing in a room");
+            let token = rt.unlock("12345678", 1, 0).ok();
+            if let Some(token) = token {
+                assert!(!rt.apply_with_token(&token, 1, FamilyChange::Allow { domain: "x.example".into() }, 0));
+                assert!(!rt.change_pin(&token, 1, "1111", 0));
+            }
+            assert_eq!(rt.allow_ads_with_pin("12345678", "news.example", 0), Err(None));
+            assert_eq!(rt.config(), before);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn room_allow_today_lasts_until_midnight() {
+        let dir = temp_dir("room-today");
+        let mut rt = room_runtime(&dir, RoomRead::Policy(policy(&[])));
+        let now = 1_766_000_000_000;
+        let midnight = crate::clock::next_local_midnight_ms(now);
+        assert!(room_blocked(&rt, "https://adult.example/", now));
+        assert_eq!(rt.allow_with_pin("12345678", "adult.example", AllowFor::Hour, now), Err(None));
+        assert_eq!(rt.allow_with_pin("12345678", "adult.example", AllowFor::Always, now), Err(None));
+        assert_eq!(rt.config().pin_guard, Default::default(), "a refused duration isn't counted");
+        assert_eq!(rt.allow_with_pin("12345678", "adult.example", AllowFor::Today, now), Ok(()));
+        assert!(!room_blocked(&rt, "https://adult.example/", midnight - 1));
+        assert!(room_blocked(&rt, "https://adult.example/", midnight));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn room_ignores_forged_local_state() {
+        let dir = temp_dir("room-forged");
+        let forged = FamilyConfig {
+            temp_allowed: vec![("adult.example".into(), u64::MAX)],
+            allowed: vec!["games.example".into()],
+            age_group: Some(AgeGroup::Adult),
+            ..Default::default()
+        };
+        seal_home(&dir, &forged);
+        let rt = room_runtime(&dir, RoomRead::Policy(policy(&["games.example"])));
+        assert!(room_blocked(&rt, "https://adult.example/", 1_000));
+        assert!(room_blocked(&rt, "https://games.example/", 1_000));
+        assert_eq!(rt.config().pin_guard, Default::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn room_lockout_is_not_saved() {
+        let dir = temp_dir("room-lock");
+        let home = FamilyConfig { pin: Some(hash_pin("1234", [1; 16])), age_group: Some(AgeGroup::Child), ..Default::default() };
+        seal_home(&dir, &home);
+        let mut rt = room_runtime(&dir, RoomRead::Policy(policy(&[])));
+        for _ in 0..5 {
+            let _ = rt.unlock("00000000", 1, 0);
+        }
+        assert!(rt.config().pin_guard.locked_until_ms > 0, "locked in memory");
+        rt.record_block("2026-12-24");
+        assert_eq!(saved(&dir).pin_guard, home.pin_guard, "the lockout never reaches family.json");
+        assert_eq!(saved(&dir).blocks_per_day, vec![("2026-12-24".to_string(), 1)], "harmless state is saved");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn room_file_permission_denied_is_unreadable() {
+        let dir = temp_dir("room-read");
+        assert!(matches!(read_room(&dir), RoomRead::Unreadable(_)), "a read error other than not-found");
+        assert!(matches!(read_room(&dir.join("missing.json")), RoomRead::Absent));
+        std::fs::write(dir.join("bad.json"), "{").unwrap();
+        assert!(matches!(read_room(&dir.join("bad.json")), RoomRead::Unreadable(_)));
+        let good = brisk_core::family::school::make_file(AgeGroup::Child, "12345678", &[], &[], [2; 16]).unwrap();
+        std::fs::write(dir.join("good.json"), good).unwrap();
+        assert!(matches!(read_room(&dir.join("good.json")), RoomRead::Policy(_)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unreadable_room_is_child_without_pin() {
+        let dir = temp_dir("room-unreadable");
+        let mut rt = room_runtime(&dir, RoomRead::Unreadable("bad json".into()));
+        assert_eq!(rt.room(), Room::Unreadable);
+        assert_eq!(rt.allow_with_pin("12345678", "adult.example", AllowFor::Today, 0), Err(None));
+        assert_eq!(rt.view().age_group, Some(AgeGroup::Child));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removing_the_room_file_returns_home_settings() {
+        let dir = temp_dir("room-removed");
+        let home = FamilyConfig { pin: Some(hash_pin("1234", [1; 16])), age_group: Some(AgeGroup::Adult), ..Default::default() };
+        seal_home(&dir, &home);
+        let mut rt = room_runtime(&dir, RoomRead::Policy(policy(&["games.example"])));
+        rt.record_block("2026-12-24");
+        drop(rt);
+        let back = room_runtime(&dir, RoomRead::Absent);
+        assert_eq!(back.room(), Room::Home);
+        let cfg = back.config();
+        assert_eq!(cfg.pin, home.pin);
+        assert_eq!(cfg.age_group, Some(AgeGroup::Adult));
+        assert!(cfg.blocked.is_empty(), "no school list left behind");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn change_rebuilds_filter_and_keeps_list() {
         use brisk_core::family::matcher::Verdict;
@@ -674,7 +914,7 @@ mod tests {
 
     fn rt_with(name: &str, snapshot: &str) -> (FamilyRuntime, std::path::PathBuf) {
         let dir = temp_dir(name);
-        let rt = FamilyRuntime::load_with(&dir, 0, snapshot, cats());
+        let rt = FamilyRuntime::load_with(&dir, 0, snapshot, cats(), RoomRead::Absent);
         (rt, dir)
     }
 
@@ -697,7 +937,7 @@ mod tests {
         assert_eq!(rt.view().age_group, Some(AgeGroup::Teen));
         assert_eq!(rt.complete_setup("5678", AgeGroup::Adult, 0), Err(SetupError::AlreadySet));
         assert!(rt.unlock("1234", 1, 0).is_ok(), "the first PIN still works");
-        let again = FamilyRuntime::load_with(&dir, 0, "", cats());
+        let again = FamilyRuntime::load_with(&dir, 0, "", cats(), RoomRead::Absent);
         assert!(!again.needs_setup(), "setup is saved");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -715,12 +955,12 @@ mod tests {
     fn allow_with_pin_hour_then_expires() {
         let (mut rt, dir) = rt_with("allowhour", "adult.example\n");
         rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
-        assert!(is_blocked(&rt, "https://tiktok.com/", 1_000));
+        assert!(room_blocked(&rt, "https://tiktok.com/", 1_000));
         assert_eq!(rt.allow_with_pin("1234", "tiktok.com", AllowFor::Hour, 1_000), Ok(()));
-        assert!(!is_blocked(&rt, "https://tiktok.com/", 1_000 + 3_599_999));
-        assert!(is_blocked(&rt, "https://tiktok.com/", 1_000 + 3_600_000));
+        assert!(!room_blocked(&rt, "https://tiktok.com/", 1_000 + 3_599_999));
+        assert!(room_blocked(&rt, "https://tiktok.com/", 1_000 + 3_600_000));
         assert_eq!(rt.allow_with_pin("1234", "reddit.com", AllowFor::Always, 2_000), Ok(()));
-        assert!(!is_blocked(&rt, "https://reddit.com/", 10_000_000_000));
+        assert!(!room_blocked(&rt, "https://reddit.com/", 10_000_000_000));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -735,7 +975,7 @@ mod tests {
         assert!(matches!(locked, Err(Some(_))), "{locked:?}");
         assert!(matches!(rt.unlock("1234", 1, 10), Err(Some(_))));
         assert!(matches!(rt.allow_with_pin("1234", "tiktok.com", AllowFor::Hour, 10), Err(Some(_))));
-        assert!(is_blocked(&rt, "https://tiktok.com/", 10));
+        assert!(room_blocked(&rt, "https://tiktok.com/", 10));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -743,10 +983,10 @@ mod tests {
     fn age_change_rebuilds_filter() {
         let (mut rt, dir) = rt_with("age", "");
         rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
-        assert!(is_blocked(&rt, "https://tiktok.com/", 0));
+        assert!(room_blocked(&rt, "https://tiktok.com/", 0));
         rt.apply_change(FamilyChange::SetAgeGroup { age_group: AgeGroup::Teen });
-        assert!(!is_blocked(&rt, "https://tiktok.com/", 0));
-        assert!(is_blocked(&rt, "https://tinder.com/", 0), "dating stays blocked for teens");
+        assert!(!room_blocked(&rt, "https://tiktok.com/", 0));
+        assert!(room_blocked(&rt, "https://tinder.com/", 0), "dating stays blocked for teens");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -755,8 +995,8 @@ mod tests {
         let (mut rt, dir) = rt_with("social", "");
         rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
         rt.apply_change(FamilyChange::SetSocial { site_id: "reddit.com".into(), on: true });
-        assert!(!is_blocked(&rt, "https://www.reddit.com/", 0));
-        assert!(is_blocked(&rt, "https://tiktok.com/", 0), "only the switched site opens");
+        assert!(!room_blocked(&rt, "https://www.reddit.com/", 0));
+        assert!(room_blocked(&rt, "https://tiktok.com/", 0), "only the switched site opens");
         let v = rt.view();
         assert!(v.social.iter().any(|s| s.id == "reddit.com" && s.on));
         assert!(v.social.iter().any(|s| s.id == "tiktok.com" && !s.on));
@@ -771,7 +1011,7 @@ mod tests {
         let change = FamilyChange::SetAgeGroup { age_group: AgeGroup::Adult };
         assert!(!rt.apply_with_token(&token, 3, change.clone(), TOKEN_MS));
         assert!(!rt.apply_with_token(&token, 4, change.clone(), 1));
-        assert!(is_blocked(&rt, "https://tiktok.com/", 0));
+        assert!(room_blocked(&rt, "https://tiktok.com/", 0));
         assert_eq!(rt.view().age_group, Some(AgeGroup::Child));
         assert!(rt.apply_with_token(&token, 3, change, 1));
         assert_eq!(rt.view().age_group, Some(AgeGroup::Adult));
@@ -807,11 +1047,11 @@ mod tests {
         use brisk_core::family::kinds::Kind;
         let (mut rt, dir) = rt_with("setkind", "");
         rt.complete_setup("1234", AgeGroup::Child, 0).unwrap();
-        assert!(is_blocked(&rt, "https://cults.example/", 0));
+        assert!(room_blocked(&rt, "https://cults.example/", 0));
         rt.apply_change(FamilyChange::SetKind { kind: Kind::Cults, on: true });
-        assert!(!is_blocked(&rt, "https://cults.example/", 0));
+        assert!(!room_blocked(&rt, "https://cults.example/", 0));
         assert!(rt.view().kinds.iter().any(|k| k.id == Kind::Cults && k.on));
-        let again = FamilyRuntime::load_with(&dir, 0, "", cats());
+        let again = FamilyRuntime::load_with(&dir, 0, "", cats(), RoomRead::Absent);
         assert!(!is_blocked(&again, "https://cults.example/", 0), "the switch is saved");
         let _ = std::fs::remove_dir_all(&dir);
     }

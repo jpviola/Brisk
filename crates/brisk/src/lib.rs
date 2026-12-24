@@ -6,6 +6,7 @@ mod api;
 mod app;
 mod bridge_browser;
 mod bridge_renderer;
+mod clock;
 mod controller;
 mod draw_api;
 mod family_runtime;
