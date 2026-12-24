@@ -53,6 +53,13 @@ export function initL10n(requested?: string): void {
   build(requested ?? document.documentElement.lang ?? "");
 }
 
+/** Starts a Brisk page: loads its language (from `<html lang>`) and labels its marked HTML. */
+export function startPage(titleId?: string): void {
+  initL10n();
+  applyL10n(document.documentElement);
+  if (titleId) document.title = t(titleId);
+}
+
 /** The text of message `id`, following the fallback chain; never empty (an unknown id returns the id). */
 export function t(id: string, args?: Record<string, string | number>): string {
   for (const bundle of bundles) {
@@ -70,10 +77,61 @@ export function currentLang(): LangCode {
   return lang;
 }
 
-/** Switches language and tells every subscriber, so open screens relabel. */
+/** Switches language, relabels the page's marked elements and tells every subscriber. */
 export function setLang(requested: string): void {
   build(requested);
+  if (!pseudo) document.documentElement.lang = lang;
+  applyL10n(document.documentElement);
   for (const cb of [...listeners]) cb();
+}
+
+type Args = Record<string, string | number>;
+/** Attributes `labelAttr` and `applyL10n` handle, each marked `data-l10n-<attr>="<id>"`. */
+const L10N_ATTRS = ["title", "aria-label", "placeholder", "alt"] as const;
+type L10nAttr = (typeof L10N_ATTRS)[number];
+
+function storeArgs(el: Element, args?: Args) {
+  if (args) el.setAttribute("data-l10n-args", JSON.stringify(args));
+  else el.removeAttribute("data-l10n-args");
+}
+
+function readArgs(el: Element): Args | undefined {
+  const raw = el.getAttribute("data-l10n-args");
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as Args;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sets `el`'s text to message `id` and marks it, so `applyL10n` can relabel it in place. */
+export function label<T extends Element>(el: T, id: string, args?: Args): T {
+  el.setAttribute("data-l10n", id);
+  storeArgs(el, args);
+  el.textContent = t(id, args);
+  return el;
+}
+
+/** Sets one of `el`'s attributes to message `id` and marks it (args are shared with `label`). */
+export function labelAttr<T extends Element>(el: T, attr: L10nAttr, id: string, args?: Args): T {
+  el.setAttribute(`data-l10n-${attr}`, id);
+  if (args) storeArgs(el, args);
+  el.setAttribute(attr, t(id, args ?? readArgs(el)));
+  return el;
+}
+
+/** Relabels every marked element under `root` (text and attributes), keeping everything else. */
+export function applyL10n(root: ParentNode & Node): void {
+  const all = [root, ...(root as ParentNode).querySelectorAll("*")].filter((n): n is Element => n instanceof Element);
+  for (const el of all) {
+    const id = el.getAttribute("data-l10n");
+    if (id) el.textContent = t(id, readArgs(el));
+    for (const attr of L10N_ATTRS) {
+      const attrId = el.getAttribute(`data-l10n-${attr}`);
+      if (attrId) el.setAttribute(attr, t(attrId, readArgs(el)));
+    }
+  }
 }
 
 /** Calls `cb` after every language switch; returns a function that stops it. */

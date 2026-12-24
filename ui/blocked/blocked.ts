@@ -2,24 +2,14 @@ import type { AllowFor, RustMessage, UiMessage } from "../shared/protocol";
 import { blockedDomain } from "./domain";
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import { speedB } from "../shared/logo";
+import { applyL10n, t } from "../shared/l10n";
 
-const HEADINGS: Record<string, string> = {
-  social: "Social media is turned off on this computer",
-  porn: "This site shows pornography",
-  drugs: "This site sells drugs",
-  weapons: "This site sells weapons or explains making them",
-  terrorism: "This site promotes terrorism",
-  hate: "This site promotes hate",
-  dating: "Dating sites are turned off on this computer",
-  strangers: "Chat with strangers is turned off on this computer",
-  cults: "Sites of cults and fanatical groups are turned off on this computer",
-  esoteric: "Esoteric and new age sites are turned off on this computer",
-  pseudoscience: "Pseudo-science and paranormal sites are turned off on this computer",
-};
+/** Block reasons with a heading of their own (`blocked-heading-<reason>`). */
+const REASONS = new Set(["social", "porn", "drugs", "weapons", "terrorism", "hate", "dating", "strangers", "cults", "esoteric", "pseudoscience"]);
 
 /** The heading for each block reason (`?reason=` from Rust: a kind id, social, parent or address). */
 export function headingFor(reason: string | null): string {
-  return (reason !== null && Object.hasOwn(HEADINGS, reason) ? HEADINGS[reason] : undefined) ?? "This page isn't available in Brisk";
+  return t(reason !== null && REASONS.has(reason) ? `blocked-heading-${reason}` : "blocked-heading-default");
 }
 
 export interface BlockedPage {
@@ -33,11 +23,12 @@ export function setupBlocked(root: HTMLElement, send: (m: UiMessage) => void, se
   root.innerHTML = `
     <main class="blocked">
       <h1></h1>
-      <p class="domain"></p>
+      <p class="domain" data-l10n-data></p>
       <div class="ask-area">
-        <button type="button" class="ask btn-primary">Ask a parent</button>
+        <button type="button" class="ask btn-primary" data-l10n="blocked-ask"></button>
       </div>
     </main>`;
+  applyL10n(root);
   const main = root.querySelector<HTMLElement>(".blocked")!;
   main.prepend(speedB(48));
   main.querySelector("h1")!.textContent = headingFor(reason);
@@ -46,20 +37,21 @@ export function setupBlocked(root: HTMLElement, send: (m: UiMessage) => void, se
 
   function askForm() {
     area.innerHTML = `
-      <p class="lead">A parent can let this site through with their PIN.</p>
+      <p class="lead" data-l10n="blocked-lead"></p>
       <fieldset class="duration">
-        <legend>Allow it</legend>
-        <label><input type="radio" name="duration" value="hour" checked /> For 1 hour</label>
-        <label><input type="radio" name="duration" value="always" /> Always</label>
+        <legend data-l10n="blocked-allow-it"></legend>
+        <label><input type="radio" name="duration" value="hour" checked /> <span data-l10n="blocked-for-hour"></span></label>
+        <label><input type="radio" name="duration" value="always" /> <span data-l10n="blocked-always"></span></label>
       </fieldset>
       <p class="error" role="alert"></p>
       <div class="pad"></div>`;
+    applyL10n(area);
     area.querySelector(".pad")!.append(
       createPinPad((pin) => {
         const checked = area.querySelector<HTMLInputElement>('input[name="duration"]:checked');
         const duration = (checked?.value ?? "hour") as AllowFor;
         send({ type: "allowDomain", pin, domain, duration });
-      }, "Parent PIN"),
+      }, "blocked-pin-label"),
     );
     area.querySelector<HTMLInputElement>("input.pin")!.focus();
   }

@@ -224,6 +224,8 @@ export type UiMessage =
   | { type: "renameDrawing"; id: number; name: string }
   | { type: "deleteDrawing"; id: number }
   | { type: "editPdf" }
+  /** ⋯ menu or setup: the interface language; null follows Windows. */
+  | { type: "setLanguage"; lang: string | null }
   | { type: "pdfReady" }
   | { type: "pdfOpen" }
   | { type: "pdfMerge"; doc: number | null }
@@ -251,6 +253,8 @@ export type RustMessage =
   | { type: "updateProgress"; percent: number }
   | { type: "updateInstalling" }
   | { type: "updateFailed" }
+  /** The language in use and the stored choice (null follows Windows). */
+  | { type: "language"; lang: string; choice: string | null }
   | { type: "mostVisited"; items: HistoryEntry[]; showToolsHint: boolean }
   | { type: "familyUnlocked"; token: string; view: FamilyView }
   | { type: "pinRejected"; retryAtMs: number | null }

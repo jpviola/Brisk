@@ -15,3 +15,19 @@ rust-pdf-bad-image = Usá una imagen PNG, JPEG o WebP de hasta 20 MB.
 rust-pdf-bad-command = Brisk no pudo hacer ese cambio. Revisá lo que escribiste e intentalo de nuevo.
 rust-pdf-range-backwards = «{ $part }» está al revés. Escribí primero la página menor.
 rust-pdf-range-empty = Escribí páginas o rangos, como 1-3, 5.
+
+## Top bar
+
+topbar-address-placeholder = Buscá o escribí una dirección web
+menu-allow-ads = ¿El sitio no funciona? Permitir anuncios acá…
+menu-ads-allowed = Los anuncios están permitidos acá
+pin-locked =
+    { $minutes ->
+        [one] Demasiados intentos. Volvé a intentarlo en 1 minuto
+       *[other] Demasiados intentos. Volvé a intentarlo en { $minutes } minutos
+    }
+lens-caution-heading = Tené cuidado en este sitio
+
+## New tab page
+
+newtab-search = Buscá o escribí una dirección web

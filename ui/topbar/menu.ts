@@ -1,9 +1,10 @@
 import type { ShieldTab, UiMessage } from "../shared/protocol";
 import { siteOf } from "./adspin";
+import { label, labelAttr, LANG_NAMES, type LangCode } from "../shared/l10n";
 
 /**
  * The top bar's menu: a button that opens a short list (Shield's "Allow ads here" on web
- * pages, Family settings, a desktop shortcut).
+ * pages, Family settings, a desktop shortcut, and the interface language).
  */
 export function setupMenu(
   button: HTMLElement,
@@ -24,28 +25,73 @@ export function setupMenu(
     onToggle();
   };
 
-  const item = (label: string, action: () => void) => {
+  const item = (id: string, action: () => void, close = true) => {
     const li = document.createElement("li");
     li.setAttribute("role", "none");
     const b = document.createElement("button");
     b.type = "button";
     b.setAttribute("role", "menuitem");
-    b.textContent = label;
+    label(b, id);
     b.addEventListener("click", () => {
-      setOpen(false);
+      if (close) setOpen(false);
       action();
     });
     li.append(b);
     return li;
   };
 
+  // The language list: "Follow Windows" and the four languages, each named in itself.
+  let choice: string | null = null;
+  const langList = document.createElement("ul");
+  langList.className = "lang-list";
+  langList.setAttribute("role", "group");
+  langList.hidden = true;
+  const option = (code: string, name: string | null) => {
+    const li = document.createElement("li");
+    li.setAttribute("role", "none");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "menuitemradio");
+    b.dataset.lang = code;
+    if (name === null) label(b, "lang-follow-windows");
+    else {
+      b.textContent = name;
+      b.lang = code;
+      b.setAttribute("data-l10n-data", ""); // a language's own name, never translated
+    }
+    b.addEventListener("click", () => send({ type: "setLanguage", lang: code === "windows" ? null : code }));
+    li.append(b);
+    return li;
+  };
+  const restart = label(document.createElement("li"), "restart-chromium");
+  restart.className = "lang-restart";
+  restart.setAttribute("role", "none");
+  const langItem = item("lang-menu", () => {
+    langList.hidden = !langList.hidden;
+    langButton.setAttribute("aria-expanded", String(!langList.hidden));
+    onToggle();
+  }, false);
+  const langButton = langItem.querySelector("button")!;
+  langButton.setAttribute("aria-haspopup", "true");
+  langButton.setAttribute("aria-expanded", "false");
+  labelAttr(langList, "aria-label", "lang-list-label");
+  langList.append(option("windows", null), ...(Object.keys(LANG_NAMES) as LangCode[]).map((c) => option(c, LANG_NAMES[c])), restart);
+  langItem.append(langList);
+  const markChoice = () => {
+    for (const b of langList.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
+      b.setAttribute("aria-checked", String((b.dataset.lang === "windows" ? null : b.dataset.lang) === choice));
+    }
+  };
+  markChoice();
+
   const shieldSlot = document.createElement("li");
   shieldSlot.setAttribute("role", "none");
   shieldSlot.hidden = true;
   menu.append(
     shieldSlot,
-    item("Family settings", () => send({ type: "openFamily" })),
-    item("Add Brisk to the desktop", () => send({ type: "addDesktopShortcut" })),
+    item("menu-family", () => send({ type: "openFamily" })),
+    item("menu-desktop", () => send({ type: "addDesktopShortcut" })),
+    langItem,
   );
 
   button.addEventListener("click", () => setOpen(menu.hidden));
@@ -62,14 +108,19 @@ export function setupMenu(
       const shield = tab?.shield ?? "none";
       if (shield === "on" && tab) {
         const site = siteOf(tab.url);
-        shieldSlot.replaceChildren(...item("Site not working? Allow ads here…", () => onAllowAds(site)).childNodes);
+        shieldSlot.replaceChildren(...item("menu-allow-ads", () => onAllowAds(site)).childNodes);
       } else if (shield === "allowed") {
-        shieldSlot.replaceChildren(...item("Ads are allowed here", () => send({ type: "openFamily" })).childNodes);
+        shieldSlot.replaceChildren(...item("menu-ads-allowed", () => send({ type: "openFamily" })).childNodes);
       } else {
         shieldSlot.replaceChildren();
       }
       shieldSlot.hidden = shieldSlot.childElementCount === 0;
       if (!menu.hidden) onToggle();
+    },
+    /** Marks the stored language choice (null follows Windows) in the language list. */
+    setLanguage(next: string | null) {
+      choice = next;
+      markChoice();
     },
   };
 }

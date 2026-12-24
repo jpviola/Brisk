@@ -9,6 +9,9 @@ import { setupTools } from "./tools";
 import { setupLens } from "./lens";
 import { setupUpdateBar } from "./updatebar";
 import { setupAdsPin } from "./adspin";
+import { labelAttr, setLang, startPage } from "../shared/l10n";
+
+startPage();
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -44,6 +47,8 @@ function renderAddressBar() {
     ...(show ? ab.items : []).map((item, i) => {
       const li = document.createElement("li");
       li.setAttribute("role", "option");
+      // Page titles, addresses and Rust's "Search for …" (already in the interface language).
+      li.setAttribute("data-l10n-data", "");
       li.classList.toggle("highlighted", i === ab.highlighted);
       li.setAttribute("aria-selected", String(i === ab.highlighted));
       const kind = document.createElement("span");
@@ -99,8 +104,8 @@ function renderNav() {
   back.disabled = !t?.canGoBack;
   forward.disabled = !t?.canGoForward;
   reload.textContent = t?.loading ? "×" : "↻";
-  reload.title = t?.loading ? "Stop (Esc)" : "Reload (F5)";
-  reload.setAttribute("aria-label", t?.loading ? "Stop" : "Reload");
+  labelAttr(reload, "title", t?.loading ? "topbar-stop-title" : "topbar-reload-title");
+  labelAttr(reload, "aria-label", t?.loading ? "topbar-stop" : "topbar-reload");
 }
 
 let lensTab: TabId | null = null;
@@ -164,6 +169,15 @@ onMessage((msg: RustMessage) => {
       tools.panelState(msg.open);
       break;
     case "mostVisited":
+      break;
+    case "language":
+      // Relabels in place: open menus, popovers and a half-typed PIN stay as they are.
+      setLang(msg.lang);
+      menuCtl.setLanguage(msg.choice);
+      lens.relabel();
+      updateBar.relabel();
+      render();
+      updateHeight();
       break;
     default:
       if (!adsPin.receive(msg)) updateBar.receive(msg);

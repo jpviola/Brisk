@@ -55,3 +55,16 @@ test("hint shown once and close sends hideToolsHint", () => {
   page.mostVisited([], true);
   expect(root.querySelector(".toolshint")).toBeNull();
 });
+
+test("new tab words come from the catalogue", async () => {
+  const { initL10n } = await import("../shared/l10n");
+  const { expectLocalized } = await import("./l10n-helpers");
+  initL10n("x-pseudo");
+  try {
+    const { root, page } = setup();
+    page.mostVisited([entry(1), entry(2)], true);
+    expectLocalized(root);
+  } finally {
+    initL10n("en");
+  }
+});

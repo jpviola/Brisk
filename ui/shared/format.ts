@@ -1,8 +1,9 @@
+import { t } from "./l10n";
 import type { Tab } from "./protocol";
 
 /** What a tab shows: its title, else the URL's host, else "New tab". */
 export function tabLabel(tab: Tab): string {
-  if (tab.url.startsWith("brisk://newtab")) return "New tab";
+  if (tab.url.startsWith("brisk://newtab")) return t("topbar-new-tab");
   const title = tab.title.trim();
   if (title) return title;
   try {

@@ -89,3 +89,142 @@ rust-pdf-range-no-such-page =
     }
 rust-pdf-range-backwards = «{ $part }» está al revés. Escribe primero la página menor.
 rust-pdf-range-empty = Escribe páginas o rangos, como 1-3, 5.
+
+## Top bar
+
+topbar-tabs-label = Pestañas
+topbar-new-tab = Nueva pestaña
+topbar-new-tab-title = Nueva pestaña (Ctrl+T)
+topbar-address-placeholder = Busca o escribe una dirección web
+topbar-address-label = Barra de direcciones y búsqueda
+topbar-find-placeholder = Buscar en la página
+topbar-find-close = Cerrar la barra de búsqueda
+topbar-find-close-title = Cerrar la barra de búsqueda (Esc)
+topbar-nav-label = Navegación
+topbar-back = Atrás
+topbar-back-title = Atrás (Alt+Izquierda)
+topbar-forward = Adelante
+topbar-forward-title = Adelante (Alt+Derecha)
+topbar-reload = Volver a cargar
+topbar-reload-title = Volver a cargar (F5)
+topbar-stop = Detener
+topbar-stop-title = Detener (Esc)
+topbar-tools-label = Herramientas
+topbar-menu = Menú
+topbar-suggestions-label = Sugerencias
+tab-close = Cerrar pestaña
+tab-close-title = Cerrar pestaña (Ctrl+W)
+
+## Top bar: ⋯ menu
+
+menu-family = Configuración familiar
+menu-desktop = Agregar Brisk al escritorio
+menu-allow-ads = ¿El sitio no funciona? Permitir anuncios aquí…
+menu-ads-allowed = Los anuncios están permitidos aquí
+lang-follow-windows = Usar el idioma de Windows
+lang-list-label = Idioma
+
+## Top bar: allow ads with a PIN
+
+adspin-heading = ¿Permitir anuncios en { $site }?
+adspin-line = Se necesita el PIN de un adulto responsable.
+adspin-pin-label = PIN del adulto responsable
+
+## PIN pad (shared)
+
+pin-label = PIN
+pin-ok = Aceptar
+pin-delete = Borrar el último dígito
+pin-wrong = PIN incorrecto
+pin-locked =
+    { $minutes ->
+        [one] Demasiados intentos. Vuelve a intentarlo en 1 minuto
+       *[other] Demasiados intentos. Vuelve a intentarlo en { $minutes } minutos
+    }
+
+## Top bar: Lens
+
+lens-faith = Fe: { $tradition }
+lens-tradition-catholic = católica
+lens-tradition-christian = cristiana
+lens-tradition-jewish = judía
+lens-tradition-muslim = musulmana
+lens-tradition-hindu = hindú
+lens-tradition-buddhist = budista
+lens-tradition-sikh = sij
+lens-tradition-bahai = bahaí
+lens-tradition-shinto = sintoísta
+lens-tradition-taoist = taoísta
+lens-tradition-confucian = confuciana
+lens-tradition-jain = jainista
+lens-tag-educational = Educativo
+lens-tag-positive = Positivo
+lens-tag-family-friendly = Apto para familias
+lens-tag-ad-heavy = Muchos anuncios
+lens-tag-untrusted = Conocido por estafas o información falsa
+lens-and = { $first } y { $second }
+lens-but = { $good }, pero { $bad }
+lens-rated-heading = Calificado por Brisk
+lens-rated-name = Calificado por Brisk: { $tags }
+lens-caution-heading = Ten cuidado en este sitio
+lens-mixed-heading = El contenido varía en este sitio
+lens-mixed-detail = Brisk no califica sitios cuyas páginas son tan distintas entre sí.
+lens-unknown-heading = Brisk todavía no calificó este sitio
+lens-unknown-detail = Eso no significa que sea bueno ni malo.
+lens-note = Las calificaciones describen el sitio, no cada una de sus páginas.
+lens-list-date = Lista de Brisk, actualizada: { $date }
+lens-suggest = Sugerir un cambio
+
+## Top bar: updates
+
+update-ready = Brisk { $version } está listo.
+update-download = Descargar
+update-now = Actualizar ahora
+update-later = Más tarde
+update-progress = Descargando la actualización… { $percent } %
+update-installing = Windows pedirá el permiso de un administrador para instalarla.
+update-failed = No se pudo descargar la actualización. Brisk volverá a intentarlo más tarde.
+update-close = Cerrar
+
+## Top bar: tools
+
+tools-edit-pdf = Editar PDF
+tools-edit-pdf-title = Abrir este PDF en las herramientas de PDF
+tools-notes = Notas
+tools-reminders = Recordatorios
+tools-reminders-due =
+    { $count ->
+        [one] Recordatorios: 1 pendiente o vencido
+       *[other] Recordatorios: { $count } pendientes o vencidos
+    }
+tools-draw = Dibujar
+tools-pdf = PDF
+
+## New tab page
+
+newtab-search = Busca o escribe una dirección web
+newtab-most-visited = Más visitados
+newtab-tools-hint = Notas, Recordatorios, Dibujar y PDF están en la barra superior.
+newtab-got-it = Entendido
+
+## Block screen
+
+blocked-title = Página no disponible
+blocked-heading-social = Las redes sociales están desactivadas en esta computadora
+blocked-heading-porn = Este sitio muestra pornografía
+blocked-heading-drugs = Este sitio vende drogas
+blocked-heading-weapons = Este sitio vende armas o explica cómo fabricarlas
+blocked-heading-terrorism = Este sitio promueve el terrorismo
+blocked-heading-hate = Este sitio promueve el odio
+blocked-heading-dating = Los sitios de citas están desactivados en esta computadora
+blocked-heading-strangers = El chat con desconocidos está desactivado en esta computadora
+blocked-heading-cults = Los sitios de sectas y grupos fanáticos están desactivados en esta computadora
+blocked-heading-esoteric = Los sitios de esoterismo y nueva era están desactivados en esta computadora
+blocked-heading-pseudoscience = Los sitios de pseudociencia y fenómenos paranormales están desactivados en esta computadora
+blocked-heading-default = Esta página no está disponible en Brisk
+blocked-ask = Pedir permiso a un adulto
+blocked-lead = Un adulto responsable puede habilitar este sitio con su PIN.
+blocked-allow-it = Permitirlo
+blocked-for-hour = Durante 1 hora
+blocked-always = Siempre
+blocked-pin-label = PIN del adulto responsable

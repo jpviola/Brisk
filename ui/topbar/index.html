@@ -10,34 +10,35 @@
     <div id="bar">
       <div id="tabrow">
         <span id="logo" aria-hidden="true"></span>
-        <div id="tabs" role="tablist" aria-label="Tabs"></div>
-        <button id="newtab" class="icon" title="New tab (Ctrl+T)" aria-label="New tab">+</button>
+        <div id="tabs" role="tablist" aria-label="Tabs" data-l10n-aria-label="topbar-tabs-label"></div>
+        <button id="newtab" class="icon" title="New tab (Ctrl+T)" aria-label="New tab" data-l10n-title="topbar-new-tab-title" data-l10n-aria-label="topbar-new-tab">+</button>
       </div>
       <div id="toolbar">
         <div id="omnibox">
           <div id="field">
             <button id="lens" hidden></button>
             <input id="address" type="text" spellcheck="false" autocomplete="off"
-                   placeholder="Search or type a web address" aria-label="Address and search bar" />
+                   placeholder="Search or type a web address" aria-label="Address and search bar"
+                   data-l10n-placeholder="topbar-address-placeholder" data-l10n-aria-label="topbar-address-label" />
           </div>
         </div>
         <div id="findbar" hidden>
-          <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="Find in page" aria-label="Find in page" />
+          <input id="find" type="text" spellcheck="false" autocomplete="off" placeholder="Find in page" aria-label="Find in page" data-l10n-placeholder="topbar-find-placeholder" data-l10n-aria-label="topbar-find-placeholder" />
           <span id="findcount" aria-live="polite"></span>
-          <button id="findclose" class="icon" title="Close find bar (Esc)" aria-label="Close find bar">×</button>
+          <button id="findclose" class="icon" title="Close find bar (Esc)" aria-label="Close find bar" data-l10n-title="topbar-find-close-title" data-l10n-aria-label="topbar-find-close">×</button>
         </div>
-        <nav id="nav" aria-label="Navigation">
-          <button id="back" class="icon" title="Back (Alt+Left)" aria-label="Back">‹</button>
-          <button id="forward" class="icon" title="Forward (Alt+Right)" aria-label="Forward">›</button>
+        <nav id="nav" aria-label="Navigation" data-l10n-aria-label="topbar-nav-label">
+          <button id="back" class="icon" title="Back (Alt+Left)" aria-label="Back" data-l10n-title="topbar-back-title" data-l10n-aria-label="topbar-back">‹</button>
+          <button id="forward" class="icon" title="Forward (Alt+Right)" aria-label="Forward" data-l10n-title="topbar-forward-title" data-l10n-aria-label="topbar-forward">›</button>
           <button id="reload" class="icon" title="Reload (F5)" aria-label="Reload">↻</button>
         </nav>
-        <div id="tools" role="toolbar" aria-label="Tools"></div>
-        <button id="menubutton" class="icon" title="Menu" aria-label="Menu">⋯</button>
+        <div id="tools" role="toolbar" aria-label="Tools" data-l10n-aria-label="topbar-tools-label"></div>
+        <button id="menubutton" class="icon" title="Menu" aria-label="Menu" data-l10n-title="topbar-menu" data-l10n-aria-label="topbar-menu">⋯</button>
       </div>
     </div>
     <div id="updatebar" role="status" hidden></div>
-    <ul id="suggestions" role="listbox" aria-label="Suggestions" hidden></ul>
-    <ul id="menu" aria-label="Menu" hidden></ul>
+    <ul id="suggestions" role="listbox" aria-label="Suggestions" data-l10n-aria-label="topbar-suggestions-label" hidden></ul>
+    <ul id="menu" aria-label="Menu" data-l10n-aria-label="topbar-menu" hidden></ul>
     <div id="lenspop" role="dialog" hidden></div>
     <div id="adspop" role="dialog" hidden></div>
     <script type="module" src="./main.ts"></script>
