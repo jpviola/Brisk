@@ -12,6 +12,7 @@ mod family_runtime;
 mod handlers;
 mod identity;
 mod kind_lists;
+mod l10n_runtime;
 mod media;
 mod net;
 mod notify;
@@ -83,10 +84,15 @@ unsafe extern "C" fn RunWinMain(
         log(&format!("can't create {}: {e}", cache.display()));
     }
     let _ = SETTINGS.set(BriskSettings::load(&data.join("settings.json")));
+    l10n_runtime::start(SETTINGS.get().expect("just set"));
+    let lang = l10n_runtime::current();
+    let accept = brisk_core::l10n::accept_languages(lang, &l10n_runtime::windows_locale());
 
     let cache = cache.to_string_lossy().to_string();
     let settings = Settings {
         no_sandbox: 0,
+        locale: CefString::from(brisk_core::l10n::chromium_locale(lang)),
+        accept_language_list: CefString::from(accept.as_str()),
         root_cache_path: CefString::from(cache.as_str()),
         cache_path: CefString::from(cache.as_str()),
         ..Default::default()

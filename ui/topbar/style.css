@@ -51,7 +51,7 @@ button { font: inherit; color: inherit; }
 #address:focus, #find:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 #findbar { display: flex; align-items: center; gap: 6px; width: 320px; }
 #findbar[hidden] { display: none; }
-#findcount { color: var(--muted); min-width: 48px; text-align: right; }
+#findcount { color: var(--muted); min-width: 48px; text-align: end; }
 #nav { display: flex; gap: 2px; }
 .icon { width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; font-size: 18px; line-height: 1; }
 .icon { transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease); }
@@ -74,14 +74,14 @@ button { font: inherit; color: inherit; }
 .tool { display: grid; place-items: center; position: relative; }
 /* Missed or due reminders: Ink on Warning (5:1). */
 .tool .badge {
-  position: absolute; top: -2px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  position: absolute; top: -2px; inset-inline-end: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
   background: var(--warning); color: var(--ink); font: 700 10px/16px var(--font-ui); text-align: center;
 }
 .tool .badge[hidden] { display: none; }
 .tool svg { width: 18px; height: 18px; }
 /* Edit PDF: a text button, shown only while the tab shows a PDF; the tab's one action. */
 .edit-pdf {
-  height: 30px; padding: 0 12px; margin-right: 6px; border: 0; border-radius: 6px;
+  height: 30px; padding: 0 12px; margin-inline-end: 6px; border: 0; border-radius: 6px;
   background: var(--action); color: var(--on-action); font: 600 13px var(--font-ui); cursor: pointer;
   transition: background-color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
 }
@@ -119,16 +119,16 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { .update-action:active { transform: none; } }
 
 #menu {
-  position: absolute; right: 8px; top: calc(var(--bar-h) + var(--update-h, 0px)); margin: 0; padding: 4px; list-style: none; min-width: 200px;
+  position: absolute; inset-inline-end: 8px; top: calc(var(--bar-h) + var(--update-h, 0px)); margin: 0; padding: 4px; list-style: none; min-width: 200px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
 }
 #menu[hidden] { display: none; }
-#menu button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+#menu button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: none; text-align: start; cursor: pointer; }
 #menu button:hover { background: var(--hover); }
 
 /* Lens: a 16 px mark inside the address field's left edge. Never says "safe". */
 #lens {
-  position: absolute; left: 6px; top: 50%; translate: 0 -50%; z-index: 1;
+  position: absolute; inset-inline-start: 6px; top: 50%; translate: 0 -50%; z-index: 1;
   display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
   border: 0; border-radius: 11px; background: none; cursor: pointer;
   transition: background-color var(--m-out) var(--ease);
@@ -139,7 +139,7 @@ button { font: inherit; color: inherit; }
 #lens[data-state="rated"] { color: var(--success); }
 #lens[data-state="caution"] { color: var(--warning); }
 #lens[data-state="mixed"], #lens[data-state="unknown"] { color: var(--muted); }
-#field:has(#lens:not([hidden])) #address { padding-left: 32px; }
+#field:has(#lens:not([hidden])) #address { padding-inline-start: 32px; }
 @media (prefers-color-scheme: dark) {
   /* The brand's Success and Muted are too dark on Graphite: lift them for 3:1. */
   #lens[data-state="rated"] { color: color-mix(in srgb, var(--success) 70%, var(--white)); }
@@ -156,7 +156,7 @@ button { font: inherit; color: inherit; }
 #lenspop .lens-suggest { margin-top: 8px; }
 /* "Allow ads on <site>?": opens under the ⋯ menu, like the Lens popover. */
 #adspop {
-  position: absolute; right: 8px; top: calc(var(--bar-h) + var(--update-h, 0px) - 4px); width: 280px; padding: 14px 16px;
+  position: absolute; inset-inline-end: 8px; top: calc(var(--bar-h) + var(--update-h, 0px) - 4px); width: 280px; padding: 14px 16px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px; text-align: center;
 }
 #adspop[hidden] { display: none; }

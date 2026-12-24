@@ -66,3 +66,30 @@ test("domainAllowed shows nothing more", () => {
   expect(root.querySelector("input.pin")).toBeNull();
   expect(root.querySelector("button.ask")).toBeNull();
 });
+
+test("block screen words come from the catalogue", async () => {
+  const { initL10n } = await import("../shared/l10n");
+  const { expectLocalized } = await import("./l10n-helpers");
+  initL10n("x-pseudo");
+  try {
+    const { root } = page("?domain=bet.example&reason=drugs");
+    root.querySelector<HTMLButtonElement>(".ask")!.click();
+    expectLocalized(root);
+    expect(root.querySelector(".domain")!.hasAttribute("data-l10n-data")).toBe(true);
+  } finally {
+    initL10n("en");
+  }
+});
+
+test("block_screen_kind_text_in_spanish", async () => {
+  const { initL10n } = await import("../shared/l10n");
+  initL10n("es");
+  try {
+    expect(page("?domain=x.example&reason=drugs").root.querySelector("h1")!.textContent).toBe("Este sitio vende drogas");
+    expect(page("?domain=x.example&reason=dating").root.querySelector("h1")!.textContent).toBe("Los sitios de citas están desactivados en esta computadora");
+    initL10n("es-ES");
+    expect(page("?domain=x.example&reason=dating").root.querySelector("h1")!.textContent).toBe("Los sitios de citas están desactivados en este ordenador");
+  } finally {
+    initL10n("en");
+  }
+});

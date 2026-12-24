@@ -1,6 +1,7 @@
 import type { HistoryEntry, UiMessage } from "../shared/protocol";
 import { truncate } from "../shared/format";
 import { lockup } from "../shared/logo";
+import { label, labelAttr } from "../shared/l10n";
 
 const MAX_TILES = 8;
 const LABEL_MAX = 24;
@@ -9,24 +10,24 @@ export interface NewtabPage {
   mostVisited(items: HistoryEntry[], showToolsHint?: boolean): void;
 }
 
-const TOOLS_HINT = "Notes, Reminders, Draw and PDF are up in the top bar.";
-
 /** Builds the new-tab page in `root`: a search box and up to 8 most-visited tiles. */
 export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): NewtabPage {
   root.innerHTML = `
     <main class="newtab">
       <div class="brand"></div>
       <form class="searchform" role="search">
-        <input class="search" type="text" name="q" spellcheck="false" autocomplete="off" autofocus
-               placeholder="Search or type a web address" aria-label="Search or type a web address" />
+        <input class="search" type="text" name="q" spellcheck="false" autocomplete="off" autofocus />
       </form>
       <div class="hint-slot"></div>
-      <nav class="tiles" aria-label="Most visited" hidden></nav>
+      <nav class="tiles" hidden></nav>
     </main>`;
   root.querySelector(".brand")!.append(lockup(40));
   const form = root.querySelector("form")!;
   const input = root.querySelector<HTMLInputElement>("input.search")!;
   const tiles = root.querySelector<HTMLElement>(".tiles")!;
+  labelAttr(input, "placeholder", "newtab-search");
+  labelAttr(input, "aria-label", "newtab-search");
+  labelAttr(tiles, "aria-label", "newtab-most-visited");
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -42,11 +43,11 @@ export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): Ne
       if (showToolsHint && !hintClosed && !hintSlot.firstChild) {
         const hint = document.createElement("p");
         hint.className = "toolshint";
-        hint.append(document.createTextNode(TOOLS_HINT));
+        hint.append(label(document.createElement("span"), "newtab-tools-hint"), " ");
         const close = document.createElement("button");
         close.type = "button";
         close.className = "btn-quiet";
-        close.textContent = "Got it";
+        label(close, "newtab-got-it");
         close.addEventListener("click", () => {
           hintClosed = true;
           hint.remove();
@@ -78,6 +79,7 @@ function makeTile(item: HistoryEntry): HTMLAnchorElement | null {
   a.className = "tile lift";
   a.href = item.url;
   a.title = item.title || url.host;
+  a.setAttribute("data-l10n-data", ""); // the site's own title and address
 
   const icon = document.createElement("span");
   icon.className = "icon";

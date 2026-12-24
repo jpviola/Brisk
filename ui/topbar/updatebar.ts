@@ -1,4 +1,5 @@
 import type { RustMessage, UiMessage } from "../shared/protocol";
+import { t } from "../shared/l10n";
 
 /**
  * The update bar under the toolbar: a new version is ready, the download's progress,
@@ -15,6 +16,7 @@ export function setupUpdateBar(root: HTMLElement, send: (m: UiMessage) => void, 
     if (notes) {
       const n = document.createElement("span");
       n.className = "update-notes";
+      n.setAttribute("data-l10n-data", ""); // the release's own notes
       n.textContent = notes;
       root.append(n);
     }
@@ -39,27 +41,37 @@ export function setupUpdateBar(root: HTMLElement, send: (m: UiMessage) => void, 
     hide();
   };
 
+  /** What the bar shows now, so a language switch can draw it again. */
+  let shown: RustMessage | null = null;
+  const receive = (msg: RustMessage): boolean => {
+    switch (msg.type) {
+      case "updateAvailable":
+        show(t("update-ready", { version: msg.version }), msg.notes, [
+          msg.portable ? [t("update-download"), sendAndHide({ type: "updateDownload" })] : [t("update-now"), () => send({ type: "updateNow" })],
+          [t("update-later"), sendAndHide({ type: "updateLater" })],
+        ]);
+        break;
+      case "updateProgress":
+        show(t("update-progress", { percent: msg.percent }), "", []);
+        break;
+      case "updateInstalling":
+        show(t("update-installing"), "", []);
+        break;
+      case "updateFailed":
+        show(t("update-failed"), "", [[t("update-close"), hide]]);
+        break;
+      default:
+        return false;
+    }
+    shown = msg;
+    return true;
+  };
+
   return {
-    receive(msg: RustMessage): boolean {
-      switch (msg.type) {
-        case "updateAvailable":
-          show(`Brisk ${msg.version} is ready.`, msg.notes, [
-            msg.portable ? ["Download", sendAndHide({ type: "updateDownload" })] : ["Update now", () => send({ type: "updateNow" })],
-            ["Later", sendAndHide({ type: "updateLater" })],
-          ]);
-          return true;
-        case "updateProgress":
-          show(`Downloading the update… ${msg.percent}%`, "", []);
-          return true;
-        case "updateInstalling":
-          show("Windows will ask for an administrator's permission to install it.", "", []);
-          return true;
-        case "updateFailed":
-          show("The update couldn't be downloaded. Brisk will try again later.", "", [["Close", hide]]);
-          return true;
-        default:
-          return false;
-      }
+    receive,
+    /** Draws what is showing again in the current language. */
+    relabel() {
+      if (shown && !root.hidden) receive(shown);
     },
     height(): number {
       return root.hidden ? 0 : root.offsetHeight;

@@ -1,0 +1,462 @@
+//! The interface language: which one to use, and what it means for Chromium,
+//! websites (Accept-Language) and the default search region.
+
+/// A language Brisk's own screens can be shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    En,
+    /// Latin American Spanish, the base for the other Spanish variants.
+    Es,
+    /// Rioplatense Spanish (voseo): only the lines that differ from `Es`.
+    EsAr,
+    /// Spain's Spanish: only the words that differ from `Es`.
+    EsEs,
+}
+
+impl Lang {
+    /// In the order the language selector lists them.
+    pub const ALL: [Lang; 4] = [Lang::En, Lang::Es, Lang::EsAr, Lang::EsEs];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::Es => "es",
+            Lang::EsAr => "es-AR",
+            Lang::EsEs => "es-ES",
+        }
+    }
+
+    /// One of the four exact codes, any letter case. Anything else is `None`.
+    pub fn from_code(s: &str) -> Option<Lang> {
+        Lang::ALL.into_iter().find(|l| l.code().eq_ignore_ascii_case(s))
+    }
+
+    /// The catalogues to look a message up in, most specific first.
+    pub fn chain(self) -> &'static [&'static str] {
+        match self {
+            Lang::En => &["en"],
+            Lang::Es => &["es", "en"],
+            Lang::EsAr => &["es-AR", "es", "en"],
+            Lang::EsEs => &["es-ES", "es", "en"],
+        }
+    }
+
+    /// The selector's name for the language, never translated.
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Lang::En => "English",
+            Lang::Es => "Español (Latinoamérica)",
+            Lang::EsAr => "Español (Argentina)",
+            Lang::EsEs => "Español (España)",
+        }
+    }
+}
+
+/// A Windows locale split into a lowercase language and an uppercase region
+/// (the last subtag of two letters or three digits, if any).
+fn parts(locale: &str) -> (String, String) {
+    let norm = locale.trim().replace('_', "-");
+    let mut tags = norm.split('-').filter(|t| !t.is_empty());
+    let lang = tags.next().unwrap_or("").to_ascii_lowercase();
+    let region = tags
+        .rfind(|t| {
+            (t.len() == 2 && t.chars().all(|c| c.is_ascii_alphabetic()))
+                || (t.len() == 3 && t.chars().all(|c| c.is_ascii_digit()))
+        })
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    (lang, region)
+}
+
+/// The language Brisk follows when the user has not chosen one.
+pub fn lang_for_windows(locale: &str) -> Lang {
+    match parts(locale) {
+        (l, r) if l == "es" && matches!(r.as_str(), "AR" | "UY" | "PY") => Lang::EsAr,
+        (l, r) if l == "es" && r == "ES" => Lang::EsEs,
+        (l, _) if l == "es" => Lang::Es,
+        _ => Lang::En,
+    }
+}
+
+/// The locale Chromium's own menus and dialogs use.
+pub fn chromium_locale(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "en-US",
+        Lang::Es | Lang::EsAr => "es-419",
+        Lang::EsEs => "es",
+    }
+}
+
+/// The languages websites are asked for. With English chosen on a Windows in
+/// another language, websites are asked for the Windows language first.
+pub fn accept_languages(lang: Lang, windows_locale: &str) -> String {
+    match lang {
+        Lang::EsAr => "es-AR,es,en".into(),
+        Lang::Es => "es-419,es,en".into(),
+        Lang::EsEs => "es-ES,es,en".into(),
+        Lang::En => {
+            let (l, r) = parts(windows_locale);
+            let real_language = (2..=3).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphabetic());
+            if l == "en" || !real_language {
+                "en-US,en".into()
+            } else if r.is_empty() {
+                format!("{l},en-US,en")
+            } else {
+                format!("{l}-{r},{l},en-US,en")
+            }
+        }
+    }
+}
+
+/// DuckDuckGo's region for the Windows locale.
+pub fn search_region(windows_locale: &str) -> &'static str {
+    let (l, r) = parts(windows_locale);
+    match (l.as_str(), r.as_str()) {
+        ("es", "AR") => "ar-es",
+        ("es", "MX") => "mx-es",
+        ("es", "CL") => "cl-es",
+        ("es", "CO") => "co-es",
+        ("es", "PE") => "pe-es",
+        ("es", "ES") => "es-es",
+        ("es", _) => "xl-es",
+        ("en", "US") => "us-en",
+        ("en", "GB") => "uk-en",
+        ("pt", "BR") => "br-pt",
+        ("pt", "PT") => "pt-pt",
+        ("fr", "FR") => "fr-fr",
+        ("de", "DE") => "de-de",
+        ("it", "IT") => "it-it",
+        _ => "wt-wt",
+    }
+}
+
+/// Adds the region to the default search template only; a custom template is
+/// returned unchanged.
+pub fn with_search_region(template: &str, default_template: &str, region: &str) -> String {
+    if template == default_template {
+        format!("{template}&kl={region}")
+    } else {
+        template.to_string()
+    }
+}
+
+const EN_FTL: &str = include_str!("../../../ui/shared/l10n/en.ftl");
+const ES_FTL: &str = include_str!("../../../ui/shared/l10n/es.ftl");
+const ES_AR_FTL: &str = include_str!("../../../ui/shared/l10n/es-AR.ftl");
+const ES_ES_FTL: &str = include_str!("../../../ui/shared/l10n/es-ES.ftl");
+
+fn built_in(code: &str) -> &'static str {
+    match code {
+        "es" => ES_FTL,
+        "es-AR" => ES_AR_FTL,
+        "es-ES" => ES_ES_FTL,
+        _ => EN_FTL,
+    }
+}
+
+/// A message argument.
+#[derive(Debug, Clone, Copy)]
+pub enum Arg<'a> {
+    Str(&'a str),
+    Num(f64),
+}
+
+type Bundle = fluent_bundle::concurrent::FluentBundle<fluent_bundle::FluentResource>;
+
+/// Brisk's words in one language, with its fallback chain. Shareable across threads.
+pub struct Catalog {
+    lang: Lang,
+    bundles: Vec<Bundle>,
+}
+
+impl Catalog {
+    /// The built-in catalogues for `lang`.
+    pub fn new(lang: Lang) -> Catalog {
+        let texts: Vec<&str> = lang.chain().iter().map(|c| built_in(c)).collect();
+        Catalog::from_texts(lang, &texts)
+    }
+
+    /// Fluent sources in fallback order (most specific first), one per code in
+    /// `lang.chain()`. A source with errors keeps the messages that parsed.
+    pub fn from_texts(lang: Lang, texts: &[&str]) -> Catalog {
+        let bundles = texts
+            .iter()
+            .enumerate()
+            .map(|(i, text)| {
+                let code = lang.chain().get(i).copied().unwrap_or("en");
+                let id: unic_langid::LanguageIdentifier = code.parse().unwrap_or_default();
+                let mut bundle = Bundle::new_concurrent(vec![id]);
+                bundle.set_use_isolating(false);
+                let resource = fluent_bundle::FluentResource::try_new(text.to_string()).unwrap_or_else(|(res, _)| res);
+                let _ = bundle.add_resource(resource);
+                bundle
+            })
+            .collect();
+        Catalog { lang, bundles }
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    /// The text of message `id`, following the fallback chain. Never empty: an
+    /// unknown id returns the id itself.
+    pub fn t(&self, id: &str, args: &[(&str, Arg)]) -> String {
+        let mut fluent_args = fluent_bundle::FluentArgs::new();
+        for (name, value) in args {
+            match value {
+                Arg::Str(s) => fluent_args.set(*name, *s),
+                Arg::Num(n) => fluent_args.set(*name, *n),
+            }
+        }
+        for bundle in &self.bundles {
+            let Some(pattern) = bundle.get_message(id).and_then(|m| m.value()) else { continue };
+            let mut errors = Vec::new();
+            let text = bundle.format_pattern(pattern, Some(&fluent_args), &mut errors);
+            if !text.is_empty() {
+                return text.into_owned();
+            }
+        }
+        id.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_locale_maps_to_language() {
+        for loc in ["es-AR", "es-UY", "es-PY"] {
+            assert_eq!(lang_for_windows(loc), Lang::EsAr, "{loc}");
+        }
+        assert_eq!(lang_for_windows("es-ES"), Lang::EsEs);
+        assert_eq!(lang_for_windows("es-MX"), Lang::Es);
+        assert_eq!(lang_for_windows("en-US"), Lang::En);
+        assert_eq!(lang_for_windows("pt-BR"), Lang::En);
+    }
+
+    #[test]
+    fn windows_locale_variants() {
+        assert_eq!(lang_for_windows("es_AR"), Lang::EsAr);
+        assert_eq!(lang_for_windows("ES-ar"), Lang::EsAr);
+        assert_eq!(lang_for_windows("es-419"), Lang::Es);
+        for loc in ["", "x-iv", "zh-Hans-CN"] {
+            assert_eq!(lang_for_windows(loc), Lang::En, "{loc:?}");
+        }
+        assert_eq!(search_region("es_AR"), "ar-es");
+        assert_eq!(search_region(""), "wt-wt");
+    }
+
+    #[test]
+    fn chromium_locales() {
+        assert_eq!(chromium_locale(Lang::En), "en-US");
+        assert_eq!(chromium_locale(Lang::Es), "es-419");
+        assert_eq!(chromium_locale(Lang::EsAr), "es-419");
+        assert_eq!(chromium_locale(Lang::EsEs), "es");
+    }
+
+    #[test]
+    fn accept_language_lists() {
+        assert_eq!(accept_languages(Lang::EsAr, "es-AR"), "es-AR,es,en");
+        assert_eq!(accept_languages(Lang::Es, "es-MX"), "es-419,es,en");
+        assert_eq!(accept_languages(Lang::EsEs, "es-ES"), "es-ES,es,en");
+        assert_eq!(accept_languages(Lang::En, "en-US"), "en-US,en");
+        assert_eq!(accept_languages(Lang::En, "en-GB"), "en-US,en");
+        assert_eq!(accept_languages(Lang::En, "pt-BR"), "pt-BR,pt,en-US,en");
+        assert_eq!(accept_languages(Lang::En, "pt_br"), "pt-BR,pt,en-US,en");
+        assert_eq!(accept_languages(Lang::En, ""), "en-US,en");
+    }
+
+    #[test]
+    fn search_regions_from_the_table() {
+        let rows = [
+            ("es-AR", "ar-es"), ("es-MX", "mx-es"), ("es-CL", "cl-es"), ("es-CO", "co-es"),
+            ("es-PE", "pe-es"), ("es-ES", "es-es"), ("es-UY", "xl-es"), ("es-419", "xl-es"),
+            ("en-US", "us-en"), ("en-GB", "uk-en"), ("pt-BR", "br-pt"), ("pt-PT", "pt-pt"),
+            ("fr-FR", "fr-fr"), ("de-DE", "de-de"), ("it-IT", "it-it"),
+            ("en-AU", "wt-wt"), ("ja-JP", "wt-wt"), ("fr-CA", "wt-wt"),
+        ];
+        for (loc, region) in rows {
+            assert_eq!(search_region(loc), region, "{loc}");
+        }
+    }
+
+    #[test]
+    fn region_only_on_the_default_template() {
+        let default = "https://duckduckgo.com/?q={query}&kp=1";
+        assert_eq!(with_search_region(default, default, "ar-es"), "https://duckduckgo.com/?q={query}&kp=1&kl=ar-es");
+        let custom = "https://search.test/?q={query}";
+        assert_eq!(with_search_region(custom, default, "ar-es"), custom);
+    }
+
+    #[test]
+    fn fallback_chains() {
+        assert_eq!(Lang::En.chain(), ["en"]);
+        assert_eq!(Lang::Es.chain(), ["es", "en"]);
+        assert_eq!(Lang::EsAr.chain(), ["es-AR", "es", "en"]);
+        assert_eq!(Lang::EsEs.chain(), ["es-ES", "es", "en"]);
+    }
+
+    #[test]
+    fn codes_round_trip() {
+        for lang in Lang::ALL {
+            assert_eq!(Lang::from_code(lang.code()), Some(lang));
+        }
+        assert_eq!(Lang::from_code("ES-ar"), Some(Lang::EsAr));
+        assert_eq!(Lang::from_code("es-MX"), None);
+        assert_eq!(Lang::from_code("fr"), None);
+        let names: Vec<_> = Lang::ALL.iter().map(|l| l.native_name()).collect();
+        assert_eq!(names, ["English", "Español (Latinoamérica)", "Español (Argentina)", "Español (España)"]);
+    }
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+    use fluent_bundle::FluentResource;
+    use fluent_syntax::ast;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn messages(text: &str) -> BTreeMap<String, BTreeSet<String>> {
+        let res = FluentResource::try_new(text.to_string()).unwrap_or_else(|(_, e)| panic!("{e:?}"));
+        let mut out = BTreeMap::new();
+        for entry in res.entries() {
+            if let ast::Entry::Message(m) = entry {
+                let mut vars = BTreeSet::new();
+                let mut texts = Vec::new();
+                if let Some(v) = &m.value {
+                    walk_pattern(v, &mut vars, &mut texts);
+                }
+                for a in &m.attributes {
+                    walk_pattern(&a.value, &mut vars, &mut texts);
+                }
+                for t in texts {
+                    assert!(!t.contains("(s)") && !t.contains("(es)"), "{}: parenthesised plural in {t:?}", m.id.name);
+                }
+                out.insert(m.id.name.to_string(), vars);
+            }
+        }
+        out
+    }
+
+    fn walk_pattern(p: &ast::Pattern<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+        for el in &p.elements {
+            match el {
+                ast::PatternElement::TextElement { value } => texts.push(value.to_string()),
+                ast::PatternElement::Placeable { expression } => walk_expr(expression, vars, texts),
+            }
+        }
+    }
+
+    fn walk_expr(e: &ast::Expression<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+        match e {
+            ast::Expression::Inline(i) => walk_inline(i, vars, texts),
+            ast::Expression::Select { selector, variants } => {
+                walk_inline(selector, vars, texts);
+                for v in variants {
+                    walk_pattern(&v.value, vars, texts);
+                }
+            }
+        }
+    }
+
+    fn walk_inline(i: &ast::InlineExpression<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+        match i {
+            ast::InlineExpression::VariableReference { id } => {
+                vars.insert(id.name.to_string());
+            }
+            ast::InlineExpression::FunctionReference { arguments, .. } => {
+                for a in &arguments.positional {
+                    walk_inline(a, vars, texts);
+                }
+                for n in &arguments.named {
+                    walk_inline(&n.value, vars, texts);
+                }
+            }
+            ast::InlineExpression::Placeable { expression } => walk_expr(expression, vars, texts),
+            _ => {}
+        }
+    }
+
+    fn files() -> [(&'static str, &'static str); 4] {
+        [("en", EN_FTL), ("es", ES_FTL), ("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)]
+    }
+
+    #[test]
+    fn every_file_parses() {
+        for (code, text) in files() {
+            assert!(FluentResource::try_new(text.to_string()).is_ok(), "{code}.ftl has Fluent errors");
+        }
+    }
+
+    #[test]
+    fn base_spanish_has_every_english_message() {
+        let en = messages(EN_FTL);
+        let es = messages(ES_FTL);
+        let missing: Vec<_> = en.keys().filter(|k| !es.contains_key(*k)).collect();
+        assert!(missing.is_empty(), "es.ftl lacks {missing:?}");
+        assert!(en.contains_key("lang-menu") && en.contains_key("restart-chromium"));
+    }
+
+    #[test]
+    fn variants_only_override_base_messages() {
+        let es = messages(ES_FTL);
+        for (code, text) in [("es-AR", ES_AR_FTL), ("es-ES", ES_ES_FTL)] {
+            for id in messages(text).keys() {
+                assert!(es.contains_key(id), "{code}.ftl has {id}, which es.ftl lacks");
+            }
+        }
+    }
+
+    #[test]
+    fn translations_use_the_english_variables() {
+        let en = messages(EN_FTL);
+        for (code, text) in files() {
+            for (id, vars) in messages(text) {
+                if let Some(en_vars) = en.get(&id) {
+                    assert_eq!(&vars, en_vars, "{code}.ftl {id} variables");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_parenthesised_plurals() {
+        for (_, text) in files() {
+            messages(text); // asserts inside
+        }
+        let r = std::panic::catch_unwind(|| messages("x = file(s)"));
+        assert!(r.is_err(), "the check itself catches (s)");
+    }
+
+    #[test]
+    fn catalog_falls_back_along_the_chain() {
+        let c = Catalog::from_texts(Lang::EsAr, &["a = Vos", "a = Tú\nb = Base", "a = You\nb = Base en\nc = Only English"]);
+        assert_eq!(c.lang(), Lang::EsAr);
+        assert_eq!(c.t("a", &[]), "Vos");
+        assert_eq!(c.t("b", &[]), "Base");
+        assert_eq!(c.t("c", &[]), "Only English");
+    }
+
+    #[test]
+    fn t_formats_arguments() {
+        let c = Catalog::from_texts(Lang::Es, &["hi = Hola { $name }, { $n }", "hi = Hi { $name }"]);
+        assert_eq!(c.t("hi", &[("name", Arg::Str("Ana")), ("n", Arg::Num(3.0))]), "Hola Ana, 3");
+    }
+
+    #[test]
+    fn t_falls_back_when_a_variable_is_missing() {
+        let c = Catalog::from_texts(Lang::Es, &["hi = Hola { $name }", "hi = Hi { $name }"]);
+        let out = c.t("hi", &[]);
+        assert!(!out.is_empty());
+        assert!(out.starts_with("Hola"), "{out}");
+    }
+
+    #[test]
+    fn unknown_id_returns_the_id() {
+        assert_eq!(Catalog::new(Lang::EsAr).t("no-such-message", &[]), "no-such-message");
+        assert_eq!(Catalog::new(Lang::EsAr).t("lang-menu", &[]), "Idioma…");
+        assert_eq!(Catalog::new(Lang::En).t("lang-menu", &[]), "Language…");
+    }
+}

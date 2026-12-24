@@ -85,3 +85,19 @@ test("popover closes on Escape, a click outside, and close()", () => {
   expect(toggles).toBe(6);
   button.remove(); pop.remove();
 });
+
+test("no Spanish wording says safe either", async () => {
+  const { initL10n } = await import("../shared/l10n");
+  const all = [["educational"], ["positive"], ["family-friendly"], ["faith:muslim"], ["ad-heavy"], ["untrusted", "educational"]];
+  try {
+    for (const code of ["es", "es-AR", "es-ES"]) {
+      initL10n(code);
+      for (const state of ["rated", "caution", "mixed", "unknown"] as const)
+        for (const tags of all) expect(JSON.stringify(lensText(lens({ state, tags }))).toLowerCase()).not.toMatch(/segur|safe/);
+    }
+    initL10n("es");
+    expect(lensText(lens({ state: "caution", tags: ["educational", "ad-heavy"] }))!.detail).toBe("Educativo, pero muchos anuncios");
+  } finally {
+    initL10n("en");
+  }
+});

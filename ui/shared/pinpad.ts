@@ -1,3 +1,5 @@
+import { label as labelText, labelAttr, t } from "./l10n";
+
 const MIN_DIGITS = 4;
 const MAX_DIGITS = 6;
 
@@ -5,7 +7,7 @@ const MAX_DIGITS = 6;
  * A PIN pad: a masked field that takes digits only (from the keyboard or the on-screen
  * keys), up to 6, and submits at 4 to 6 digits.
  */
-export function createPinPad(onSubmit: (pin: string) => void, label = "PIN"): HTMLElement {
+export function createPinPad(onSubmit: (pin: string) => void, labelId = "pin-label"): HTMLElement {
   const form = document.createElement("form");
   form.className = "pinpad";
   form.autocomplete = "off";
@@ -16,14 +18,14 @@ export function createPinPad(onSubmit: (pin: string) => void, label = "PIN"): HT
   input.inputMode = "numeric";
   input.setAttribute("autocomplete", "off");
   input.maxLength = MAX_DIGITS;
-  input.setAttribute("aria-label", label);
+  labelAttr(input, "aria-label", labelId);
 
   const keys = document.createElement("div");
   keys.className = "keys";
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.className = "submit btn-primary";
-  submit.textContent = "OK";
+  labelText(submit, "pin-ok");
 
   const sync = () => {
     input.value = input.value.replace(/\D/g, "").slice(0, MAX_DIGITS);
@@ -48,7 +50,7 @@ export function createPinPad(onSubmit: (pin: string) => void, label = "PIN"): HT
   del.type = "button";
   del.className = "back press";
   del.textContent = "⌫";
-  del.setAttribute("aria-label", "Delete last digit");
+  labelAttr(del, "aria-label", "pin-delete");
   del.addEventListener("click", () => {
     input.value = input.value.slice(0, -1);
     sync();
@@ -73,7 +75,7 @@ export function createPinPad(onSubmit: (pin: string) => void, label = "PIN"): HT
 
 /** "Wrong PIN", or how long to wait while locked out. */
 export function pinRejectedText(retryAtMs: number | null, nowMs = Date.now()): string {
-  if (retryAtMs === null) return "Wrong PIN";
+  if (retryAtMs === null) return t("pin-wrong");
   const minutes = Math.max(1, Math.ceil((retryAtMs - nowMs) / 60_000));
-  return minutes === 1 ? "Too many tries. Try again in 1 minute" : `Too many tries. Try again in ${minutes} minutes`;
+  return t("pin-locked", { minutes });
 }

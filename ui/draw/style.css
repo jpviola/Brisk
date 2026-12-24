@@ -36,7 +36,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .drawing-actions button:hover, .confirm button:hover { background: var(--hover); }
 .drawing-actions button:active, .confirm button:active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
 .drawing-actions .delete, .confirm .confirm-delete { color: var(--danger); }
-.drawing-actions .delete { margin-left: auto; }
+.drawing-actions .delete { margin-inline-start: auto; }
 .rename-input {
   margin-top: var(--s-3); height: 36px; width: 100%; font: inherit; font-size: 16px; color: var(--text);
   background: var(--bg); border: 1px solid var(--focus); border-radius: var(--r-sm); padding: 0 var(--s-2);
@@ -63,7 +63,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tool-btn.back { background: var(--action); border-color: var(--action); color: var(--white); }
 .tool-btn:active { transform: translateY(1px) scale(.985); }
 .editor-status {
-  position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); margin: 0; z-index: 10;
+  position: fixed; inset-inline: 0; bottom: 64px; inline-size: fit-content; margin: 0 auto; z-index: 10;
   padding: var(--s-1) var(--s-3); border-radius: var(--r-sm); background: var(--ink); color: var(--cloud); font-size: 13px;
   pointer-events: none;
 }

@@ -1,0 +1,152 @@
+// Brisk's interface words, from the Fluent catalogues in ./l10n/.
+import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
+import enText from "./l10n/en.ftl?raw";
+import esText from "./l10n/es.ftl?raw";
+import esArText from "./l10n/es-AR.ftl?raw";
+import esEsText from "./l10n/es-ES.ftl?raw";
+
+export type LangCode = "en" | "es" | "es-AR" | "es-ES";
+
+/** The selector's names, never translated. */
+export const LANG_NAMES: Record<LangCode, string> = {
+  en: "English",
+  es: "Español (Latinoamérica)",
+  "es-AR": "Español (Argentina)",
+  "es-ES": "Español (España)",
+};
+
+const TEXTS: Record<LangCode, string> = { en: enText, es: esText, "es-AR": esArText, "es-ES": esEsText };
+
+const CHAINS: Record<LangCode, LangCode[]> = {
+  en: ["en"],
+  es: ["es", "en"],
+  "es-AR": ["es-AR", "es", "en"],
+  "es-ES": ["es-ES", "es", "en"],
+};
+
+/** The locale dates and numbers are written in. */
+const INTL_LOCALE: Record<LangCode, string> = { en: "en-US", es: "es-419", "es-AR": "es-AR", "es-ES": "es-ES" };
+
+const PSEUDO = "x-pseudo";
+
+let lang: LangCode = "en";
+/** The page's title message, from startPage, so a language switch retitles the tab. */
+let titleId: string | undefined;
+let pseudo = false;
+let bundles: FluentBundle[] = [];
+const listeners = new Set<() => void>();
+
+function toCode(s: string): LangCode | undefined {
+  return (Object.keys(TEXTS) as LangCode[]).find((c) => c.toLowerCase() === s.trim().toLowerCase());
+}
+
+function build(requested: string): void {
+  pseudo = requested.trim().toLowerCase() === PSEUDO;
+  lang = pseudo ? "en" : (toCode(requested) ?? "en");
+  bundles = CHAINS[lang].map((code) => {
+    const bundle = new FluentBundle(code, { useIsolating: false });
+    bundle.addResource(new FluentResource(TEXTS[code]));
+    return bundle;
+  });
+}
+
+/** Loads the catalogues for `requested` (default: the page's lang attribute); unknown gives English. */
+export function initL10n(requested?: string): void {
+  build(requested ?? document.documentElement.lang ?? "");
+}
+
+/** Starts a Brisk page: loads its language (from `<html lang>`) and labels its marked HTML. */
+export function startPage(title?: string): void {
+  titleId = title;
+  initL10n();
+  applyL10n(document.documentElement);
+  if (titleId) document.title = t(titleId);
+}
+
+/** The text of message `id`, following the fallback chain; never empty (an unknown id returns the id). */
+export function t(id: string, args?: Record<string, string | number>): string {
+  for (const bundle of bundles) {
+    const message = bundle.getMessage(id);
+    if (!message?.value) continue;
+    const errors: Error[] = [];
+    const text = bundle.formatPattern(message.value, args as Record<string, FluentVariable> | undefined, errors);
+    if (!text) continue;
+    return pseudo ? `⟦${text}⟧` : text;
+  }
+  return id;
+}
+
+export function currentLang(): LangCode {
+  return lang;
+}
+
+/** Switches language, relabels the page's marked elements and tells every subscriber. */
+export function setLang(requested: string): void {
+  build(requested);
+  if (!pseudo) document.documentElement.lang = lang;
+  applyL10n(document.documentElement);
+  if (titleId) document.title = t(titleId);
+  for (const cb of [...listeners]) cb();
+}
+
+type Args = Record<string, string | number>;
+/** Attributes `labelAttr` and `applyL10n` handle, each marked `data-l10n-<attr>="<id>"`. */
+const L10N_ATTRS = ["title", "aria-label", "placeholder", "alt"] as const;
+type L10nAttr = (typeof L10N_ATTRS)[number];
+
+function storeArgs(el: Element, args?: Args) {
+  if (args) el.setAttribute("data-l10n-args", JSON.stringify(args));
+  else el.removeAttribute("data-l10n-args");
+}
+
+function readArgs(el: Element): Args | undefined {
+  const raw = el.getAttribute("data-l10n-args");
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as Args;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sets `el`'s text to message `id` and marks it, so `applyL10n` can relabel it in place. */
+export function label<T extends Element>(el: T, id: string, args?: Args): T {
+  el.setAttribute("data-l10n", id);
+  storeArgs(el, args);
+  el.textContent = t(id, args);
+  return el;
+}
+
+/** Sets one of `el`'s attributes to message `id` and marks it (args are shared with `label`). */
+export function labelAttr<T extends Element>(el: T, attr: L10nAttr, id: string, args?: Args): T {
+  el.setAttribute(`data-l10n-${attr}`, id);
+  if (args) storeArgs(el, args);
+  el.setAttribute(attr, t(id, args ?? readArgs(el)));
+  return el;
+}
+
+/** Relabels every marked element under `root` (text and attributes), keeping everything else. */
+export function applyL10n(root: ParentNode & Node): void {
+  const all = [root, ...(root as ParentNode).querySelectorAll("*")].filter((n): n is Element => n instanceof Element);
+  for (const el of all) {
+    const id = el.getAttribute("data-l10n");
+    if (id) el.textContent = t(id, readArgs(el));
+    for (const attr of L10N_ATTRS) {
+      const attrId = el.getAttribute(`data-l10n-${attr}`);
+      if (attrId) el.setAttribute(attr, t(attrId, readArgs(el)));
+    }
+  }
+}
+
+/** Calls `cb` after every language switch; returns a function that stops it. */
+export function onLangChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** A date written the current language's way. */
+export function formatDate(ms: number, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(INTL_LOCALE[lang], options).format(new Date(ms));
+}
+
+build("en");

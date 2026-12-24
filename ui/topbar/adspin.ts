@@ -1,5 +1,6 @@
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import type { RustMessage, UiMessage } from "../shared/protocol";
+import { label, labelAttr } from "../shared/l10n";
 
 /** The site a page belongs to, as the ads-allowed list stores it: lowercase, no leading www. */
 export function siteOf(url: string): string {
@@ -29,13 +30,13 @@ export function setupAdsPin(root: HTMLElement, send: (m: UiMessage) => void, onR
   function fill() {
     const heading = document.createElement("h2");
     heading.className = "ads-heading";
-    heading.textContent = `Allow ads on ${site}?`;
+    label(heading, "adspin-heading", { site });
     const line = document.createElement("p");
     line.className = "ads-line";
-    line.textContent = "A parent's PIN is needed.";
+    label(line, "adspin-line");
     status.textContent = "";
-    const pinpad = createPinPad((pin) => send({ type: "allowAdsWithPin", pin, domain: site }), "Parent's PIN");
-    root.setAttribute("aria-label", heading.textContent);
+    const pinpad = createPinPad((pin) => send({ type: "allowAdsWithPin", pin, domain: site }), "adspin-pin-label");
+    labelAttr(root, "aria-label", "adspin-heading", { site });
     root.replaceChildren(heading, line, pinpad, status);
   }
 

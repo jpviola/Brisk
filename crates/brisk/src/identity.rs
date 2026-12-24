@@ -98,7 +98,7 @@ fn write_shortcut(lnk: &Path, exe: &Path) -> windows::core::Result<()> {
             link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
         }
         link.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
-        link.SetDescription(&HSTRING::from("Brisk web browser"))?;
+        link.SetDescription(&HSTRING::from(crate::l10n_runtime::t("rust-shortcut-description", &[])))?;
         let store: IPropertyStore = link.cast()?;
         store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(APP_ID))?;
         store.Commit()?;

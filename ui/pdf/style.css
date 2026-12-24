@@ -30,7 +30,7 @@ h2 { font: 700 18px/1.3 var(--font-display); margin: 0 0 var(--s-3); }
 .start-cards { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .start-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); min-height: 132px;
-  padding: var(--s-5); text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: var(--s-5); text-align: start; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
 }
 .start-card strong { font: 700 19px/1.25 var(--font-display); color: var(--action); }
 .start-card span { color: var(--text-muted); }
@@ -46,11 +46,11 @@ h2 { font: 700 18px/1.3 var(--font-display); margin: 0 0 var(--s-3); }
   padding: var(--s-3) 0; background: var(--bg); border-bottom: 1px solid var(--border);
 }
 .toolbar .group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
-.toolbar .group.end { margin-left: auto; }
+.toolbar .group.end { margin-inline-start: auto; }
 .toolbar .btn-quiet, .toolbar .btn-primary, .editor-bar .btn-quiet, .tool-form .btn-quiet, .tool-form .btn-primary {
   height: 36px; padding: 0 var(--s-3); font-size: 14px;
 }
-.selection-label { margin-left: var(--s-2); color: var(--text-muted); font-size: 13px; }
+.selection-label { margin-inline-start: var(--s-2); color: var(--text-muted); font-size: 13px; }
 
 .tool-forms:has(.tool-form:not([hidden])) { padding: var(--s-4) 0; border-bottom: 1px solid var(--border); }
 .tool-form { display: grid; gap: var(--s-3); max-width: 480px; }
@@ -137,7 +137,7 @@ h2 { font: 700 18px/1.3 var(--font-display); margin: 0 0 var(--s-3); }
   position: absolute; min-width: 160px; padding: 0 2px; border: 1px dashed var(--action); background: rgba(255, 255, 255, 0.85);
   font-family: "Segoe UI", sans-serif; line-height: 1.1; outline: none;
 }
-.fields-panel { width: 340px; flex: none; overflow: auto; padding: var(--s-5); background: var(--surface); border-left: 1px solid var(--border); }
+.fields-panel { width: 340px; flex: none; overflow: auto; padding: var(--s-5); background: var(--surface); border-inline-start: 1px solid var(--border); }
 .field-list { display: grid; gap: var(--s-3); }
 .field-row { display: grid; gap: var(--s-1); font-size: 14px; }
 .field-row label { font-weight: 600; overflow-wrap: anywhere; }
@@ -159,7 +159,7 @@ h2 { font: 700 18px/1.3 var(--font-display); margin: 0 0 var(--s-3); }
 
 /* Busy note: only for calls longer than 300 ms. */
 .busy {
-  position: fixed; left: 50%; bottom: var(--s-6); z-index: 30; transform: translateX(-50%);
+  position: fixed; inset-inline: 0; bottom: var(--s-6); z-index: 30; inline-size: fit-content; margin-inline: auto;
   display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-5);
   background: var(--graphite); color: var(--cloud); border-radius: 999px; font-weight: 600;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 30%, transparent);

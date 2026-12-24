@@ -1,4 +1,5 @@
 import type { Reminder, RustMessage, UiMessage } from "../shared/protocol";
+import { formatDate, t } from "../shared/l10n";
 
 /**
  * A `datetime-local` value ("2026-07-15T09:30") read as this computer's local time,
@@ -26,36 +27,38 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
   return e;
 }
 
-const WHEN = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const WHEN: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" };
 
 type Group = "due" | "upcoming" | "done";
-const HEADINGS: Record<Group, string> = { due: "Missed or due", upcoming: "Upcoming", done: "Done" };
+const HEADINGS: Record<Group, string> = { due: "reminders-due", upcoming: "reminders-upcoming", done: "reminders-done-heading" };
 
 /** Reminders in the side panel: a form on top, then Missed or due, Upcoming and Done. */
 export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) {
   const form = el("form", "reminder-form");
   form.noValidate = true;
-  const titleLabel = el("label", "field-label", "Remind me to");
+  const titleLabel = el("label", "field-label");
+  titleLabel.append(el("span", "", t("reminders-title-label")));
   const title = el("input", "reminder-title");
   title.type = "text";
   title.maxLength = 200;
   title.autocomplete = "off";
   titleLabel.append(title);
-  const whenLabel = el("label", "field-label", "When");
+  const whenLabel = el("label", "field-label");
+  whenLabel.append(el("span", "", t("reminders-when")));
   const when = el("input", "reminder-when");
   when.type = "datetime-local";
   whenLabel.append(when);
   const linkLabel = el("label", "check");
   const link = el("input", "link-page");
   link.type = "checkbox";
-  linkLabel.append(link, " Link this page");
+  linkLabel.append(link, " ", el("span", "", t("reminders-link-page")));
   const error = el("p", "reminder-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
   const actions = el("div", "form-actions");
-  const submit = el("button", "primary", "Add reminder");
+  const submit = el("button", "primary", t("reminders-add"));
   submit.type = "submit";
-  const cancel = el("button", "cancel", "Cancel");
+  const cancel = el("button", "cancel", t("common-cancel"));
   cancel.type = "button";
   cancel.hidden = true;
   actions.append(submit, cancel);
@@ -67,7 +70,7 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
     const box = el("div", `group group-${g}`);
     box.dataset.group = g;
     const list = el("ul", "reminder-list");
-    box.append(el("h2", "", HEADINGS[g]), list);
+    box.append(el("h2", "", t(HEADINGS[g])), list);
     lists.append(box);
     groups[g] = { box, list };
   }
@@ -91,7 +94,7 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
     when.value = "";
     link.checked = false;
     error.hidden = true;
-    submit.textContent = "Add reminder";
+    submit.textContent = t("reminders-add");
     cancel.hidden = true;
     linkLabel.hidden = page.url === null;
   };
@@ -100,7 +103,7 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
     e.preventDefault();
     const dueMs = localToUtcMs(when.value);
     if (dueMs === null) {
-      showError("Pick a date and time.");
+      showError(t("reminders-pick-time"));
       return;
     }
     error.hidden = true;
@@ -118,11 +121,16 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
     const li = el("li", "reminder");
     li.dataset.id = String(r.id);
     li.classList.toggle("focused", r.id === focused);
-    li.append(el("div", "reminder-text", r.title));
+    const text = el("div", "reminder-text", r.title);
+    text.setAttribute("data-l10n-data", "");
+    li.append(text);
     const meta = el("div", "reminder-meta");
-    meta.append(el("time", "", WHEN.format(r.dueMs)));
+    const time = el("time", "", formatDate(r.dueMs, WHEN));
+    time.setAttribute("data-l10n-data", "");
+    meta.append(time);
     if (r.pageUrl) {
       const a = el("a", "page-link", r.pageTitle || r.pageUrl);
+      a.setAttribute("data-l10n-data", "");
       a.href = r.pageUrl;
       a.addEventListener("click", (e) => {
         e.preventDefault();
@@ -130,22 +138,22 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
       });
       meta.append(" · ", a);
     }
-    const done = el("button", "done", r.done ? "Not done" : "Done");
+    const done = el("button", "done", t(r.done ? "reminders-not-done" : "reminders-mark-done"));
     done.type = "button";
     done.addEventListener("click", () => send({ type: "setReminderDone", id: r.id, done: !r.done }));
-    const edit = el("button", "edit", "Edit");
+    const edit = el("button", "edit", t("common-edit"));
     edit.type = "button";
     edit.addEventListener("click", () => {
       editing = r.id;
       title.value = r.title;
       when.value = utcMsToLocal(r.dueMs);
       error.hidden = true;
-      submit.textContent = "Save";
+      submit.textContent = t("common-save");
       cancel.hidden = false;
       linkLabel.hidden = true;
       title.focus();
     });
-    const del = el("button", "delete", "Delete");
+    const del = el("button", "delete", t("common-delete"));
     del.type = "button";
     del.addEventListener("click", () => {
       if (editing === r.id) resetForm();
@@ -163,7 +171,7 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
       const items = msg[g];
       const { box, list } = groups[g];
       list.replaceChildren(...items.map(row));
-      if (g === "upcoming" && items.length === 0) list.append(el("li", "empty", "No reminders coming up."));
+      if (g === "upcoming" && items.length === 0) list.append(el("li", "empty", t("reminders-none")));
       box.hidden = g !== "upcoming" && items.length === 0;
     }
     if (msg.focus !== null) root.querySelector<HTMLElement>(`.reminder[data-id="${msg.focus}"]`)?.scrollIntoView?.({ block: "center" });

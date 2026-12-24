@@ -20,6 +20,12 @@ if (-not (Select-String -Path (Join-Path $root 'data/blocked-sites.txt') -Patter
     Write-Output 'data/blocked-sites.txt is not approved: the owner must review it and set the line "# status: approved YYYY-MM-DD" before a release bundle.'
     exit 1
 }
+# And only Spanish the owner has reviewed, as it stands (marks in data/l10n-reviewed.txt).
+python -I (Join-Path $root 'scripts/l10n_review.py') --check
+if ($LASTEXITCODE) {
+    Write-Output 'A release bundle ships only Spanish the owner has reviewed.'
+    exit 1
+}
 
 . (Join-Path $PSScriptRoot 'dev-env.ps1') 2>$null
 Push-Location (Join-Path $root 'ui')

@@ -1,18 +1,16 @@
 import type { AgeGroup, RustMessage, UiMessage } from "../shared/protocol";
 import { createPinPad } from "../shared/pinpad";
 import { lockup } from "../shared/logo";
+import { currentLang, label, LANG_NAMES, setLang, type LangCode } from "../shared/l10n";
 
-const AGES: { age: AgeGroup; title: string; text: string }[] = [
-  { age: "child", title: "A child under 13", text: "A child under 13: blocks harmful sites, social media, chat with strangers, dating, cults, esoteric and pseudo-science sites." },
-  { age: "teen", title: "A teenager", text: "A teenager: blocks harmful sites, chat with strangers, dating, cults, esoteric and pseudo-science sites." },
-  { age: "adult", title: "Adults", text: "Adults: blocks harmful sites: pornography, drug and weapons sales, terrorism and hate." },
-];
+/** The three ages: `age-<age>` is the bold opening, `age-<age>-rest` the rest of the sentence. */
+export const AGES: AgeGroup[] = ["child", "teen", "adult"];
 
 /** A right arrow that slides 3px when its card is hovered. */
 function arrow(): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("class", "arrow");
+  svg.setAttribute("class", "arrow flip-rtl");
   svg.setAttribute("viewBox", "0 0 20 20");
   svg.setAttribute("width", "20");
   svg.setAttribute("height", "20");
@@ -32,18 +30,32 @@ export interface SetupPage {
   receive(msg: RustMessage): void;
 }
 
-/** First run: who uses this computer, then a parent PIN entered twice. */
+/** First run: the language, who uses this computer, then a parent PIN entered twice. */
 export function setupSetup(root: HTMLElement, send: (m: UiMessage) => void, portable = false): SetupPage {
   root.innerHTML = `
     <main class="setup">
       <div class="brand"></div>
+      <label class="lang"><span></span><select class="lang-select field"></select></label>
       <section class="step"></section>
     </main>`;
   root.querySelector(".brand")!.append(lockup(40));
+  label(root.querySelector(".lang span")!, "setup-lang-label");
+  const langSelect = root.querySelector<HTMLSelectElement>("select.lang-select")!;
+  for (const [code, name] of Object.entries(LANG_NAMES)) {
+    const option = document.createElement("option");
+    option.value = code;
+    option.textContent = name;
+    option.setAttribute("data-l10n-data", "");
+    langSelect.append(option);
+  }
+  langSelect.value = currentLang();
+  langSelect.addEventListener("change", () => {
+    setLang(langSelect.value);
+    send({ type: "setLanguage", lang: langSelect.value });
+  });
   if (portable) {
-    const note = document.createElement("p");
+    const note = label(document.createElement("p"), "setup-portable-note");
     note.className = "portable-note";
-    note.textContent = "Portable copy: for adults and teachers. For a child, install Brisk and use Microsoft Family Safety.";
     root.querySelector(".step")!.before(note);
   }
   const step = root.querySelector<HTMLElement>(".step")!;
@@ -51,50 +63,55 @@ export function setupSetup(root: HTMLElement, send: (m: UiMessage) => void, port
 
   function ageStep() {
     step.innerHTML = `
-      <h1>Who uses this computer?</h1>
-      <p class="lead">Brisk sets its filter for them. A parent can change this later in Family settings.</p>
+      <h1 data-l10n="setup-who"></h1>
+      <p class="lead" data-l10n="setup-who-lead"></p>
       <div class="ages"></div>`;
     const ages = step.querySelector(".ages")!;
     for (const a of AGES) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "age lift";
-      b.dataset.age = a.age;
+      b.dataset.age = a;
       // The spec's sentence, with its opening words in bold.
-      const title = document.createElement("strong");
-      title.textContent = a.title;
       const text = document.createElement("span");
-      text.append(title, a.text.slice(a.title.length));
+      text.append(label(document.createElement("strong"), `age-${a}`), label(document.createElement("span"), `age-${a}-rest`));
       b.append(text, arrow());
       b.addEventListener("click", () => {
-        age = a.age;
+        age = a;
         pinStep(null);
       });
       ages.append(b);
     }
+    relabel();
   }
 
+  /** Labels the step's marked HTML in the current language. */
+  function relabel() {
+    for (const e of step.querySelectorAll("[data-l10n]")) label(e, e.getAttribute("data-l10n")!);
+  }
+
+  /** The PIN, entered twice; `error` is a message id. */
   function pinStep(error: string | null, first?: string) {
     step.innerHTML = `
       <h1></h1>
       <p class="lead"></p>
       <p class="error" role="alert"></p>
       <div class="pad"></div>
-      <button type="button" class="btn-quiet change">Change who uses this computer</button>`;
-    step.querySelector("h1")!.textContent = first === undefined ? "Choose a parent PIN" : "Enter the PIN again";
-    step.querySelector(".lead")!.textContent =
-      first === undefined ? "4 to 6 digits. You'll need it to change settings or let a blocked site through." : "To make sure it's right.";
-    step.querySelector(".error")!.textContent = error ?? "";
+      <button type="button" class="btn-quiet change" data-l10n="setup-change-age"></button>`;
+    label(step.querySelector("h1")!, first === undefined ? "setup-pin-choose" : "setup-pin-again");
+    label(step.querySelector(".lead")!, first === undefined ? "setup-pin-lead" : "setup-pin-again-lead");
+    if (error) label(step.querySelector(".error")!, error);
+    relabel();
     step.querySelector(".pad")!.append(
       createPinPad((pin) => {
         if (first === undefined) {
           pinStep(null, pin);
         } else if (pin !== first) {
-          pinStep("The PINs don't match. Try again.");
+          pinStep("setup-pin-mismatch");
         } else if (age) {
           send({ type: "setPin", pin, ageGroup: age });
         }
-      }, first === undefined ? "Parent PIN" : "Parent PIN again"),
+      }, first === undefined ? "setup-pin-label" : "setup-pin-again-label"),
     );
     step.querySelector(".change")!.addEventListener("click", ageStep);
     step.querySelector<HTMLInputElement>("input.pin")!.focus();
@@ -103,7 +120,12 @@ export function setupSetup(root: HTMLElement, send: (m: UiMessage) => void, port
   ageStep();
   return {
     receive(msg) {
-      if (msg.type === "pinRejected") pinStep("That PIN couldn't be saved. Try another.");
+      if (msg.type === "pinRejected") pinStep("setup-pin-not-saved");
+      // The answer to this page's own setLanguage (or Rust's choice): show that language.
+      if (msg.type === "language") {
+        setLang(msg.lang);
+        langSelect.value = currentLang() as LangCode;
+      }
       // pinSet: Rust opens the new-tab page in this tab.
     },
   };

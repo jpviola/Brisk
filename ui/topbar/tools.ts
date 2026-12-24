@@ -1,4 +1,5 @@
 import type { PanelTool, Tool, UiMessage } from "../shared/protocol";
+import { label, labelAttr } from "../shared/l10n";
 
 /** 24×24 line icons, drawn in the button's text colour. */
 const ICONS: Record<PanelTool | Tool, string[]> = {
@@ -33,34 +34,34 @@ export function setupTools(root: HTMLElement, send: (m: UiMessage) => void) {
   const editPdfButton = document.createElement("button");
   editPdfButton.type = "button";
   editPdfButton.className = "edit-pdf";
-  editPdfButton.textContent = "Edit PDF";
-  editPdfButton.title = "Open this PDF in the PDF tools";
+  label(editPdfButton, "tools-edit-pdf");
+  labelAttr(editPdfButton, "title", "tools-edit-pdf-title");
   editPdfButton.hidden = true;
   editPdfButton.addEventListener("click", () => send({ type: "editPdf" }));
   root.append(editPdfButton);
 
-  const button = (label: string, name: PanelTool | Tool, msg: UiMessage) => {
+  const button = (id: string, name: PanelTool | Tool, msg: UiMessage) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "icon tool";
-    b.title = label;
-    b.setAttribute("aria-label", label);
+    labelAttr(b, "title", id);
+    labelAttr(b, "aria-label", id);
     b.append(icon(name));
     b.addEventListener("click", () => send(msg));
     root.append(b);
     return b;
   };
   const panelButtons: Record<PanelTool, HTMLButtonElement> = {
-    notes: button("Notes", "notes", { type: "togglePanel", tool: "notes" }),
-    reminders: button("Reminders", "reminders", { type: "togglePanel", tool: "reminders" }),
+    notes: button("tools-notes", "notes", { type: "togglePanel", tool: "notes" }),
+    reminders: button("tools-reminders", "reminders", { type: "togglePanel", tool: "reminders" }),
   };
   const badge = document.createElement("span");
   badge.className = "badge";
   badge.setAttribute("aria-hidden", "true");
   badge.hidden = true;
   panelButtons.reminders.append(badge);
-  button("Draw", "draw", { type: "openTool", tool: "draw" });
-  button("PDF", "pdf", { type: "openTool", tool: "pdf" });
+  button("tools-draw", "draw", { type: "openTool", tool: "draw" });
+  button("tools-pdf", "pdf", { type: "openTool", tool: "pdf" });
 
   const panelState = (open: PanelTool | null) => {
     for (const [tool, b] of Object.entries(panelButtons) as [PanelTool, HTMLButtonElement][]) {
@@ -72,7 +73,8 @@ export function setupTools(root: HTMLElement, send: (m: UiMessage) => void) {
   const reminderBadge = (count: number) => {
     badge.hidden = count <= 0;
     badge.textContent = count > 99 ? "99+" : String(count);
-    panelButtons.reminders.setAttribute("aria-label", count > 0 ? `Reminders, ${count} missed or due` : "Reminders");
+    if (count > 0) labelAttr(panelButtons.reminders, "aria-label", "tools-reminders-due", { count });
+    else labelAttr(panelButtons.reminders, "aria-label", "tools-reminders");
   };
   const editPdf = (show: boolean) => {
     editPdfButton.hidden = !show;

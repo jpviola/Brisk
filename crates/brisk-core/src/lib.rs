@@ -15,4 +15,5 @@ pub mod activation;
 pub mod trust;
 pub mod update;
 pub mod shield;
+pub mod l10n;
 mod migrate;

@@ -65,6 +65,7 @@ Copy-Item -Recurse $bundle $stage
 Copy-Item -Force (Join-Path $portableTarget 'release/brisk.dll') (Join-Path $stage 'brisk.dll')
 New-Item -ItemType File (Join-Path $stage 'portable') | Out-Null
 Copy-Item (Join-Path $root 'installer/README-portable.txt') $stage
+Copy-Item (Join-Path $root 'installer/README-portable-es.txt') $stage
 $zip = Join-Path $dist "Brisk-Portable-$version.zip"
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 Remove-Item -Recurse -Force $tmp
