@@ -133,7 +133,9 @@ export function setupGrid(list: HTMLOListElement, events: GridEvents) {
     if (page === null || !info || !e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
     const from = selected.has(page) ? sorted() : [page];
-    const to = e.key === "ArrowLeft" ? from[0] - 1 : from[0] + 1;
+    // The grid mirrors right to left: there the earlier page is to the right.
+    const back = document.documentElement.dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+    const to = e.key === back ? from[0] - 1 : from[0] + 1;
     if (to < 0 || to > info.pages.length - from.length) return;
     moveAndSelect(from, to);
   });

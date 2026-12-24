@@ -136,3 +136,21 @@ test("start view buttons open files", () => {
   action("images").click();
   expect(sent).toEqual([{ type: "pdfOpen" }, { type: "pdfMerge", doc: null }, { type: "pdfOpenImages" }]);
 });
+
+test("Alt+arrows move a page the way the arrow points, also right to left", () => {
+  const { p, sent, pageItem } = pdfPage();
+  p.receive({ type: "pdfOpened", info: INFO });
+  const press = (n: number, key: string) => pageItem(n).dispatchEvent(new KeyboardEvent("keydown", { key, altKey: true, bubbles: true }));
+  press(0, "ArrowRight");
+  expect(sent.at(-1)).toEqual({ type: "pdfApply", doc: 1, cmd: { type: "move", from: [0], to: 1 } });
+  document.documentElement.dir = "rtl";
+  try {
+    // The grid is mirrored: the next page is to the left.
+    press(0, "ArrowLeft");
+    expect(sent.at(-1)).toEqual({ type: "pdfApply", doc: 1, cmd: { type: "move", from: [0], to: 1 } });
+    press(2, "ArrowRight");
+    expect(sent.at(-1)).toEqual({ type: "pdfApply", doc: 1, cmd: { type: "move", from: [2], to: 1 } });
+  } finally {
+    document.documentElement.dir = "";
+  }
+});

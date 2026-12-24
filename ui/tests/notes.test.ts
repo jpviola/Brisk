@@ -113,3 +113,9 @@ test("all notes view searches and exports", () => {
   n.receive({ type: "exported", fileName: "Brisk notes 2026-12-22.md" });
   expect(root.textContent).toContain("Saved to Downloads as Brisk notes 2026-12-22.md");
 });
+
+test("a page link lets its title choose its direction", () => {
+  const { root, n } = notes();
+  n.receive({ type: "pageNotes", page: PAGE, thisPage: [], thisSite: [note({ id: 2, pageUrl: "https://a.test/y", pageTitle: "חדשות - ynet" })], unattached: [] });
+  expect(root.querySelector(".page-link")!.getAttribute("dir")).toBe("auto");
+});

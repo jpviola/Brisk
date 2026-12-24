@@ -160,3 +160,9 @@ test("reminder_times_use_the_chosen_language", async () => {
     initL10n("en");
   }
 });
+
+test("a page link lets its title choose its direction", () => {
+  const { root, r } = reminders();
+  r.receive({ type: "reminders", due: [reminder({ id: 5, pageUrl: "https://a.test/y", pageTitle: "חדשות - ynet" })], upcoming: [], done: [], focus: null });
+  expect(root.querySelector(".page-link")!.getAttribute("dir")).toBe("auto");
+});

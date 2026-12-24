@@ -16,7 +16,7 @@ export function setupNewtab(root: HTMLElement, send: (m: UiMessage) => void): Ne
     <main class="newtab">
       <div class="brand"></div>
       <form class="searchform" role="search">
-        <input class="search" type="text" name="q" spellcheck="false" autocomplete="off" autofocus />
+        <input class="search" type="text" name="q" dir="ltr" spellcheck="false" autocomplete="off" autofocus />
       </form>
       <div class="hint-slot"></div>
       <nav class="tiles" hidden></nav>

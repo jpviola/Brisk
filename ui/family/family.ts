@@ -130,6 +130,8 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     input.setAttribute("aria-label", input.placeholder);
     input.spellcheck = false;
     input.autocomplete = "off";
+    // A domain reads left to right, also on an Arabic or Hebrew page.
+    input.dir = "ltr";
     const button = el("button", "btn-primary", t("family-add"));
     button.type = "submit";
     form.append(input, button);

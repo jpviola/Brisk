@@ -2,6 +2,7 @@
 import { excalidrawLangCode } from "../draw/lang";
 import { setupDrawList } from "../draw/list";
 import { setupFamily } from "../family/family";
+import { setupNewtab } from "../newtab/newtab";
 import { mountPanel, setupPanel } from "../panel/panel";
 import { setupBlocked } from "../blocked/blocked";
 import { setupPdf } from "../pdf/page";
@@ -227,6 +228,13 @@ test("rtl_pages_keep_addresses_and_pins_ltr", () => {
   const sites = family.querySelectorAll("[data-l10n-data]");
   expect(sites.length).toBeGreaterThan(0);
   sites.forEach((site) => ltr(site, "family site"));
+  const addInputs = family.querySelectorAll("form.add input");
+  expect(addInputs.length).toBe(3);
+  addInputs.forEach((input) => ltr(input, "family add-a-site field"));
+
+  const newtab = mount();
+  setupNewtab(newtab, () => {});
+  ltr(newtab.querySelector("input.search"), "new-tab search box");
 
   const pdf = mount();
   const deps = { upload: async () => ({ id: 1 }), typedSignature: async () => ({ blob: new Blob(), aspect: 3 }), aspectOf: async () => 1 };

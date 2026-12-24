@@ -172,7 +172,8 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
     const meta = el("div", "note-meta");
     if (showPage && n.pageUrl) {
       const a = el("a", "page-link", n.pageTitle || n.pageUrl);
-      markData(a, "ltr");
+      // Usually the page's own title, in any language; a bare address still reads left to right.
+      markData(a, "auto");
       a.href = n.pageUrl;
       a.addEventListener("click", (e) => {
         e.preventDefault();

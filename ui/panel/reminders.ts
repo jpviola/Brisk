@@ -130,7 +130,8 @@ export function setupReminders(root: HTMLElement, send: (m: UiMessage) => void) 
     meta.append(time);
     if (r.pageUrl) {
       const a = el("a", "page-link", r.pageTitle || r.pageUrl);
-      markData(a, "ltr");
+      // Usually the page's own title, in any language; a bare address still reads left to right.
+      markData(a, "auto");
       a.href = r.pageUrl;
       a.addEventListener("click", (e) => {
         e.preventDefault();
