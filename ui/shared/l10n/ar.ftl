@@ -42,7 +42,7 @@ rust-shortcut-description = متصفح الويب Brisk
 
 rust-pdf-missing-part = لا يمكن تشغيل أدوات PDF لأن جزءًا من Brisk مفقود. إعادة تثبيت Brisk تحل المشكلة.
 rust-pdf-went-wrong = حدث خطأ في ملف PDF هذا. حاول مرة أخرى.
-rust-pdf-no-downloads = لا يوجد في Windows مجلد للتنزيلات، فلا مكان للحفظ.
+rust-pdf-no-downloads = لا يوجد في هذا الكمبيوتر مجلد للتنزيلات، فلا مكان للحفظ.
 rust-pdf-merge-protected = { $name } محمي. افتحه وحده أولًا، ثم أضف إليه ملفات PDF الأخرى.
 rust-pdf-dialog-open = فتح ملف PDF
 rust-pdf-dialog-add = إضافة ملفات PDF
@@ -126,6 +126,7 @@ menu-desktop = إضافة Brisk إلى سطح المكتب
 menu-allow-ads = الموقع لا يعمل؟ اسمح بالإعلانات هنا…
 menu-ads-allowed = الإعلانات مسموح بها هنا
 lang-follow-windows = اتباع لغة Windows
+lang-follow-system = اتباع لغة النظام
 lang-list-label = اللغة
 
 ## Top bar: allow ads with a PIN
@@ -140,6 +141,8 @@ pin-label = PIN
 pin-ok = موافق
 pin-delete = حذف آخر رقم
 pin-wrong = PIN خاطئ
+pin-label-school = PIN المدرسة
+pin-room-hint = من 8 إلى 12 رقمًا
 pin-locked =
     { $minutes ->
         [zero] محاولات كثيرة جدًا. حاول مرة أخرى بعد قليل
@@ -240,6 +243,9 @@ blocked-allow-it = السماح به
 blocked-for-hour = لمدة ساعة
 blocked-always = دائمًا
 blocked-pin-label = PIN ولي الأمر
+blocked-ask-teacher = اطلب من المعلّم
+blocked-lead-teacher = يستطيع المعلّم السماح بهذا الموقع حتى منتصف الليل باستخدام PIN المدرسة.
+blocked-allow-today = السماح به اليوم
 
 ## Shared buttons
 
@@ -281,6 +287,7 @@ setup-pin-not-saved = تعذّر حفظ هذا PIN. جرّب رقمًا آخر.
 family-title = إعدادات الأسرة
 family-enter-pin = أدخل PIN ولي الأمر.
 family-pin-label = PIN ولي الأمر
+family-enter-pin-school = أدخل PIN المدرسة.
 family-who = من يستخدم هذا الكمبيوتر
 family-age-confirm = يعيد هذا ضبط مفاتيح المواقع الاجتماعية وأنواع المواقع. هل تريد المتابعة؟
 family-continue = متابعة
@@ -318,6 +325,9 @@ family-set-up = ضُبطت الإعدادات في: { $date }
 family-list-updated = حُدّثت القائمة في: { $date }
 family-list-not-yet = حُدّثت القائمة: ليس بعد
 family-limits = ما لا يستطيع Brisk فعله: إنه يحمي التصفح داخل Brisk فقط. الطفل الذي يستخدم متصفحًا آخر يتجاوزه؛ واستخدامه مع Microsoft Family Safety (الذي يستطيع حصر حساب Windows الخاص بالطفل في التطبيقات المعتمدة) يسد هذه الثغرة. قد يفلت بعض المحتوى الضار على وسائل التواصل الاجتماعي ومواقع استضافة الصور والمواقع الجديدة تمامًا من التصفية حسب النطاق. لا تُعطى قوائم مواقع الاعتداء الجنسي على الأطفال إلا لمنظمات خضعت للتدقيق، لذا لا يستطيع Brisk تضمين واحدة منها؛ وتغطي هذه المواقعَ قائمتُه للإباحية وعامل تصفية الشبكة العائلي. الطفل الذي يحذف مجلد بيانات Brisk يعيد ضبط إعدادات الأسرة: يعود عامل التصفية بأشد إعداداته، لكن أول من يفتح Brisk بعد ذلك هو من يضبط PIN. تعرض صفحة الأسرة تاريخ آخر إعادة ضبط للإعدادات، كي ينتبه ولي الأمر.
+family-limits-linux = ما لا يستطيع Brisk فعله: إنه يحمي التصفح داخل Brisk فقط. الطالب الذي يستخدم متصفحًا آخر يتجاوزه، لذا أزِل المتصفحات الأخرى وامنح كل طالب حسابًا عاديًا لا حساب مسؤول.
+family-school-managed = تأتي إعدادات هذا الكمبيوتر من مدرستك. اطلب من قسم تقنية المعلومات في المدرسة تغييرها.
+family-school-unreadable = تتعذّر قراءة الإعدادات المدرسية لهذا الكمبيوتر، لذا تُطبَّق أشد الإعدادات صرامة. راجع قسم تقنية المعلومات في المدرسة.
 family-data-note = حذف مجلد بيانات Brisk يعيد ضبط هذه الإعدادات ويحذف الملاحظات والتذكيرات والرسومات.
 
 ## Side panel: notes
@@ -513,3 +523,12 @@ pdf-sign-use = استخدام التوقيع
 pdf-page-n = الصفحة { $page }
 pdf-page-title = انقر للتحديد. اسحب للنقل. Alt+Left أو Alt+Right ينقل الصفحات المحددة.
 pdf-edit-page = تحرير الصفحة { $page }
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = الفئة العمرية (اكتب child أو teen أو adult):
+school-file-pin = PIN المدرسة (من 8 إلى 12 رقمًا):
+school-file-pin-again = أدخل PIN نفسه مرة أخرى:
+school-file-pin-mismatch = رمزا PIN مختلفان. لم يُكتب أي شيء.
+school-file-pin-invalid = يتكوّن PIN المدرسة من 8 إلى 12 رقمًا. لم يُكتب أي شيء.
+school-file-written = تمت كتابة { $path }. انسخه إلى /etc/brisk/school.json على كل كمبيوتر.
+school-file-cant-write = تتعذّر كتابة { $path }: { $error }

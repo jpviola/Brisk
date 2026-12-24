@@ -22,7 +22,7 @@ rust-kind-strangers = Conversas com desconhecidos
 
 rust-pdf-missing-part = As ferramentas de PDF não podem abrir porque falta uma parte do Brisk. Reinstalar o Brisk resolve o problema.
 rust-pdf-went-wrong = Ocorreu um problema com este PDF. Tente novamente.
-rust-pdf-no-downloads = O Windows não tem uma pasta Transferências, por isso não há onde guardar.
+rust-pdf-no-downloads = Este computador não tem uma pasta Transferências, por isso não há onde guardar.
 rust-pdf-merge-protected = { $name } está protegido. Abra-o primeiro sozinho e depois junte-lhe os outros PDFs.
 rust-pdf-dialog-save-as = Guardar o PDF como
 rust-pdf-filter-pdf = Ficheiros PDF
@@ -225,3 +225,16 @@ pdf-hint-fields = Preencha os campos à direita. Cada alteração aplica-se de i
 pdf-sign-type = Escrever
 pdf-sign-placeholder = Escreva o seu nome
 pdf-sign-name = O seu nome
+
+# Linux and school rooms
+blocked-lead-teacher = Um professor pode desbloquear este site até à meia-noite com o PIN da escola.
+blocked-allow-today = Desbloquear hoje
+family-enter-pin-school = Introduza o PIN da escola.
+family-limits-linux = O que o Brisk não consegue fazer: só protege a navegação dentro do Brisk. Um aluno que use outro navegador contorna-o, por isso remova os outros navegadores e dê a cada aluno uma conta padrão, não de administrador.
+family-school-managed = As definições deste computador vêm da sua escola. Peça à equipa de informática da escola para as alterar.
+family-school-unreadable = Não é possível ler as definições escolares deste computador, por isso aplicam-se as mais restritivas. Fale com a equipa de informática da escola.
+school-file-age = Faixa etária (escreva child, teen ou adult):
+school-file-pin-again = O mesmo PIN outra vez:
+school-file-pin-mismatch = Os dois PIN são diferentes. Não foi gravado nada.
+school-file-pin-invalid = Um PIN da escola tem de 8 a 12 dígitos. Não foi gravado nada.
+school-file-written = Foi gravado { $path }. Copie-o para /etc/brisk/school.json em cada computador.

@@ -42,7 +42,7 @@ rust-shortcut-description = Brisk 网页浏览器
 
 rust-pdf-missing-part = Brisk 缺少一个组件，PDF 工具无法启动。重新安装 Brisk 即可解决。
 rust-pdf-went-wrong = 处理此 PDF 时出错。请重试。
-rust-pdf-no-downloads = Windows 没有“下载”文件夹，无处保存。
+rust-pdf-no-downloads = 此电脑没有“下载”文件夹，无处保存。
 rust-pdf-merge-protected = { $name } 受密码保护。请先单独打开它，再将其他 PDF 添加进去。
 rust-pdf-dialog-open = 打开 PDF
 rust-pdf-dialog-add = 添加 PDF
@@ -118,6 +118,7 @@ menu-desktop = 将 Brisk 添加到桌面
 menu-allow-ads = 网站无法正常使用？在此允许广告…
 menu-ads-allowed = 此处已允许广告
 lang-follow-windows = 跟随 Windows
+lang-follow-system = 跟随系统语言
 lang-list-label = 语言
 
 ## Top bar: allow ads with a PIN
@@ -132,6 +133,8 @@ pin-label = PIN
 pin-ok = 确定
 pin-delete = 删除最后一位数字
 pin-wrong = PIN 错误
+pin-label-school = 学校 PIN
+pin-room-hint = 8 到 12 位数字
 pin-locked = 尝试次数过多。请在 { $minutes } 分钟后重试
 
 ## Top bar: Lens
@@ -216,6 +219,9 @@ blocked-allow-it = 允许访问
 blocked-for-hour = 1 小时
 blocked-always = 始终
 blocked-pin-label = 家长 PIN
+blocked-ask-teacher = 请老师帮忙
+blocked-lead-teacher = 老师可以用学校 PIN 放行此网站，直到午夜。
+blocked-allow-today = 今天允许访问
 
 ## Shared buttons
 
@@ -257,6 +263,7 @@ setup-pin-not-saved = 无法保存此 PIN。请换一个。
 family-title = 家庭设置
 family-enter-pin = 请输入家长 PIN。
 family-pin-label = 家长 PIN
+family-enter-pin-school = 请输入学校 PIN。
 family-who = 谁使用这台电脑
 family-age-confirm = 这会重置社交网站和网站类型的开关。要继续吗？
 family-continue = 继续
@@ -294,6 +301,9 @@ family-set-up = 设置时间：{ $date }
 family-list-updated = 列表更新时间：{ $date }
 family-list-not-yet = 列表更新时间：尚未更新
 family-limits = Brisk 做不到的事：它只保护在 Brisk 内的浏览。儿童使用其他浏览器即可绕过它；搭配 Microsoft Family Safety（可将儿童的 Windows 帐户限制为只能使用批准的应用）即可弥补这一漏洞。社交媒体、图片托管网站和全新网站上的部分有害内容可能会绕过按域名进行的过滤。儿童性虐待网站的列表只提供给经过审核的机构，因此 Brisk 无法包含这类列表；它的色情网站列表和家庭网络过滤可以覆盖这些网站。儿童删除 Brisk 的数据文件夹会重置家庭设置：过滤会恢复到最严格的状态，但下一个打开 Brisk 的人将设置 PIN。家庭页面会显示设置上次重置的日期，以便家长察觉。
+family-limits-linux = Brisk 做不到的事：它只保护在 Brisk 内的浏览。学生使用其他浏览器即可绕过它，因此请删除其他浏览器，并为每位学生提供标准帐户，而不是管理员帐户。
+family-school-managed = 此电脑的设置由学校提供。如需更改，请联系学校的信息技术部门。
+family-school-unreadable = 无法读取此电脑的学校设置，因此采用最严格的设置。请联系学校的信息技术部门。
 family-data-note = 删除 Brisk 的数据文件夹会重置这些设置，并删除笔记、提醒和绘图。
 
 ## Side panel: notes
@@ -473,3 +483,12 @@ pdf-sign-use = 使用签名
 pdf-page-n = 第 { $page } 页
 pdf-page-title = 点击选择，拖动移动。按 Alt+Left 或 Alt+Right 可移动所选页面。
 pdf-edit-page = 编辑第 { $page } 页
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = 年龄组（输入 child、teen 或 adult）：
+school-file-pin = 学校 PIN（8 到 12 位数字）：
+school-file-pin-again = 再次输入同一 PIN：
+school-file-pin-mismatch = 两次输入的 PIN 不一致。未写入任何内容。
+school-file-pin-invalid = 学校 PIN 为 8 到 12 位数字。未写入任何内容。
+school-file-written = 已写入 { $path }。请将其复制到每台电脑的 /etc/brisk/school.json。
+school-file-cant-write = 无法写入 { $path }：{ $error }

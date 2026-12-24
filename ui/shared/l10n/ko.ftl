@@ -42,7 +42,7 @@ rust-shortcut-description = Brisk 웹 브라우저
 
 rust-pdf-missing-part = Brisk의 일부 구성 요소가 없어 PDF 도구를 시작할 수 없습니다. Brisk를 다시 설치하면 해결됩니다.
 rust-pdf-went-wrong = 이 PDF를 처리하는 중 문제가 발생했습니다. 다시 시도하세요.
-rust-pdf-no-downloads = Windows에 다운로드 폴더가 없어 저장할 곳이 없습니다.
+rust-pdf-no-downloads = 이 컴퓨터에 다운로드 폴더가 없어 저장할 곳이 없습니다.
 rust-pdf-merge-protected = { $name } 파일은 보호되어 있습니다. 먼저 이 파일만 연 다음 다른 PDF를 추가하세요.
 rust-pdf-dialog-open = PDF 열기
 rust-pdf-dialog-add = PDF 추가
@@ -118,6 +118,7 @@ menu-desktop = 바탕 화면에 Brisk 추가
 menu-allow-ads = 사이트가 제대로 작동하지 않나요? 여기서 광고 허용…
 menu-ads-allowed = 여기서는 광고가 허용됨
 lang-follow-windows = Windows 설정 따르기
+lang-follow-system = 시스템 언어 따르기
 lang-list-label = 언어
 
 ## Top bar: allow ads with a PIN
@@ -132,6 +133,8 @@ pin-label = PIN
 pin-ok = 확인
 pin-delete = 마지막 숫자 지우기
 pin-wrong = PIN이 틀렸습니다
+pin-label-school = 학교 PIN
+pin-room-hint = 8~12자리 숫자
 pin-locked = 시도 횟수가 너무 많습니다. { $minutes }분 후에 다시 시도하세요
 
 ## Top bar: Lens
@@ -216,6 +219,9 @@ blocked-allow-it = 허용
 blocked-for-hour = 1시간 동안
 blocked-always = 항상
 blocked-pin-label = 보호자 PIN
+blocked-ask-teacher = 선생님에게 요청
+blocked-lead-teacher = 선생님이 학교 PIN으로 이 사이트를 자정까지 허용할 수 있습니다.
+blocked-allow-today = 오늘만 허용
 
 ## Shared buttons
 
@@ -257,6 +263,7 @@ setup-pin-not-saved = 이 PIN을 저장하지 못했습니다. 다른 PIN을 사
 family-title = 가족 설정
 family-enter-pin = 보호자 PIN을 입력하세요.
 family-pin-label = 보호자 PIN
+family-enter-pin-school = 학교 PIN을 입력하세요.
 family-who = 이 컴퓨터 사용자
 family-age-confirm = 소셜 사이트와 사이트 종류 스위치가 초기화됩니다. 계속할까요?
 family-continue = 계속
@@ -294,6 +301,9 @@ family-set-up = 설정 날짜: { $date }
 family-list-updated = 목록 업데이트: { $date }
 family-list-not-yet = 목록 업데이트: 아직 없음
 family-limits = Brisk가 할 수 없는 일: Brisk는 Brisk 안에서의 탐색만 보호합니다. 아이가 다른 브라우저를 사용하면 우회할 수 있습니다. Microsoft Family Safety(아이의 Windows 계정에서 승인된 앱만 쓰도록 제한할 수 있음)와 함께 사용하면 이 빈틈을 막을 수 있습니다. 소셜 미디어, 이미지 호스팅 사이트, 새로 생긴 사이트의 일부 유해 콘텐츠는 도메인 필터를 통과할 수 있습니다. 아동 성 학대 사이트 목록은 검증된 기관에만 제공되므로 Brisk에는 포함할 수 없습니다. 대신 Brisk의 음란물 목록과 가족용 네트워크 필터가 이런 사이트를 막습니다. 아이가 Brisk 데이터 폴더를 삭제하면 가족 설정이 초기화됩니다. 필터는 가장 엄격한 상태로 돌아가지만, 그다음에 Brisk를 여는 사람이 PIN을 정하게 됩니다. 가족 페이지에는 설정이 마지막으로 초기화된 날짜가 표시되므로 보호자가 알아챌 수 있습니다.
+family-limits-linux = Brisk가 할 수 없는 일: Brisk는 Brisk 안에서의 탐색만 보호합니다. 학생이 다른 브라우저를 사용하면 우회할 수 있으니 다른 브라우저를 삭제하고 학생마다 관리자가 아닌 표준 계정을 주세요.
+family-school-managed = 이 컴퓨터의 설정은 학교에서 정합니다. 바꾸려면 학교 IT 담당자에게 요청하세요.
+family-school-unreadable = 이 컴퓨터의 학교 설정을 읽을 수 없어 가장 엄격한 설정이 적용됩니다. 학교 IT 담당자에게 문의하세요.
 family-data-note = Brisk 데이터 폴더를 삭제하면 이 설정이 초기화되고 메모, 알림, 그림이 삭제됩니다.
 
 ## Side panel: notes
@@ -473,3 +483,12 @@ pdf-sign-use = 서명 사용
 pdf-page-n = { $page }페이지
 pdf-page-title = 클릭해서 선택하고 드래그해서 옮기세요. Alt+Left 또는 Alt+Right로 선택한 페이지를 옮길 수 있습니다.
 pdf-edit-page = { $page }페이지 편집
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = 연령대(child, teen, adult 중 하나 입력):
+school-file-pin = 학교 PIN(8~12자리):
+school-file-pin-again = 같은 PIN을 한 번 더:
+school-file-pin-mismatch = 두 PIN이 다릅니다. 아무것도 쓰지 않았습니다.
+school-file-pin-invalid = 학교 PIN은 8~12자리입니다. 아무것도 쓰지 않았습니다.
+school-file-written = { $path }을(를) 썼습니다. 각 컴퓨터의 /etc/brisk/school.json에 복사하세요.
+school-file-cant-write = { $path }을(를) 쓸 수 없습니다: { $error }

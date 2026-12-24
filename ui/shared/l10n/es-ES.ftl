@@ -65,3 +65,17 @@ pdf-text-to-add = Texto para añadir
 pdf-hint-draw = Dibuja en la página con el ratón o un lápiz.
 pdf-hint-fields = Rellena los campos de la derecha. Cada cambio se aplica al instante.
 pdf-no-fields = Este PDF no tiene campos de formulario para rellenar.
+
+# Linux and school rooms
+pin-label-school = PIN del centro
+blocked-ask-teacher = Pedir permiso a un profesor
+blocked-lead-teacher = Un profesor puede habilitar este sitio hasta medianoche con el PIN del centro.
+family-enter-pin-school = Escribe el PIN del centro.
+family-limits-linux = Lo que Brisk no puede hacer: solo protege la navegación dentro de Brisk. Un alumno que usa otro navegador lo evita, así que quita los otros navegadores y dale a cada alumno una cuenta estándar, no una de administrador.
+family-school-managed = La configuración de este ordenador la define tu centro. Pide al servicio de informática del centro que la cambie.
+family-school-unreadable = No se puede leer la configuración escolar de este ordenador, así que se aplica la más estricta. Consulta al servicio de informática del centro.
+rust-pdf-no-downloads = Este ordenador no tiene una carpeta de Descargas, así que no hay dónde guardar.
+school-file-pin = PIN del centro (de 8 a 12 dígitos):
+school-file-pin-mismatch = Los dos PIN no coinciden. No se ha escrito nada.
+school-file-pin-invalid = Un PIN de centro tiene de 8 a 12 dígitos. No se ha escrito nada.
+school-file-written = Se ha escrito { $path }. Cópialo a /etc/brisk/school.json en cada ordenador.

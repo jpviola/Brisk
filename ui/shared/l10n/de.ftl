@@ -42,7 +42,7 @@ rust-shortcut-description = Brisk-Webbrowser
 
 rust-pdf-missing-part = Die PDF-Werkzeuge können nicht starten, weil ein Teil von Brisk fehlt. Installiere Brisk neu, dann klappt es wieder.
 rust-pdf-went-wrong = Bei diesem PDF ist etwas schiefgegangen. Versuch es noch einmal.
-rust-pdf-no-downloads = Windows hat keinen Ordner „Downloads“, deshalb kann nichts gespeichert werden.
+rust-pdf-no-downloads = Dieser Computer hat keinen Ordner „Downloads“, deshalb kann nichts gespeichert werden.
 rust-pdf-merge-protected = { $name } ist geschützt. Öffne es zuerst allein und füge dann die anderen PDFs hinzu.
 rust-pdf-dialog-open = PDF öffnen
 rust-pdf-dialog-add = PDFs hinzufügen
@@ -122,6 +122,7 @@ menu-desktop = Brisk zum Desktop hinzufügen
 menu-allow-ads = Website funktioniert nicht? Werbung hier erlauben…
 menu-ads-allowed = Werbung ist hier erlaubt
 lang-follow-windows = Wie Windows
+lang-follow-system = Wie das System
 lang-list-label = Sprache
 
 ## Top bar: allow ads with a PIN
@@ -136,6 +137,8 @@ pin-label = PIN
 pin-ok = OK
 pin-delete = Letzte Ziffer löschen
 pin-wrong = Falsche PIN
+pin-label-school = Schul-PIN
+pin-room-hint = 8 bis 12 Ziffern
 pin-locked =
     { $minutes ->
         [one] Zu viele Versuche. Versuch es in 1 Minute noch einmal
@@ -224,6 +227,9 @@ blocked-allow-it = Freigeben
 blocked-for-hour = Für 1 Stunde
 blocked-always = Immer
 blocked-pin-label = Erwachsenen-PIN
+blocked-ask-teacher = Frag eine Lehrkraft
+blocked-lead-teacher = Eine Lehrkraft kann diese Website mit der Schul-PIN bis Mitternacht freigeben.
+blocked-allow-today = Heute freigeben
 
 ## Shared buttons
 
@@ -265,6 +271,7 @@ setup-pin-not-saved = Diese PIN konnte nicht gespeichert werden. Versuch eine an
 family-title = Familieneinstellungen
 family-enter-pin = Gib die Erwachsenen-PIN ein.
 family-pin-label = Erwachsenen-PIN
+family-enter-pin-school = Gib die Schul-PIN ein.
 family-who = Wer diesen Computer nutzt
 family-age-confirm = Damit werden die Schalter für soziale Websites und Arten von Websites zurückgesetzt. Fortfahren?
 family-continue = Fortfahren
@@ -302,6 +309,9 @@ family-set-up = Einstellungen eingerichtet: { $date }
 family-list-updated = Liste aktualisiert: { $date }
 family-list-not-yet = Liste aktualisiert: noch nicht
 family-limits = Was Brisk nicht kann: Es schützt nur das Surfen in Brisk. Ein Kind, das einen anderen Browser nutzt, umgeht es; zusammen mit Microsoft Family Safety (das das Windows-Konto eines Kindes auf freigegebene Apps beschränken kann) schließt sich diese Lücke. Manche schädlichen Inhalte in sozialen Medien, bei Bilder-Hostern und auf ganz neuen Websites kommen an einem Domain-Filter vorbei. Listen von Websites mit Darstellungen sexuellen Kindesmissbrauchs erhalten nur geprüfte Organisationen, deshalb kann Brisk keine solche Liste enthalten; seine Pornografie-Liste und der Familien-Netzwerkfilter decken diese Websites ab. Löscht ein Kind den Datenordner von Brisk, werden die Familieneinstellungen zurückgesetzt: Der Filter ist dann wieder am strengsten, aber wer Brisk als Nächstes öffnet, legt die PIN fest. Die Familienseite zeigt das Datum, an dem die Einstellungen zuletzt zurückgesetzt wurden, damit eine verantwortliche erwachsene Person es bemerkt.
+family-limits-linux = Was Brisk nicht kann: Es schützt nur das Surfen in Brisk. Wer einen anderen Browser nutzt, umgeht es. Entferne deshalb andere Browser und gib allen Schülerinnen und Schülern ein Standardkonto, kein Administratorkonto.
+family-school-managed = Die Einstellungen dieses Computers kommen von deiner Schule. Bitte die IT der Schule, sie zu ändern.
+family-school-unreadable = Die Schuleinstellungen dieses Computers lassen sich nicht lesen, deshalb gelten die strengsten Einstellungen. Wende dich an die IT der Schule.
 family-data-note = Wenn der Datenordner von Brisk gelöscht wird, werden diese Einstellungen zurückgesetzt und Notizen, Erinnerungen und Zeichnungen gelöscht.
 
 ## Side panel: notes
@@ -481,3 +491,12 @@ pdf-sign-use = Unterschrift verwenden
 pdf-page-n = Seite { $page }
 pdf-page-title = Klicken zum Auswählen. Ziehen zum Verschieben. Alt+Links oder Alt+Rechts verschiebt die ausgewählten Seiten.
 pdf-edit-page = Seite { $page } bearbeiten
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = Altersgruppe (child, teen oder adult eingeben):
+school-file-pin = Schul-PIN (8 bis 12 Ziffern):
+school-file-pin-again = Noch einmal dieselbe PIN:
+school-file-pin-mismatch = Die beiden PINs sind verschieden. Es wurde nichts geschrieben.
+school-file-pin-invalid = Eine Schul-PIN hat 8 bis 12 Ziffern. Es wurde nichts geschrieben.
+school-file-written = { $path } wurde geschrieben. Kopiere die Datei auf jedem Computer nach /etc/brisk/school.json.
+school-file-cant-write = { $path } kann nicht geschrieben werden: { $error }

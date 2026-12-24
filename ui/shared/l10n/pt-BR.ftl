@@ -42,7 +42,7 @@ rust-shortcut-description = Navegador Brisk
 
 rust-pdf-missing-part = As ferramentas de PDF não podem abrir porque falta uma parte do Brisk. Reinstale o Brisk para corrigir isso.
 rust-pdf-went-wrong = Algo deu errado com este PDF. Tente de novo.
-rust-pdf-no-downloads = O Windows não tem uma pasta Downloads, então não há onde salvar.
+rust-pdf-no-downloads = Este computador não tem uma pasta Downloads, então não há onde salvar.
 rust-pdf-merge-protected = { $name } está protegido. Abra-o sozinho primeiro e depois adicione os outros PDFs a ele.
 rust-pdf-dialog-open = Abrir um PDF
 rust-pdf-dialog-add = Adicionar PDFs
@@ -122,6 +122,7 @@ menu-desktop = Adicionar o Brisk à área de trabalho
 menu-allow-ads = O site não funciona? Permitir anúncios aqui…
 menu-ads-allowed = Os anúncios estão permitidos aqui
 lang-follow-windows = Igual ao Windows
+lang-follow-system = Igual ao sistema
 lang-list-label = Idioma
 
 ## Top bar: allow ads with a PIN
@@ -136,6 +137,8 @@ pin-label = PIN
 pin-ok = OK
 pin-delete = Apagar o último dígito
 pin-wrong = PIN incorreto
+pin-label-school = PIN da escola
+pin-room-hint = De 8 a 12 dígitos
 pin-locked =
     { $minutes ->
         [one] Muitas tentativas. Tente de novo em 1 minuto
@@ -224,6 +227,9 @@ blocked-allow-it = Liberar
 blocked-for-hour = Por 1 hora
 blocked-always = Sempre
 blocked-pin-label = PIN do adulto responsável
+blocked-ask-teacher = Peça a um professor
+blocked-lead-teacher = Um professor pode liberar este site até a meia-noite com o PIN da escola.
+blocked-allow-today = Liberar hoje
 
 ## Shared buttons
 
@@ -265,6 +271,7 @@ setup-pin-not-saved = Não foi possível salvar esse PIN. Tente outro.
 family-title = Configurações da família
 family-enter-pin = Digite o PIN do adulto responsável.
 family-pin-label = PIN do adulto responsável
+family-enter-pin-school = Digite o PIN da escola.
 family-who = Quem usa este computador
 family-age-confirm = Isso redefine as opções de redes sociais e de tipos de site. Continuar?
 family-continue = Continuar
@@ -302,6 +309,9 @@ family-set-up = Configurações feitas em: { $date }
 family-list-updated = Lista atualizada em: { $date }
 family-list-not-yet = Lista atualizada em: ainda não
 family-limits = O que o Brisk não consegue fazer: ele só protege a navegação dentro do Brisk. Uma criança que usa outro navegador escapa dele; usá-lo junto com o Microsoft Family Safety (que pode limitar a conta do Windows de uma criança aos aplicativos aprovados) fecha essa brecha. Alguns conteúdos nocivos em redes sociais, sites de imagens e sites muito novos podem passar pelo filtro de domínios. As listas de sites de abuso sexual infantil são entregues só a organizações verificadas, então o Brisk não pode incluir nenhuma; a lista de pornografia dele e o filtro de rede para famílias cobrem esses sites. Uma criança que apaga a pasta de dados do Brisk redefine as configurações da família: o filtro volta ao nível mais rigoroso, mas a próxima pessoa que abrir o Brisk define o PIN. A página da família mostra a data da última redefinição, para que um adulto responsável perceba.
+family-limits-linux = O que o Brisk não consegue fazer: ele só protege a navegação dentro do Brisk. Um aluno que usa outro navegador escapa dele, então remova os outros navegadores e dê a cada aluno uma conta padrão, não de administrador.
+family-school-managed = As configurações deste computador vêm da sua escola. Peça à equipe de TI da escola para alterá-las.
+family-school-unreadable = Não é possível ler as configurações escolares deste computador, por isso as mais rígidas estão em vigor. Fale com a equipe de TI da escola.
 family-data-note = Apagar a pasta de dados do Brisk redefine estas configurações e exclui as notas, os lembretes e os desenhos.
 
 ## Side panel: notes
@@ -485,3 +495,12 @@ pdf-sign-use = Usar assinatura
 pdf-page-n = Página { $page }
 pdf-page-title = Clique para selecionar. Arraste para mover. Alt+Seta para a esquerda ou Alt+Seta para a direita move as páginas selecionadas.
 pdf-edit-page = Editar página { $page }
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = Faixa etária (digite child, teen ou adult):
+school-file-pin = PIN da escola (de 8 a 12 dígitos):
+school-file-pin-again = O mesmo PIN de novo:
+school-file-pin-mismatch = Os dois PINs são diferentes. Nada foi gravado.
+school-file-pin-invalid = Um PIN da escola tem de 8 a 12 dígitos. Nada foi gravado.
+school-file-written = { $path } gravado. Copie-o para /etc/brisk/school.json em cada computador.
+school-file-cant-write = Não é possível gravar { $path }: { $error }

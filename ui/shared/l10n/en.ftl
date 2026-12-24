@@ -42,7 +42,7 @@ rust-shortcut-description = Brisk web browser
 
 rust-pdf-missing-part = The PDF tools can't start because a part of Brisk is missing. Reinstalling Brisk fixes this.
 rust-pdf-went-wrong = Something went wrong with this PDF. Try again.
-rust-pdf-no-downloads = Windows has no Downloads folder, so there's nowhere to save.
+rust-pdf-no-downloads = This computer has no Downloads folder, so there's nowhere to save.
 rust-pdf-merge-protected = { $name } is protected. Open it on its own first, then add the other PDFs to it.
 rust-pdf-dialog-open = Open a PDF
 rust-pdf-dialog-add = Add PDFs
@@ -122,6 +122,7 @@ menu-desktop = Add Brisk to the desktop
 menu-allow-ads = Site not working? Allow ads here…
 menu-ads-allowed = Ads are allowed here
 lang-follow-windows = Follow Windows
+lang-follow-system = Follow the system language
 lang-list-label = Language
 
 ## Top bar: allow ads with a PIN
@@ -136,6 +137,8 @@ pin-label = PIN
 pin-ok = OK
 pin-delete = Delete last digit
 pin-wrong = Wrong PIN
+pin-label-school = School PIN
+pin-room-hint = 8 to 12 digits
 pin-locked =
     { $minutes ->
         [one] Too many tries. Try again in 1 minute
@@ -224,6 +227,9 @@ blocked-allow-it = Allow it
 blocked-for-hour = For 1 hour
 blocked-always = Always
 blocked-pin-label = Parent PIN
+blocked-ask-teacher = Ask a teacher
+blocked-lead-teacher = A teacher can let this site through until midnight with the school PIN.
+blocked-allow-today = Allow today
 
 ## Shared buttons
 
@@ -265,6 +271,7 @@ setup-pin-not-saved = That PIN couldn't be saved. Try another.
 family-title = Family settings
 family-enter-pin = Enter the parent PIN.
 family-pin-label = Parent PIN
+family-enter-pin-school = Enter the school PIN.
 family-who = Who uses this computer
 family-age-confirm = This resets the social site and kinds of site switches. Continue?
 family-continue = Continue
@@ -302,6 +309,9 @@ family-set-up = Settings set up: { $date }
 family-list-updated = List updated: { $date }
 family-list-not-yet = List updated: not yet
 family-limits = What Brisk can't do: it only protects browsing inside Brisk. A child who uses another browser bypasses it; pairing it with Microsoft Family Safety (which can restrict a child's Windows account to approved apps) closes that gap. Some harmful content on social media, image hosts and brand-new sites can get past domain filtering. Lists of child sexual abuse sites are given only to vetted organisations, so Brisk can't include one; its pornography list and the family network filter cover these sites. A child who deletes Brisk's data folder resets the family settings: the filter comes back at its strictest, but the next person to open Brisk sets the PIN. The family page shows the date settings were last reset, so a parent notices.
+family-limits-linux = What Brisk can't do: it only protects browsing inside Brisk. A student who uses another browser bypasses it, so remove other browsers and give each student a standard account, not an administrator one.
+family-school-managed = This computer's settings come from your school. Ask the school's IT to change them.
+family-school-unreadable = This computer's school settings can't be read, so the strictest settings apply. Ask the school's IT.
 family-data-note = Deleting Brisk's data folder resets these settings and deletes notes, reminders and drawings.
 
 ## Side panel: notes
@@ -481,3 +491,12 @@ pdf-sign-use = Use signature
 pdf-page-n = Page { $page }
 pdf-page-title = Click to select. Drag to move. Alt+Left or Alt+Right moves the selected pages.
 pdf-edit-page = Edit page { $page }
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = Age group (child, teen, adult):
+school-file-pin = School PIN (8 to 12 digits):
+school-file-pin-again = The same PIN again:
+school-file-pin-mismatch = The two PINs differ. Nothing was written.
+school-file-pin-invalid = A school PIN has 8 to 12 digits. Nothing was written.
+school-file-written = Wrote { $path }. Copy it to /etc/brisk/school.json on each computer.
+school-file-cant-write = Can't write { $path }: { $error }

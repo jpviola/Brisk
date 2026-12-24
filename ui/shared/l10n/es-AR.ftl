@@ -83,3 +83,11 @@ pdf-hint-fields = Completá los campos de la derecha. Cada cambio se aplica al i
 pdf-bad-picture = No se pudo usar esa imagen. Usá una imagen PNG, JPEG o WebP de hasta 20 MB.
 pdf-sign-placeholder = Escribí tu nombre
 pdf-page-title = Hacé clic para seleccionar. Arrastrá para mover. Alt+Izquierda o Alt+Derecha mueve las páginas seleccionadas.
+
+# Linux and school rooms
+family-enter-pin-school = Escribí el PIN de la escuela.
+family-limits-linux = Lo que Brisk no puede hacer: solo protege la navegación dentro de Brisk. Un estudiante que usa otro navegador lo evita, así que quitá los otros navegadores y dale a cada estudiante una cuenta estándar, no una de administrador.
+family-school-managed = La configuración de esta computadora la define tu escuela. Pedile al área de informática de la escuela que la cambie.
+family-school-unreadable = No se puede leer la configuración escolar de esta computadora, así que se aplica la más estricta. Consultá al área de informática de la escuela.
+school-file-age = Grupo de edad (escribí child, teen o adult):
+school-file-written = Se escribió { $path }. Copialo a /etc/brisk/school.json en cada computadora.
