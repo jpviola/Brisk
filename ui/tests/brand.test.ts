@@ -94,3 +94,52 @@ test("Allo is bundled, used everywhere, sharp in the chrome and softer for the b
   expect(brandCss).toContain('font-feature-settings: "ss02" 1');
   expect(brandCss).toContain("font-optical-sizing: auto");
 });
+
+const PHYSICAL =
+  /margin-left|margin-right|padding-left|padding-right|border-left|border-right|text-align:\s*(left|right)|float:\s*(left|right)|(^|[^-])left:|(^|[^-])right:/;
+
+test("no_physical_directions_in_css", () => {
+  const bad: string[] = [];
+  for (const file of cssFiles(uiRoot)) {
+    readFileSync(file, "utf8")
+      .split(/\r?\n/)
+      .forEach((line, i) => {
+        if (PHYSICAL.test(line)) bad.push(`${file.slice(uiRoot.length + 1)}:${i + 1}: ${line.trim()}`);
+      });
+  }
+  expect(bad).toEqual([]);
+});
+
+test("fonts_are_chosen_by_language_in_one_place", () => {
+  const blocks = [...brandCss.matchAll(/([^{}]+)\{[^}]*--font-ui:/g)].map((m) => m[1].trim());
+  expect(blocks).toHaveLength(1);
+  expect(blocks[0]).toMatch(/:lang\(en\)/);
+  expect(blocks[0]).toMatch(/:lang\(es\)/);
+});
+
+test("pointing_icons_flip_in_rtl", async () => {
+  expect(brandCss).toMatch(/\[dir="rtl"\] \.flip-rtl\s*{\s*transform: scaleX\(-1\);?\s*}/);
+  // Top bar: back and forward. The ‹ › glyphs sit in an ltr span, so bidi mirroring doesn't flip them twice.
+  const topbar = new DOMParser().parseFromString(readFileSync(join(uiRoot, "topbar/index.html"), "utf8"), "text/html");
+  for (const id of ["back", "forward"]) {
+    const glyph = topbar.querySelector(`#${id} .flip-rtl`);
+    expect(glyph, id).not.toBeNull();
+    expect(glyph!.getAttribute("dir"), id).toBe("ltr");
+  }
+  // Setup's age-card arrows.
+  const { setupSetup } = await import("../setup/setup");
+  const setup = document.createElement("div");
+  setupSetup(setup, () => {});
+  const arrows = setup.querySelectorAll("svg.arrow");
+  expect(arrows.length).toBe(3);
+  for (const a of arrows) expect(a.classList.contains("flip-rtl")).toBe(true);
+  // PDF editor: previous and next page.
+  const { setupPdf } = await import("../pdf/page");
+  const pdf = document.createElement("div");
+  setupPdf(pdf, () => {});
+  for (const cls of ["prev", "next"]) {
+    const glyph = pdf.querySelector(`button.nav.${cls} .flip-rtl`);
+    expect(glyph, cls).not.toBeNull();
+    expect(glyph!.getAttribute("dir"), cls).toBe("ltr");
+  }
+});

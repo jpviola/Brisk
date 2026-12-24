@@ -94,9 +94,11 @@ export function setupEditor(
   let pending: Placeable | null = null;
 
   const back = button(t("pdf-all-pages"), { className: "btn-quiet back" });
-  const prev = button("‹", { className: "btn-quiet nav", title: t("pdf-prev") });
+  // The ‹ › glyphs sit in an ltr span: bidi would mirror them, and flip-rtl turns them once.
+  const glyph = (c: string) => el("span", { className: "flip-rtl", dir: "ltr", textContent: c });
+  const prev = el("button", { type: "button", className: "btn-quiet nav prev", title: t("pdf-prev") }, glyph("‹"));
   prev.setAttribute("aria-label", t("pdf-prev"));
-  const next = button("›", { className: "btn-quiet nav", title: t("pdf-next") });
+  const next = el("button", { type: "button", className: "btn-quiet nav next", title: t("pdf-next") }, glyph("›"));
   next.setAttribute("aria-label", t("pdf-next"));
   const pageLabel = el("span", { className: "page-label" });
   const toolBar = el("div", { className: "tools", role: "toolbar" });

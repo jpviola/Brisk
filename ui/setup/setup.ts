@@ -10,7 +10,7 @@ export const AGES: AgeGroup[] = ["child", "teen", "adult"];
 function arrow(): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("class", "arrow");
+  svg.setAttribute("class", "arrow flip-rtl");
   svg.setAttribute("viewBox", "0 0 20 20");
   svg.setAttribute("width", "20");
   svg.setAttribute("height", "20");
