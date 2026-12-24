@@ -49,7 +49,10 @@ Invoke-Step 'bundle' { pwsh -NoProfile -File (Join-Path $root 'scripts/bundle.ps
 # 4. The installer.
 $ico = Join-Path $tmp 'brisk.ico'
 Invoke-Step 'installer icon' { python (Join-Path $root 'scripts/exe_icon.py') --ico $ico }
-Invoke-Step 'installer' { & $iscc /Q "/DSourceDir=$bundle" "/DIconFile=$ico" "/DAppVersion=$version" "/O$dist" (Join-Path $root 'installer/brisk.iss') }
+# The installer's languages: English plus each language with a current review.
+$langDefines = @(python -I (Join-Path $root 'scripts/l10n_review.py') --inno-defines)
+if ($LASTEXITCODE) { throw "l10n_review.py --inno-defines failed (exit $LASTEXITCODE)" }
+Invoke-Step 'installer' { & $iscc /Q "/DSourceDir=$bundle" "/DIconFile=$ico" "/DAppVersion=$version" @langDefines "/O$dist" (Join-Path $root 'installer/brisk.iss') }
 $setup = Join-Path $dist "Brisk-Setup-$version.exe"
 
 # 5. The portable copy: the same bundle with a brisk.dll built with the portable feature.
@@ -58,14 +61,22 @@ try {
     # Under cargo's own target folder (C:/brisk-build/target, from .cargo/config.toml): inside the
     # repo the path gets too long for CEF's C++ build (C1083).
     $portableTarget = Join-Path ((cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory) 'portable'
+    # A release build, like bundle.ps1's: draft languages hidden.
+    $env:BRISK_RELEASE = '1'
     Invoke-Step 'portable build' { cargo build --release -p brisk --features portable --target-dir $portableTarget }
-} finally { Pop-Location }
+} finally {
+    Remove-Item Env:BRISK_RELEASE -ErrorAction SilentlyContinue
+    Pop-Location
+}
 $stage = Join-Path $tmp 'Brisk'
 Copy-Item -Recurse $bundle $stage
 Copy-Item -Force (Join-Path $portableTarget 'release/brisk.dll') (Join-Path $stage 'brisk.dll')
 New-Item -ItemType File (Join-Path $stage 'portable') | Out-Null
+# The English README, plus one per language with a current review.
 Copy-Item (Join-Path $root 'installer/README-portable.txt') $stage
-Copy-Item (Join-Path $root 'installer/README-portable-es.txt') $stage
+$readmes = @(python -I (Join-Path $root 'scripts/l10n_review.py') --readmes)
+if ($LASTEXITCODE) { throw "l10n_review.py --readmes failed (exit $LASTEXITCODE)" }
+foreach ($readme in $readmes) { Copy-Item (Join-Path $root $readme) $stage }
 $zip = Join-Path $dist "Brisk-Portable-$version.zip"
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 Remove-Item -Recurse -Force $tmp

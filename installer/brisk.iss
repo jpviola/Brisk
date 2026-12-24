@@ -51,9 +51,29 @@ CloseApplications=force
 RestartApplications=no
 
 [Languages]
-; Inno Setup's own words as they ship, plus Brisk's few (brisk-en.isl, brisk-es.isl).
+; Inno Setup's own words as they ship, plus Brisk's few (brisk-<code>.isl). English always;
+; each other language only when release.ps1 passes its /DLang<Id> define, which
+; scripts/l10n_review.py --inno-defines prints for the languages with a current review.
+; ShowLanguageDialog stays auto: the dialog appears when the Windows language isn't English.
 Name: "english"; MessagesFile: "compiler:Default.isl,brisk-en.isl"
+#ifdef LangEs
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl,brisk-es.isl"
+#endif
+#ifdef LangPtBR
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl,brisk-pt-BR.isl"
+#endif
+#ifdef LangPtPT
+Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl,brisk-pt-PT.isl"
+#endif
+#ifdef LangFr
+Name: "french"; MessagesFile: "compiler:Languages\French.isl,brisk-fr.isl"
+#endif
+#ifdef LangDe
+Name: "german"; MessagesFile: "compiler:Languages\German.isl,brisk-de.isl"
+#endif
+#ifdef LangIt
+Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl,brisk-it.isl"
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"
