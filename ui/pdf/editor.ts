@@ -1,5 +1,6 @@
 import type { DocInfo, FormField, PdfCommand } from "../shared/protocol";
 import { renderUrl } from "./grid";
+import { t } from "../shared/l10n";
 
 export interface Box {
   left: number;
@@ -35,20 +36,24 @@ export interface EditorDeps {
 
 export type Tool = "text" | "image" | "highlight" | "draw" | "sign" | "fields";
 
-const TOOLS: [Tool, string][] = [
-  ["text", "Text"],
-  ["image", "Image"],
-  ["highlight", "Highlight"],
-  ["draw", "Draw"],
-  ["sign", "Sign"],
-  ["fields", "Form fields"],
+const TOOLS: Tool[] = ["text", "image", "highlight", "draw", "sign", "fields"];
+
+/** The ink colours and their names' message ids. */
+const COLORS: [string, string][] = [
+  ["#0B1220", "pdf-color-black"],
+  ["#1F4FBF", "pdf-color-blue"],
+  ["#C0392B", "pdf-color-red"],
 ];
 
-const COLORS: [string, string][] = [
-  ["#0B1220", "Black"],
-  ["#1F4FBF", "Blue"],
-  ["#C0392B", "Red"],
-];
+/** What the hint says for each tool. */
+const HINTS: Record<Tool, string> = {
+  text: "pdf-hint-text",
+  image: "pdf-hint-image",
+  highlight: "pdf-hint-highlight",
+  draw: "pdf-hint-draw",
+  sign: "pdf-hint-sign",
+  fields: "pdf-hint-fields",
+};
 
 /** A placed picture's default width in points. */
 const SIGN_WIDTH = 150;
@@ -88,17 +93,17 @@ export function setupEditor(
   let textSize = 14;
   let pending: Placeable | null = null;
 
-  const back = button("All pages", { className: "btn-quiet back" });
-  const prev = button("‹", { className: "btn-quiet nav", title: "Previous page" });
-  prev.setAttribute("aria-label", "Previous page");
-  const next = button("›", { className: "btn-quiet nav", title: "Next page" });
-  next.setAttribute("aria-label", "Next page");
+  const back = button(t("pdf-all-pages"), { className: "btn-quiet back" });
+  const prev = button("‹", { className: "btn-quiet nav", title: t("pdf-prev") });
+  prev.setAttribute("aria-label", t("pdf-prev"));
+  const next = button("›", { className: "btn-quiet nav", title: t("pdf-next") });
+  next.setAttribute("aria-label", t("pdf-next"));
   const pageLabel = el("span", { className: "page-label" });
   const toolBar = el("div", { className: "tools", role: "toolbar" });
-  toolBar.setAttribute("aria-label", "Editing tools");
+  toolBar.setAttribute("aria-label", t("pdf-tools-label"));
   const toolButtons = new Map<Tool, HTMLButtonElement>();
-  for (const [name, label] of TOOLS) {
-    const b = button(label, { className: "tool" });
+  for (const name of TOOLS) {
+    const b = button(t(`pdf-tool-${name}`), { className: "tool" });
     b.dataset.tool = name;
     b.setAttribute("aria-pressed", "false");
     b.addEventListener("click", () => setTool(name));
@@ -110,11 +115,11 @@ export function setupEditor(
   // Tool options: colour, text size, and the signature maker.
   const options = el("div", { className: "tool-options" });
   const colorGroup = el("div", { className: "colors", role: "radiogroup" });
-  colorGroup.setAttribute("aria-label", "Colour");
-  for (const [value, label] of COLORS) {
-    const b = button("", { className: "swatch", title: label });
+  colorGroup.setAttribute("aria-label", t("pdf-colour"));
+  for (const [value, labelId] of COLORS) {
+    const b = button("", { className: "swatch", title: t(labelId) });
     b.setAttribute("role", "radio");
-    b.setAttribute("aria-label", label);
+    b.setAttribute("aria-label", t(labelId));
     b.style.setProperty("--swatch", value);
     b.addEventListener("click", () => {
       color = value;
@@ -124,14 +129,14 @@ export function setupEditor(
     colorGroup.append(b);
   }
   const sizeSelect = el("select", { className: "field size" });
-  sizeSelect.setAttribute("aria-label", "Text size");
-  for (const s of TEXT_SIZES) sizeSelect.append(el("option", { value: String(s), textContent: `${s} pt` }));
+  sizeSelect.setAttribute("aria-label", t("pdf-text-size"));
+  for (const s of TEXT_SIZES) sizeSelect.append(el("option", { value: String(s), textContent: t("pdf-size-pt", { size: s }) }));
   sizeSelect.value = String(textSize);
   sizeSelect.addEventListener("change", () => (textSize = Number(sizeSelect.value)));
   const hint = el("p", { className: "hint" });
 
   const imageInput = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
-  const pickImage = button("Choose a picture", { className: "btn-quiet pick-image" });
+  const pickImage = button(t("pdf-choose-picture"), { className: "btn-quiet pick-image" });
   pickImage.addEventListener("click", () => imageInput.click());
   imageInput.addEventListener("change", () => {
     const file = imageInput.files?.[0];
@@ -149,7 +154,7 @@ export function setupEditor(
   const view = el("div", { className: "page-view" }, img, overlay);
   const stage = el("div", { className: "page-stage" }, view);
   const fields = el("aside", { className: "fields-panel", hidden: true });
-  fields.setAttribute("aria-label", "Form fields");
+  fields.setAttribute("aria-label", t("pdf-tool-fields"));
   const body = el("div", { className: "editor-body" }, stage, fields);
   root.append(bar, options, body);
 
@@ -178,7 +183,7 @@ export function setupEditor(
     img.setAttribute("src", renderUrl(info, page, width));
     overlay.setAttribute("viewBox", `0 0 ${w} ${h}`);
     overlay.replaceChildren();
-    pageLabel.textContent = `Page ${page + 1} of ${info.pages.length}`;
+    pageLabel.textContent = t("pdf-page-of", { page: page + 1, count: info.pages.length });
     prev.disabled = page === 0;
     next.disabled = page === info.pages.length - 1;
   }
@@ -186,9 +191,9 @@ export function setupEditor(
   function setTool(name: Tool) {
     tool = name;
     pending = null;
-    for (const [t, b] of toolButtons) {
-      b.classList.toggle("selected", t === tool);
-      b.setAttribute("aria-pressed", String(t === tool));
+    for (const [name, b] of toolButtons) {
+      b.classList.toggle("selected", name === tool);
+      b.setAttribute("aria-pressed", String(name === tool));
     }
     fields.hidden = tool !== "fields";
     if (tool === "fields") actions.askFields();
@@ -204,16 +209,7 @@ export function setupEditor(
       b.setAttribute("aria-checked", String(b.dataset.color === color));
     }
     view.dataset.tool = pending ? "place" : tool;
-    hint.textContent = pending
-      ? `Click where the ${pending.kind === "sign" ? "signature" : "picture"} goes.`
-      : {
-          text: "Click where the text starts, type, then press Enter.",
-          image: "Choose a picture, then click where it goes.",
-          highlight: "Drag across what you want to highlight.",
-          draw: "Draw on the page with the mouse or a pen.",
-          sign: "Draw, type or pick your signature.",
-          fields: "Fill in the fields on the right. Each change applies at once.",
-        }[tool];
+    hint.textContent = t(pending ? (pending.kind === "sign" ? "pdf-hint-place-sign" : "pdf-hint-place-picture") : HINTS[tool]);
   }
 
   async function uploadPicture(blob: Blob, kind: "image" | "sign", knownAspect?: number) {
@@ -224,7 +220,7 @@ export function setupEditor(
       pending = { upload: id, aspect: aspect > 0 ? aspect : 1, kind };
       paintOptions();
     } catch {
-      actions.error("That picture couldn't be used. Use a PNG, JPEG or WebP picture of up to 20 MB.");
+      actions.error(t("pdf-bad-picture"));
     }
   }
 
@@ -252,7 +248,7 @@ export function setupEditor(
     const b = box();
     const scale = b.width / size()[0];
     const input = el("input", { className: "text-input", type: "text" });
-    input.setAttribute("aria-label", "Text to add");
+    input.setAttribute("aria-label", t("pdf-text-to-add"));
     input.style.left = `${e.clientX - b.left}px`;
     input.style.top = `${e.clientY - b.top}px`;
     input.style.fontSize = `${textSize * scale}px`;
@@ -337,12 +333,14 @@ export function setupEditor(
   }
 
   function showFields(list: FormField[]) {
-    fields.replaceChildren(el("h2", { textContent: "Form fields" }));
+    fields.replaceChildren(el("h2", { textContent: t("pdf-tool-fields") }));
     if (!list.length) {
-      fields.append(el("p", { className: "empty", textContent: "This PDF has no form fields to fill in." }));
+      fields.append(el("p", { className: "empty", textContent: t("pdf-no-fields") }));
       return;
     }
+    // The fields' names and choices are the PDF's own words.
     const form = el("div", { className: "field-list" });
+    form.setAttribute("data-l10n-data", "");
     for (const f of list) {
       const id = `field-${f.name.replace(/[^\w-]/g, "_")}`;
       const label = el("label", { htmlFor: id, textContent: f.name });
@@ -395,12 +393,12 @@ function setupSignature(deps: EditorDeps, use: (blob: Blob, aspect: number) => v
   const tabs = el("div", { className: "sign-tabs", role: "tablist" });
   const panes = new Map<string, HTMLElement>();
   const modes: [string, string][] = [
-    ["draw", "Draw"],
-    ["type", "Type"],
-    ["pick", "Pick a picture"],
+    ["draw", "pdf-sign-draw"],
+    ["type", "pdf-sign-type"],
+    ["pick", "pdf-sign-pick"],
   ];
   for (const [mode, label] of modes) {
-    const b = button(label, { className: "sign-tab" });
+    const b = button(t(label), { className: "sign-tab" });
     b.dataset.sign = mode;
     b.setAttribute("role", "tab");
     b.addEventListener("click", () => choose(mode));
@@ -409,8 +407,8 @@ function setupSignature(deps: EditorDeps, use: (blob: Blob, aspect: number) => v
 
   // Draw: a pad that keeps the strokes as drawn.
   const pad = el("canvas", { className: "sign-pad", width: 480, height: 160 });
-  pad.setAttribute("aria-label", "Signature pad");
-  const clear = button("Clear", { className: "btn-quiet" });
+  pad.setAttribute("aria-label", t("pdf-sign-pad"));
+  const clear = button(t("pdf-sign-clear"), { className: "btn-quiet" });
   let inked = false;
   let last: [number, number] | null = null;
   const ctx = () => pad.getContext("2d");
@@ -445,15 +443,16 @@ function setupSignature(deps: EditorDeps, use: (blob: Blob, aspect: number) => v
   panes.set("draw", el("div", { className: "sign-pane" }, pad, el("div", { className: "sign-actions" }, clear)));
 
   // Type: the name in Segoe Script, drawn into a picture.
-  const typed = el("input", { className: "field sign-text", type: "text", placeholder: "Type your name" });
-  typed.setAttribute("aria-label", "Your name");
+  const typed = el("input", { className: "field sign-text", type: "text", placeholder: t("pdf-sign-placeholder") });
+  typed.setAttribute("aria-label", t("pdf-sign-name"));
   const preview = el("p", { className: "sign-preview" });
+  preview.setAttribute("data-l10n-data", "");
   typed.addEventListener("input", () => (preview.textContent = typed.value));
   panes.set("type", el("div", { className: "sign-pane" }, typed, preview));
 
   // Pick: a picture of a signature already on the computer.
   const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
-  const pick = button("Choose a picture", { className: "btn-quiet" });
+  const pick = button(t("pdf-choose-picture"), { className: "btn-quiet" });
   pick.addEventListener("click", () => file.click());
   file.addEventListener("change", async () => {
     const f = file.files?.[0];
@@ -464,7 +463,7 @@ function setupSignature(deps: EditorDeps, use: (blob: Blob, aspect: number) => v
 
   // One "Use signature" for the drawn or typed signature (a picked one is used at once).
   let mode = "draw";
-  const useIt = button("Use signature", { className: "btn-primary sign-use" });
+  const useIt = button(t("pdf-sign-use"), { className: "btn-primary sign-use" });
   useIt.addEventListener("click", async () => {
     if (mode === "draw") {
       if (inked) pad.toBlob((blob) => blob && use(blob, pad.width / pad.height), "image/png");

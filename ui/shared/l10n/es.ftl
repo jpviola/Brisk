@@ -228,3 +228,264 @@ blocked-allow-it = Permitirlo
 blocked-for-hour = Durante 1 hora
 blocked-always = Siempre
 blocked-pin-label = PIN del adulto responsable
+
+## Shared buttons
+
+common-cancel = Cancelar
+common-edit = Editar
+common-delete = Eliminar
+common-save = Guardar
+common-undo = Deshacer
+saved-to-downloads = Se guardó en Descargas como { $fileName }
+
+## Who uses this computer (setup and Family page)
+
+age-child = Niños y niñas menores de 13 años
+age-child-rest = : bloquea sitios dañinos, redes sociales, chat con desconocidos, citas, sectas, esoterismo y pseudociencia.
+age-teen = Adolescentes
+age-teen-rest = : bloquea sitios dañinos, chat con desconocidos, citas, sectas, esoterismo y pseudociencia.
+age-adult = Personas adultas
+age-adult-rest = : bloquea sitios dañinos: pornografía, venta de drogas y armas, terrorismo y odio.
+
+## Setup (first run)
+
+setup-title = Te damos la bienvenida a Brisk
+setup-lang-label = Idioma
+setup-portable-note = Copia portátil: para personas adultas y docentes. Para un niño o una niña, instala Brisk y usa Microsoft Family Safety.
+setup-who = ¿Quién usa esta computadora?
+setup-who-lead = Brisk ajusta su filtro para esa persona. Un adulto responsable puede cambiarlo después en Configuración familiar.
+setup-pin-choose = Elige el PIN del adulto responsable
+setup-pin-again = Vuelve a escribir el PIN
+setup-pin-lead = De 4 a 6 dígitos. Lo necesitarás para cambiar la configuración o dejar pasar un sitio bloqueado.
+setup-pin-again-lead = Para comprobar que está bien.
+setup-change-age = Cambiar quién usa esta computadora
+setup-pin-mismatch = Los PIN no coinciden. Inténtalo de nuevo.
+setup-pin-label = PIN del adulto responsable
+setup-pin-again-label = Repite el PIN del adulto responsable
+setup-pin-not-saved = No se pudo guardar ese PIN. Prueba con otro.
+
+## Family page
+
+family-title = Configuración familiar
+family-enter-pin = Escribe el PIN del adulto responsable.
+family-pin-label = PIN del adulto responsable
+family-who = Quién usa esta computadora
+family-age-confirm = Esto restablece los interruptores de redes sociales y de tipos de sitio. ¿Continuar?
+family-continue = Continuar
+family-social = Redes sociales
+family-social-lead = Activa solo los sitios que puede usar esta computadora.
+family-kinds = Tipos de sitio
+family-kinds-lead = Activa solo los tipos de sitio que puede usar esta computadora.
+family-dns = Filtro de red (DNS)
+family-dns-clean-line = Bloquea la pornografía y activa la búsqueda segura a nivel de red. Recomendado.
+family-dns-cloudflare-line = Bloquea la pornografía y el malware conocido a nivel de red.
+family-dns-off = Desactivado
+family-dns-off-line = Usa la configuración de red habitual de esta computadora. La lista propia de Brisk sigue aplicándose.
+family-dns-footnote = Un cambio de filtro de red se aplica la próxima vez que se inicia Brisk.
+family-lists = Listas de sitios dañinos de Brisk
+family-lists-switch = Bloquear los sitios de las listas de sitios dañinos de Brisk
+family-ads = Anuncios y rastreadores
+family-ads-switch = Bloquear anuncios y rastreadores
+family-ads-allowed = Sitios donde se permiten anuncios
+family-ads-placeholder = Agrega un sitio, como news.example
+family-allowed = Siempre permitidos
+family-allowed-placeholder = Agrega un sitio, como school.example
+family-blocked = Siempre bloqueados
+family-blocked-placeholder = Agrega un sitio, como games.example
+family-remove = Quitar
+family-remove-site = Quitar { $site }
+family-none = Ninguno
+family-add = Agregar
+family-change-pin = Cambiar el PIN
+family-new-pin-line = Escribe un PIN nuevo de 4 a 6 dígitos.
+family-new-pin-label = PIN nuevo
+family-pin-changed = PIN cambiado.
+family-stats = Páginas bloqueadas, últimos 7 días
+family-about = Acerca de esta configuración
+family-set-up = Configuración creada: { $date }
+family-list-updated = Lista actualizada: { $date }
+family-list-not-yet = Lista actualizada: todavía no
+family-limits = Lo que Brisk no puede hacer: solo protege la navegación dentro de Brisk. Un niño o una niña que usa otro navegador lo evita; combinarlo con Microsoft Family Safety (que puede limitar la cuenta de Windows de un niño a las aplicaciones aprobadas) cierra esa brecha. Algunos contenidos dañinos en redes sociales, sitios de imágenes y sitios muy nuevos pueden pasar el filtro por dominio. Las listas de sitios de abuso sexual infantil solo se entregan a organizaciones verificadas, así que Brisk no puede incluir una; su lista de pornografía y el filtro de red familiar cubren esos sitios. Si un niño borra la carpeta de datos de Brisk, se restablece la configuración familiar: el filtro vuelve a su nivel más estricto, pero la próxima persona que abre Brisk elige el PIN. La página de configuración familiar muestra la fecha del último restablecimiento, para que el adulto responsable lo note.
+family-data-note = Borrar la carpeta de datos de Brisk restablece esta configuración y elimina las notas, los recordatorios y los dibujos.
+
+## Side panel: notes
+
+panel-title = Panel lateral
+panel-notes = Notas
+panel-reminders = Recordatorios
+notes-too-long = Esta nota es demasiado larga. Las notas pueden tener hasta 20 000 caracteres.
+notes-this-page = Esta página
+notes-all = Todas las notas
+notes-box-label = Nota
+notes-new = Nota nueva
+notes-search = Buscar notas
+notes-export-md = Exportar como .md
+notes-export-txt = Exportar como .txt
+notes-deleted = Nota eliminada.
+notes-empty-page = Todavía no hay notas en esta página.
+notes-this-site = Este sitio
+notes-unattached = Sin página asociada
+notes-placeholder-page = Escribe una nota sobre esta página
+notes-placeholder = Escribe una nota
+notes-no-match = Ninguna nota coincide.
+notes-none = Todavía no hay notas.
+
+## Side panel: reminders
+
+reminders-due = Atrasados o para ahora
+reminders-upcoming = Próximos
+reminders-done-heading = Completados
+reminders-title-label = Recordarme
+reminders-when = Cuándo
+reminders-link-page = Vincular esta página
+reminders-add = Agregar recordatorio
+reminders-pick-time = Elige una fecha y una hora.
+reminders-not-done = No hecho
+reminders-mark-done = Hecho
+reminders-none = No hay recordatorios próximos.
+
+## Drawings
+
+draw-title = Dibujos
+draw-new = Dibujo nuevo
+draw-open = Abrir { $name }
+draw-edited = Editado el { $date }
+draw-name-label = Nombre del dibujo
+draw-delete-confirm = ¿Eliminar «{ $name }»? No se puede deshacer.
+draw-rename = Cambiar nombre
+draw-empty = Todavía no hay dibujos. Empieza uno con Dibujo nuevo.
+draw-default-name = Dibujo { $date }
+draw-too-big = Este dibujo es demasiado grande para guardarlo (más de 64 MB). Quita algunas imágenes.
+draw-save-failed = No se pudo guardar. Es posible que se pierdan tus últimos cambios.
+draw-saved = Guardado
+draw-empty-export = Dibuja algo primero.
+draw-export-failed = No se pudo exportar.
+draw-export-png = Exportar PNG
+draw-export-svg = Exportar SVG
+draw-done = Listo
+
+## PDF tools: start and toolbar
+
+pdf-title = Herramientas PDF
+pdf-dismiss = Cerrar
+pdf-lead = Edita, firma, une y divide archivos PDF. Tus archivos se quedan en esta computadora.
+pdf-open = Abrir PDF
+pdf-open-line = Edita páginas, agrega texto, completa formularios y firma.
+pdf-merge = Unir PDF
+pdf-merge-line = Junta varios PDF en uno, en el orden en que los elijas.
+pdf-images = Imágenes a PDF
+pdf-images-line = Convierte fotos o escaneos en un solo PDF, una página por imagen.
+pdf-has-password = Este PDF tiene contraseña. Las copias que guardes la conservan.
+pdf-rotate-left = Girar a la izquierda
+pdf-rotate-left-title = Girar las páginas seleccionadas a la izquierda
+pdf-rotate-right = Girar a la derecha
+pdf-rotate-right-title = Girar las páginas seleccionadas a la derecha
+pdf-delete-title = Eliminar las páginas seleccionadas
+pdf-add = Agregar PDF
+pdf-add-title = Agregar al final páginas de otros PDF
+pdf-split = Dividir
+pdf-to-images = A imágenes
+pdf-to-images-title = Guardar cada página como imagen en Descargas
+pdf-numbers = Números de página
+pdf-watermark = Marca de agua
+pdf-protect = Proteger
+pdf-compress = Comprimir
+pdf-compress-title = Guardar una copia más pequeña en Descargas
+pdf-save-as = Guardar como…
+pdf-save-title = Guardar una copia en Descargas
+pdf-close = Cerrar
+pdf-close-unsaved = ¿Cerrar sin guardar?
+pdf-pages-label = Páginas
+pdf-selected =
+    { $count ->
+        [one] { $count } seleccionada
+       *[other] { $count } seleccionadas
+    }
+pdf-select-hint = Haz clic en las páginas para seleccionarlas
+pdf-password-wrong = Esa contraseña no funcionó. Inténtalo de nuevo.
+pdf-password-label = Contraseña
+pdf-password-line = Escribe su contraseña para abrirlo. Brisk conserva la contraseña en cada copia que guardes.
+pdf-password-open = Abrir
+pdf-locked-title = { $name } está bloqueado
+pdf-saved-as = Se guardó como { $fileName }.
+pdf-saved-images = Se guardaron las imágenes en Descargas, en la carpeta { $folder }.
+pdf-saved-files = Se guardaron { $count } archivos en Descargas: { $names }.
+pdf-saved-one = Se guardó en Descargas como { $fileName }.
+pdf-compressed = Se comprimió de { $before } a { $after }. Se guardó en Descargas como { $fileName }.
+pdf-not-smaller = Este PDF no se puede reducir más, así que la copia en Descargas ({ $fileName }) es igual.
+pdf-size-bytes = { $size } bytes
+pdf-size-kb = { $size } KB
+pdf-size-mb = { NUMBER($size, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
+
+## PDF tools: forms
+
+pdf-split-title = Dividir en varios PDF
+pdf-split-pages = Páginas de cada archivo
+pdf-split-hint = Déjalo vacío para guardar cada página como un archivo aparte. Los archivos van a Descargas.
+pdf-numbers-title = Agregar números de página
+pdf-numbers-submit = Agregar números
+pdf-numbers-start = Empezar en
+pdf-numbers-where = Dónde
+pdf-pos-bottom-center = Abajo, al centro
+pdf-pos-bottom-right = Abajo, a la derecha
+pdf-pos-top-right = Arriba, a la derecha
+pdf-numbers-skip = Saltar la primera página (una portada)
+pdf-numbers-bad = Escribe un número entero para empezar.
+pdf-watermark-title = Agregar una marca de agua
+pdf-watermark-submit = Agregar marca de agua
+pdf-watermark-text = Texto
+pdf-watermark-strength = Intensidad
+pdf-strength-light = Suave
+pdf-strength-medium = Media
+pdf-strength-strong = Fuerte
+pdf-watermark-placeholder = BORRADOR
+pdf-watermark-empty = Escribe el texto de la marca de agua.
+pdf-protect-title = Proteger con contraseña
+pdf-protect-submit = Guardar copia protegida
+pdf-protect-again = Escríbela otra vez
+pdf-protect-hint = La copia protegida va a Descargas. Nadie puede abrirla sin esta contraseña, y Brisk no puede recuperar una contraseña olvidada.
+pdf-protect-empty = Escribe una contraseña.
+pdf-protect-mismatch = Las dos contraseñas son distintas.
+
+## PDF tools: page editor and grid
+
+pdf-tool-text = Texto
+pdf-tool-image = Imagen
+pdf-tool-highlight = Resaltar
+pdf-tool-draw = Dibujar
+pdf-tool-sign = Firmar
+pdf-tool-fields = Campos del formulario
+pdf-color-black = Negro
+pdf-color-blue = Azul
+pdf-color-red = Rojo
+pdf-all-pages = Todas las páginas
+pdf-prev = Página anterior
+pdf-next = Página siguiente
+pdf-tools-label = Herramientas de edición
+pdf-colour = Color
+pdf-text-size = Tamaño del texto
+pdf-text-to-add = Texto para agregar
+pdf-size-pt = { $size } pt
+pdf-choose-picture = Elegir una imagen
+pdf-page-of = Página { $page } de { $count }
+pdf-hint-place-sign = Haz clic donde va la firma.
+pdf-hint-place-picture = Haz clic donde va la imagen.
+pdf-hint-text = Haz clic donde empieza el texto, escribe y presiona Enter.
+pdf-hint-image = Elige una imagen y después haz clic donde va.
+pdf-hint-highlight = Arrastra sobre lo que quieras resaltar.
+pdf-hint-draw = Dibuja en la página con el mouse o un lápiz.
+pdf-hint-sign = Dibuja, escribe o elige tu firma.
+pdf-hint-fields = Completa los campos de la derecha. Cada cambio se aplica al instante.
+pdf-bad-picture = No se pudo usar esa imagen. Usa una imagen PNG, JPEG o WebP de hasta 20 MB.
+pdf-no-fields = Este PDF no tiene campos de formulario para completar.
+pdf-sign-draw = Dibujar
+pdf-sign-type = Escribir
+pdf-sign-pick = Elegir una imagen
+pdf-sign-pad = Área de firma
+pdf-sign-clear = Borrar
+pdf-sign-placeholder = Escribe tu nombre
+pdf-sign-name = Tu nombre
+pdf-sign-use = Usar la firma
+pdf-page-n = Página { $page }
+pdf-page-title = Haz clic para seleccionar. Arrastra para mover. Alt+Izquierda o Alt+Derecha mueve las páginas seleccionadas.
+pdf-edit-page = Editar la página { $page }

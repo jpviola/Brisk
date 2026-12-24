@@ -1,4 +1,5 @@
 import type { DocInfo } from "../shared/protocol";
+import { t } from "../shared/l10n";
 
 /** Thumbnails are this many CSS pixels wide (rendered at up to 2× for sharp screens). */
 export const THUMB_WIDTH = 200;
@@ -81,8 +82,8 @@ export function setupGrid(list: HTMLOListElement, events: GridEvents) {
     const select = document.createElement("button");
     select.type = "button";
     select.className = "select";
-    select.setAttribute("aria-label", `Page ${n + 1}`);
-    select.title = "Click to select. Drag to move. Alt+Left or Alt+Right moves the selected pages.";
+    select.setAttribute("aria-label", t("pdf-page-n", { page: n + 1 }));
+    select.title = t("pdf-page-title");
     const img = document.createElement("img");
     img.alt = "";
     img.loading = "lazy";
@@ -99,8 +100,8 @@ export function setupGrid(list: HTMLOListElement, events: GridEvents) {
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "edit";
-    edit.textContent = "Edit";
-    edit.setAttribute("aria-label", `Edit page ${n + 1}`);
+    edit.textContent = t("common-edit");
+    edit.setAttribute("aria-label", t("pdf-edit-page", { page: n + 1 }));
     foot.append(number, edit);
     li.append(select, foot);
     return li;

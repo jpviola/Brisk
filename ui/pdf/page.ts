@@ -2,6 +2,7 @@ import type { DocInfo, PdfCommand, RustMessage, UiMessage } from "../shared/prot
 import { pictureAspect, setupEditor, typedSignaturePng, type EditorDeps } from "./editor";
 import { setupGrid } from "./grid";
 import { setupToolForms } from "./tools";
+import { t } from "../shared/l10n";
 
 async function postPicture(url: string, body: Blob): Promise<{ id: number }> {
   const response = await fetch(url, { method: "POST", body });
@@ -18,18 +19,19 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return node;
 }
 
+/** A toolbar button; `label` and `title` are message ids. */
 function actionButton(action: string, label: string, className = "btn-quiet", title?: string) {
-  const b = el("button", { type: "button", className, textContent: label });
+  const b = el("button", { type: "button", className, textContent: t(label) });
   b.dataset.action = action;
-  if (title) b.title = title;
+  if (title) b.title = t(title);
   return b;
 }
 
-/** 1536000 → "1.5 MB". */
+/** 1536000 → "1.5 MB" ("1,5 MB" in Spanish). */
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} bytes`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) return t("pdf-size-bytes", { size: bytes });
+  if (bytes < 1024 * 1024) return t("pdf-size-kb", { size: Math.round(bytes / 1024) });
+  return t("pdf-size-mb", { size: bytes / (1024 * 1024) });
 }
 
 type Output = "save" | "saveAs" | "split" | "images" | "protect";
@@ -53,7 +55,7 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
   // ---- Notices: errors, status, busy ----
   const errorText = el("span", { className: "error-text" });
   const dismiss = el("button", { type: "button", className: "dismiss", textContent: "×" });
-  dismiss.setAttribute("aria-label", "Dismiss");
+  dismiss.setAttribute("aria-label", t("pdf-dismiss"));
   const errorBar = el("div", { className: "error-bar", hidden: true }, errorText, dismiss);
   errorBar.setAttribute("role", "alert");
   dismiss.addEventListener("click", () => (errorBar.hidden = true));
@@ -71,60 +73,61 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
 
   // ---- Start view ----
   const startCard = (action: string, title: string, text: string) => {
-    const b = el("button", { type: "button", className: "start-card lift" }, el("strong", { textContent: title }), el("span", { textContent: text }));
+    const b = el("button", { type: "button", className: "start-card lift" }, el("strong", { textContent: t(title) }), el("span", { textContent: t(text) }));
     b.dataset.action = action;
     return b;
   };
   const start = el(
     "section",
     { className: "start-view" },
-    el("h1", { textContent: "PDF tools" }),
-    el("p", { className: "lead", textContent: "Edit, sign, merge and split PDFs. Your files stay on this computer." }),
+    el("h1", { textContent: t("pdf-title") }),
+    el("p", { className: "lead", textContent: t("pdf-lead") }),
     el(
       "div",
       { className: "start-cards" },
-      startCard("open", "Open PDF", "Edit pages, add text, fill in forms and sign."),
-      startCard("merge-new", "Merge PDFs", "Join several PDFs into one, in the order you pick them."),
-      startCard("images", "Images to PDF", "Turn photos or scans into one PDF, a page each."),
+      startCard("open", "pdf-open", "pdf-open-line"),
+      startCard("merge-new", "pdf-merge", "pdf-merge-line"),
+      startCard("images", "pdf-images", "pdf-images-line"),
     ),
   );
 
   // ---- Grid view ----
   const docName = el("h1", { className: "doc-name" });
-  const docNote = el("p", { className: "doc-note", hidden: true, textContent: "This PDF has a password. Copies you save keep it." });
+  docName.setAttribute("data-l10n-data", "");
+  const docNote = el("p", { className: "doc-note", hidden: true, textContent: t("pdf-has-password") });
   const selectionLabel = el("span", { className: "selection-label" });
   const pageActions = el(
     "div",
     { className: "group" },
-    actionButton("rotate-left", "Rotate left", "btn-quiet", "Turn the selected pages left"),
-    actionButton("rotate-right", "Rotate right", "btn-quiet", "Turn the selected pages right"),
-    actionButton("delete", "Delete", "btn-quiet danger", "Delete the selected pages"),
+    actionButton("rotate-left", "pdf-rotate-left", "btn-quiet", "pdf-rotate-left-title"),
+    actionButton("rotate-right", "pdf-rotate-right", "btn-quiet", "pdf-rotate-right-title"),
+    actionButton("delete", "common-delete", "btn-quiet danger", "pdf-delete-title"),
     selectionLabel,
   );
   const docActions = el(
     "div",
     { className: "group" },
-    actionButton("add-pdf", "Add PDFs", "btn-quiet", "Add pages from other PDFs at the end"),
-    actionButton("split", "Split"),
-    actionButton("to-images", "To images", "btn-quiet", "Save every page as a picture in Downloads"),
-    actionButton("numbers", "Page numbers"),
-    actionButton("watermark", "Watermark"),
-    actionButton("protect", "Protect"),
-    actionButton("compress", "Compress", "btn-quiet", "Save a smaller copy in Downloads"),
+    actionButton("add-pdf", "pdf-add", "btn-quiet", "pdf-add-title"),
+    actionButton("split", "pdf-split"),
+    actionButton("to-images", "pdf-to-images", "btn-quiet", "pdf-to-images-title"),
+    actionButton("numbers", "pdf-numbers"),
+    actionButton("watermark", "pdf-watermark"),
+    actionButton("protect", "pdf-protect"),
+    actionButton("compress", "pdf-compress", "btn-quiet", "pdf-compress-title"),
   );
   const fileActions = el(
     "div",
     { className: "group end" },
-    actionButton("undo", "Undo"),
-    actionButton("save-as", "Save as…"),
-    actionButton("save", "Save", "btn-primary", "Save a copy in Downloads"),
-    actionButton("close", "Close"),
+    actionButton("undo", "common-undo"),
+    actionButton("save-as", "pdf-save-as"),
+    actionButton("save", "common-save", "btn-primary", "pdf-save-title"),
+    actionButton("close", "pdf-close"),
   );
   const toolbar = el("div", { className: "toolbar", role: "toolbar" }, pageActions, docActions, fileActions);
-  toolbar.setAttribute("aria-label", "PDF tools");
+  toolbar.setAttribute("aria-label", t("pdf-title"));
   const formsRoot = el("div", { className: "tool-forms" });
   const pages = el("ol", { className: "pages" });
-  pages.setAttribute("aria-label", "Pages");
+  pages.setAttribute("aria-label", t("pdf-pages-label"));
   const gridView = el(
     "section",
     { className: "grid-view", hidden: true },
@@ -139,18 +142,18 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
 
   // ---- Password ----
   const pwTitle = el("h2", { id: "password-title" });
-  const pwError = el("p", { className: "password-error", hidden: true, textContent: "That password didn't work. Try again." });
+  const pwError = el("p", { className: "password-error", hidden: true, textContent: t("pdf-password-wrong") });
   const pwInput = el("input", { className: "field", type: "password", autocomplete: "off" });
-  pwInput.setAttribute("aria-label", "Password");
-  const pwCancel = el("button", { type: "button", className: "btn-quiet cancel", textContent: "Cancel" });
+  pwInput.setAttribute("aria-label", t("pdf-password-label"));
+  const pwCancel = el("button", { type: "button", className: "btn-quiet cancel", textContent: t("common-cancel") });
   const pwForm = el(
     "form",
     {},
     pwTitle,
-    el("p", { textContent: "Type its password to open it. Brisk keeps the password on every copy you save." }),
+    el("p", { textContent: t("pdf-password-line") }),
     pwInput,
     pwError,
-    el("div", { className: "form-actions" }, el("button", { type: "submit", className: "btn-primary", textContent: "Open" }), pwCancel),
+    el("div", { className: "form-actions" }, el("button", { type: "submit", className: "btn-primary", textContent: t("pdf-password-open") }), pwCancel),
   );
   const pwDialog = el("div", { className: "password-dialog", hidden: true }, pwForm);
   pwDialog.setAttribute("role", "dialog");
@@ -177,7 +180,7 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
     edit: (n) => openEditor(n),
     selection: (sel) => {
       for (const b of pageActions.querySelectorAll<HTMLButtonElement>("button")) b.disabled = sel.length === 0;
-      selectionLabel.textContent = sel.length ? `${sel.length} selected` : "Click pages to select them";
+      selectionLabel.textContent = sel.length ? t("pdf-selected", { count: sel.length }) : t("pdf-select-hint");
     },
   });
   const forms = setupToolForms(formsRoot, { send, apply, doc: docId });
@@ -193,7 +196,7 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
     start.hidden = view !== "start";
     gridView.hidden = view !== "grid";
     editorView.hidden = view !== "editor";
-    document.title = info && view !== "start" ? info.name : "PDF tools";
+    document.title = info && view !== "start" ? info.name : t("pdf-title");
     if (view === "grid" && info) grid.focusPage(Math.min(editor.page, info.pages.length - 1));
   }
 
@@ -271,16 +274,16 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
       case "close":
         if (doc === undefined) break;
         if (info!.rev !== savedRev && !closeArmed) {
-          b.textContent = "Close without saving?";
+          b.textContent = t("pdf-close-unsaved");
           closeArmed = setTimeout(() => {
-            b.textContent = "Close";
+            b.textContent = t("pdf-close");
             closeArmed = null;
           }, 4000);
           break;
         }
         if (closeArmed) clearTimeout(closeArmed);
         closeArmed = null;
-        b.textContent = "Close";
+        b.textContent = t("pdf-close");
         send({ type: "pdfClose", doc });
         clearDoc();
         break;
@@ -302,7 +305,7 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
         if (info && msg.doc === info.id) editor.fields(msg.fields);
         break;
       case "pdfPasswordNeeded":
-        pwTitle.textContent = `${msg.name} is locked`;
+        pwTitle.textContent = t("pdf-locked-title", { name: msg.name });
         pwError.hidden = !msg.retry;
         pwInput.value = "";
         pwDialog.hidden = false;
@@ -316,20 +319,20 @@ export function setupPdf(root: HTMLElement, send: (m: UiMessage) => void, deps: 
         if (lastOutput === "save" || lastOutput === "saveAs") savedRev = info?.rev ?? savedRev;
         showStatus(
           lastOutput === "saveAs"
-            ? `Saved as ${names[0]}.`
+            ? t("pdf-saved-as", { fileName: names[0] })
             : lastOutput === "images"
-              ? `Saved the pictures in Downloads, in the folder ${names[0]}.`
+              ? t("pdf-saved-images", { folder: names[0] })
               : names.length > 1
-                ? `Saved ${names.length} files to Downloads: ${names.join(", ")}.`
-                : `Saved to Downloads as ${names[0]}.`,
+                ? t("pdf-saved-files", { count: names.length, names: names.join(", ") })
+                : t("pdf-saved-one", { fileName: names[0] }),
         );
         break;
       }
       case "pdfCompressed":
         showStatus(
           msg.after < msg.before
-            ? `Compressed from ${formatBytes(msg.before)} to ${formatBytes(msg.after)}. Saved to Downloads as ${msg.fileName}.`
-            : `This PDF can't get any smaller, so the copy in Downloads (${msg.fileName}) is the same.`,
+            ? t("pdf-compressed", { before: formatBytes(msg.before), after: formatBytes(msg.after), fileName: msg.fileName })
+            : t("pdf-not-smaller", { fileName: msg.fileName }),
         );
         break;
       case "pdfBusy":

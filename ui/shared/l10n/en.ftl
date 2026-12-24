@@ -224,3 +224,260 @@ blocked-allow-it = Allow it
 blocked-for-hour = For 1 hour
 blocked-always = Always
 blocked-pin-label = Parent PIN
+
+## Shared buttons
+
+common-cancel = Cancel
+common-edit = Edit
+common-delete = Delete
+common-save = Save
+common-undo = Undo
+saved-to-downloads = Saved to Downloads as { $fileName }
+
+## Who uses this computer (setup and Family page)
+
+age-child = A child under 13
+age-child-rest = : blocks harmful sites, social media, chat with strangers, dating, cults, esoteric and pseudo-science sites.
+age-teen = A teenager
+age-teen-rest = : blocks harmful sites, chat with strangers, dating, cults, esoteric and pseudo-science sites.
+age-adult = Adults
+age-adult-rest = : blocks harmful sites: pornography, drug and weapons sales, terrorism and hate.
+
+## Setup (first run)
+
+setup-title = Welcome to Brisk
+setup-lang-label = Language
+setup-portable-note = Portable copy: for adults and teachers. For a child, install Brisk and use Microsoft Family Safety.
+setup-who = Who uses this computer?
+setup-who-lead = Brisk sets its filter for them. A parent can change this later in Family settings.
+setup-pin-choose = Choose a parent PIN
+setup-pin-again = Enter the PIN again
+setup-pin-lead = 4 to 6 digits. You'll need it to change settings or let a blocked site through.
+setup-pin-again-lead = To make sure it's right.
+setup-change-age = Change who uses this computer
+setup-pin-mismatch = The PINs don't match. Try again.
+setup-pin-label = Parent PIN
+setup-pin-again-label = Parent PIN again
+setup-pin-not-saved = That PIN couldn't be saved. Try another.
+
+## Family page
+
+family-title = Family settings
+family-enter-pin = Enter the parent PIN.
+family-pin-label = Parent PIN
+family-who = Who uses this computer
+family-age-confirm = This resets the social site and kinds of site switches. Continue?
+family-continue = Continue
+family-social = Social sites
+family-social-lead = Turn on only the sites this computer may use.
+family-kinds = Kinds of sites
+family-kinds-lead = Turn on only the kinds of site this computer may use.
+family-dns = Network filter (DNS)
+family-dns-clean-line = Blocks pornography, and makes searches safe, at the network level. Recommended.
+family-dns-cloudflare-line = Blocks pornography and known malware at the network level.
+family-dns-off = Off
+family-dns-off-line = Uses this computer's usual network settings. Brisk's own list still applies.
+family-dns-footnote = A change of network filter applies the next time Brisk starts.
+family-lists = Brisk's harmful-site lists
+family-lists-switch = Block sites on Brisk's lists of harmful sites
+family-ads = Ads and trackers
+family-ads-switch = Block ads and trackers
+family-ads-allowed = Sites where ads are allowed
+family-ads-placeholder = Add a site, like news.example
+family-allowed = Always allowed
+family-allowed-placeholder = Add a site, like school.example
+family-blocked = Always blocked
+family-blocked-placeholder = Add a site, like games.example
+family-remove = Remove
+family-remove-site = Remove { $site }
+family-none = None
+family-add = Add
+family-change-pin = Change PIN
+family-new-pin-line = Enter a new PIN of 4 to 6 digits.
+family-new-pin-label = New PIN
+family-pin-changed = PIN changed.
+family-stats = Blocked pages, last 7 days
+family-about = About these settings
+family-set-up = Settings set up: { $date }
+family-list-updated = List updated: { $date }
+family-list-not-yet = List updated: not yet
+family-limits = What Brisk can't do: it only protects browsing inside Brisk. A child who uses another browser bypasses it; pairing it with Microsoft Family Safety (which can restrict a child's Windows account to approved apps) closes that gap. Some harmful content on social media, image hosts and brand-new sites can get past domain filtering. Lists of child sexual abuse sites are given only to vetted organisations, so Brisk can't include one; its pornography list and the family network filter cover these sites. A child who deletes Brisk's data folder resets the family settings: the filter comes back at its strictest, but the next person to open Brisk sets the PIN. The family page shows the date settings were last reset, so a parent notices.
+family-data-note = Deleting Brisk's data folder resets these settings and deletes notes, reminders and drawings.
+
+## Side panel: notes
+
+panel-title = Side panel
+panel-notes = Notes
+panel-reminders = Reminders
+notes-too-long = This note is too long. Notes can have up to 20,000 characters.
+notes-this-page = This page
+notes-all = All notes
+notes-box-label = Note
+notes-new = New note
+notes-search = Search notes
+notes-export-md = Export as .md
+notes-export-txt = Export as .txt
+notes-deleted = Note deleted.
+notes-empty-page = No notes on this page yet.
+notes-this-site = This site
+notes-unattached = Not tied to a page
+notes-placeholder-page = Write a note about this page
+notes-placeholder = Write a note
+notes-no-match = No notes match.
+notes-none = No notes yet.
+
+## Side panel: reminders
+
+reminders-due = Missed or due
+reminders-upcoming = Upcoming
+reminders-done-heading = Done
+reminders-title-label = Remind me to
+reminders-when = When
+reminders-link-page = Link this page
+reminders-add = Add reminder
+reminders-pick-time = Pick a date and time.
+reminders-not-done = Not done
+reminders-mark-done = Done
+reminders-none = No reminders coming up.
+
+## Drawings
+
+draw-title = Drawings
+draw-new = New drawing
+draw-open = Open { $name }
+draw-edited = Edited { $date }
+draw-name-label = Drawing name
+draw-delete-confirm = Delete “{ $name }”? This can't be undone.
+draw-rename = Rename
+draw-empty = No drawings yet. Start one with New drawing.
+draw-default-name = Drawing { $date }
+draw-too-big = This drawing is too big to save (over 64 MB). Remove some pictures.
+draw-save-failed = Couldn't save. Your last changes may be lost.
+draw-saved = Saved
+draw-empty-export = Draw something first.
+draw-export-failed = Couldn't export.
+draw-export-png = Export PNG
+draw-export-svg = Export SVG
+draw-done = Done
+
+## PDF tools: start and toolbar
+
+pdf-title = PDF tools
+pdf-dismiss = Dismiss
+pdf-lead = Edit, sign, merge and split PDFs. Your files stay on this computer.
+pdf-open = Open PDF
+pdf-open-line = Edit pages, add text, fill in forms and sign.
+pdf-merge = Merge PDFs
+pdf-merge-line = Join several PDFs into one, in the order you pick them.
+pdf-images = Images to PDF
+pdf-images-line = Turn photos or scans into one PDF, a page each.
+pdf-has-password = This PDF has a password. Copies you save keep it.
+pdf-rotate-left = Rotate left
+pdf-rotate-left-title = Turn the selected pages left
+pdf-rotate-right = Rotate right
+pdf-rotate-right-title = Turn the selected pages right
+pdf-delete-title = Delete the selected pages
+pdf-add = Add PDFs
+pdf-add-title = Add pages from other PDFs at the end
+pdf-split = Split
+pdf-to-images = To images
+pdf-to-images-title = Save every page as a picture in Downloads
+pdf-numbers = Page numbers
+pdf-watermark = Watermark
+pdf-protect = Protect
+pdf-compress = Compress
+pdf-compress-title = Save a smaller copy in Downloads
+pdf-save-as = Save as…
+pdf-save-title = Save a copy in Downloads
+pdf-close = Close
+pdf-close-unsaved = Close without saving?
+pdf-pages-label = Pages
+pdf-selected = { $count } selected
+pdf-select-hint = Click pages to select them
+pdf-password-wrong = That password didn't work. Try again.
+pdf-password-label = Password
+pdf-password-line = Type its password to open it. Brisk keeps the password on every copy you save.
+pdf-password-open = Open
+pdf-locked-title = { $name } is locked
+pdf-saved-as = Saved as { $fileName }.
+pdf-saved-images = Saved the pictures in Downloads, in the folder { $folder }.
+pdf-saved-files = Saved { $count } files to Downloads: { $names }.
+pdf-saved-one = Saved to Downloads as { $fileName }.
+pdf-compressed = Compressed from { $before } to { $after }. Saved to Downloads as { $fileName }.
+pdf-not-smaller = This PDF can't get any smaller, so the copy in Downloads ({ $fileName }) is the same.
+pdf-size-bytes = { $size } bytes
+pdf-size-kb = { $size } KB
+pdf-size-mb = { NUMBER($size, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
+
+## PDF tools: forms
+
+pdf-split-title = Split into separate PDFs
+pdf-split-pages = Pages for each file
+pdf-split-hint = Leave it empty to save every page as its own file. The files go to Downloads.
+pdf-numbers-title = Add page numbers
+pdf-numbers-submit = Add numbers
+pdf-numbers-start = Start at
+pdf-numbers-where = Where
+pdf-pos-bottom-center = Bottom, centre
+pdf-pos-bottom-right = Bottom, right
+pdf-pos-top-right = Top, right
+pdf-numbers-skip = Skip the first page (a cover)
+pdf-numbers-bad = Type a whole number to start from.
+pdf-watermark-title = Add a watermark
+pdf-watermark-submit = Add watermark
+pdf-watermark-text = Text
+pdf-watermark-strength = Strength
+pdf-strength-light = Light
+pdf-strength-medium = Medium
+pdf-strength-strong = Strong
+pdf-watermark-placeholder = DRAFT
+pdf-watermark-empty = Type the watermark text.
+pdf-protect-title = Protect with a password
+pdf-protect-submit = Save protected copy
+pdf-protect-again = Type it again
+pdf-protect-hint = A protected copy goes to Downloads. Nobody can open it without this password, and Brisk can't recover a forgotten one.
+pdf-protect-empty = Type a password.
+pdf-protect-mismatch = The two passwords are different.
+
+## PDF tools: page editor and grid
+
+pdf-tool-text = Text
+pdf-tool-image = Image
+pdf-tool-highlight = Highlight
+pdf-tool-draw = Draw
+pdf-tool-sign = Sign
+pdf-tool-fields = Form fields
+pdf-color-black = Black
+pdf-color-blue = Blue
+pdf-color-red = Red
+pdf-all-pages = All pages
+pdf-prev = Previous page
+pdf-next = Next page
+pdf-tools-label = Editing tools
+pdf-colour = Colour
+pdf-text-size = Text size
+pdf-text-to-add = Text to add
+pdf-size-pt = { $size } pt
+pdf-choose-picture = Choose a picture
+pdf-page-of = Page { $page } of { $count }
+pdf-hint-place-sign = Click where the signature goes.
+pdf-hint-place-picture = Click where the picture goes.
+pdf-hint-text = Click where the text starts, type, then press Enter.
+pdf-hint-image = Choose a picture, then click where it goes.
+pdf-hint-highlight = Drag across what you want to highlight.
+pdf-hint-draw = Draw on the page with the mouse or a pen.
+pdf-hint-sign = Draw, type or pick your signature.
+pdf-hint-fields = Fill in the fields on the right. Each change applies at once.
+pdf-bad-picture = That picture couldn't be used. Use a PNG, JPEG or WebP picture of up to 20 MB.
+pdf-no-fields = This PDF has no form fields to fill in.
+pdf-sign-draw = Draw
+pdf-sign-type = Type
+pdf-sign-pick = Pick a picture
+pdf-sign-pad = Signature pad
+pdf-sign-clear = Clear
+pdf-sign-placeholder = Type your name
+pdf-sign-name = Your name
+pdf-sign-use = Use signature
+pdf-page-n = Page { $page }
+pdf-page-title = Click to select. Drag to move. Alt+Left or Alt+Right moves the selected pages.
+pdf-edit-page = Edit page { $page }

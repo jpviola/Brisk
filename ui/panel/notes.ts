@@ -1,10 +1,10 @@
 import type { Note, PageRef, RustMessage, UiMessage } from "../shared/protocol";
+import { formatDate, t } from "../shared/l10n";
 
 export const MAX_NOTE_CHARS = 20_000;
 const AUTOSAVE_MS = 600;
 const UNDO_MS = 8_000;
 const SEARCH_MS = 200;
-const TOO_LONG = "This note is too long. Notes can have up to 20,000 characters.";
 
 const URL_RE = /https?:\/\/[^\s<>"']+/g;
 const TRAILING = /[.,;:!?)\]]+$/;
@@ -38,7 +38,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
   return e;
 }
 
-const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+/** When a note changed, in the page's language; a date is data to the pseudo check. */
+const when = (ms: number) => {
+  const time = el("time", "", formatDate(ms, { dateStyle: "medium", timeStyle: "short" }));
+  time.setAttribute("data-l10n-data", "");
+  return time;
+};
 
 let keyCounter = 0;
 const newKey = () => `n${Date.now().toString(36)}-${++keyCounter}`;
@@ -54,20 +59,20 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
   let deletedId: number | null = null;
 
   const switcher = el("div", "switcher");
-  const pageButton = el("button", "page-notes", "This page");
-  const allButton = el("button", "all-notes", "All notes");
+  const pageButton = el("button", "page-notes", t("notes-this-page"));
+  const allButton = el("button", "all-notes", t("notes-all"));
   pageButton.type = allButton.type = "button";
   switcher.append(pageButton, allButton);
 
   const pageView = el("div", "page-view");
   const box = el("textarea", "new-note");
   box.rows = 4;
-  box.setAttribute("aria-label", "Note");
+  box.setAttribute("aria-label", t("notes-box-label"));
   const boxRow = el("div", "box-row");
-  const newButton = el("button", "new", "New note");
+  const newButton = el("button", "new", t("notes-new"));
   newButton.type = "button";
   boxRow.append(newButton);
-  const error = el("p", "note-error", TOO_LONG);
+  const error = el("p", "note-error", t("notes-too-long"));
   error.hidden = true;
   error.setAttribute("role", "alert");
   const lists = el("div", "lists");
@@ -77,12 +82,12 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
   allView.hidden = true;
   const search = el("input", "search");
   search.type = "search";
-  search.placeholder = "Search notes";
-  search.setAttribute("aria-label", "Search notes");
+  search.placeholder = t("notes-search");
+  search.setAttribute("aria-label", search.placeholder);
   const results = el("div", "results");
   const exportRow = el("div", "export-row");
-  const exportMd = el("button", "export-md", "Export as .md");
-  const exportTxt = el("button", "export-txt", "Export as .txt");
+  const exportMd = el("button", "export-md", t("notes-export-md"));
+  const exportTxt = el("button", "export-txt", t("notes-export-txt"));
   exportMd.type = exportTxt.type = "button";
   const exportStatus = el("p", "export-status");
   exportStatus.setAttribute("aria-live", "polite");
@@ -91,9 +96,9 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
 
   const undo = el("div", "undo");
   undo.hidden = true;
-  const undoButton = el("button", "", "Undo");
+  const undoButton = el("button", "", t("common-undo"));
   undoButton.type = "button";
-  undo.append(el("span", "", "Note deleted."), undoButton);
+  undo.append(el("span", "", t("notes-deleted")), undoButton);
 
   root.replaceChildren(switcher, pageView, allView, undo);
 
@@ -162,10 +167,12 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
     const li = el("li", "note");
     li.dataset.id = String(n.id);
     const text = el("div", "note-text");
+    text.setAttribute("data-l10n-data", "");
     text.append(linkified(n.text, send));
     const meta = el("div", "note-meta");
     if (showPage && n.pageUrl) {
       const a = el("a", "page-link", n.pageTitle || n.pageUrl);
+      a.setAttribute("data-l10n-data", "");
       a.href = n.pageUrl;
       a.addEventListener("click", (e) => {
         e.preventDefault();
@@ -174,8 +181,8 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
       meta.append(a, " · ");
     }
     meta.append(when(n.updatedMs));
-    const editButton = el("button", "edit", "Edit");
-    const deleteButton = el("button", "delete", "Delete");
+    const editButton = el("button", "edit", t("common-edit"));
+    const deleteButton = el("button", "delete", t("common-delete"));
     editButton.type = deleteButton.type = "button";
     editButton.addEventListener("click", () => edit(n));
     deleteButton.addEventListener("click", () => remove(n.id));
@@ -184,12 +191,13 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
     return li;
   };
 
-  const section = (title: string, notes: Note[], showPage: boolean) => {
-    if (title !== "This page" && notes.length === 0) return [];
+  /** A titled list; "This page" says when it is empty, the others are left out. */
+  const section = (titleId: string, notes: Note[], showPage: boolean) => {
+    if (titleId !== "notes-this-page" && notes.length === 0) return [];
     const ul = el("ul", "note-list");
     ul.append(...notes.map((n) => item(n, showPage)));
-    if (notes.length === 0) ul.append(el("li", "empty", "No notes on this page yet."));
-    return [el("h2", "", title), ul];
+    if (notes.length === 0) ul.append(el("li", "empty", t("notes-empty-page")));
+    return [el("h2", "", t(titleId)), ul];
   };
 
   const showView = (view: "page" | "all") => {
@@ -222,11 +230,11 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
           resetDraft();
         }
         page = msg.page;
-        box.placeholder = page ? "Write a note about this page" : "Write a note";
+        box.placeholder = t(page ? "notes-placeholder-page" : "notes-placeholder");
         lists.replaceChildren(
           ...(page
-            ? [...section("This page", msg.thisPage, false), ...section("This site", msg.thisSite, true)]
-            : section("Not tied to a page", msg.unattached, false)),
+            ? [...section("notes-this-page", msg.thisPage, false), ...section("notes-this-site", msg.thisSite, true)]
+            : section("notes-unattached", msg.unattached, false)),
         );
         break;
       }
@@ -238,12 +246,12 @@ export function setupNotes(root: HTMLElement, send: (m: UiMessage) => void) {
       case "noteResults":
         if (msg.text !== search.value) break;
         results.replaceChildren(
-          msg.items.length ? el("ul", "note-list") : el("p", "empty", msg.text ? "No notes match." : "No notes yet."),
+          msg.items.length ? el("ul", "note-list") : el("p", "empty", t(msg.text ? "notes-no-match" : "notes-none")),
         );
         results.firstElementChild!.append(...msg.items.map((n) => item(n, true)));
         break;
       case "exported":
-        exportStatus.textContent = `Saved to Downloads as ${msg.fileName}`;
+        exportStatus.textContent = t("saved-to-downloads", { fileName: msg.fileName });
         break;
     }
   };

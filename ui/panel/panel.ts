@@ -1,8 +1,9 @@
 import type { PanelTool, RustMessage, UiMessage } from "../shared/protocol";
 import { setupNotes } from "./notes";
 import { setupReminders } from "./reminders";
+import { t } from "../shared/l10n";
 
-const TITLES: Record<PanelTool, string> = { notes: "Notes", reminders: "Reminders" };
+const TITLES: Record<PanelTool, string> = { notes: "panel-notes", reminders: "panel-reminders" };
 
 /** The host shown under the page title; internal pages (brisk://) show none. */
 function siteOf(url: string | null): string {
@@ -22,14 +23,16 @@ export function setupPanel(root: HTMLElement, send: (m: UiMessage) => void) {
   const h1 = document.createElement("h1");
   const pageTitle = document.createElement("p");
   pageTitle.className = "page-title";
+  pageTitle.setAttribute("data-l10n-data", "");
   const pageSite = document.createElement("p");
   pageSite.className = "page-site";
+  pageSite.setAttribute("data-l10n-data", "");
   header.append(h1, pageTitle, pageSite);
 
   const section = (tool: PanelTool) => {
     const s = document.createElement("section");
     s.dataset.tool = tool;
-    s.setAttribute("aria-label", TITLES[tool]);
+    s.setAttribute("aria-label", t(TITLES[tool]));
     s.hidden = true;
     return s;
   };
@@ -44,7 +47,7 @@ export function setupPanel(root: HTMLElement, send: (m: UiMessage) => void) {
     switch (msg.type) {
       case "panelState":
         for (const [tool, el] of Object.entries(tools) as [PanelTool, HTMLElement][]) el.hidden = tool !== msg.open;
-        h1.textContent = msg.open ? TITLES[msg.open] : "";
+        h1.textContent = msg.open ? t(TITLES[msg.open]) : "";
         break;
       case "activePage":
         pageTitle.textContent = msg.title || msg.url || "";
