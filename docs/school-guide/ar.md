@@ -15,7 +15,10 @@ Brisk متصفح ويب يحجب مواقع البالغين والمواقع ا
 
 لتلقّي التحديثات عبر apt، أضف مصدر Brisk مرة واحدة على كل حاسوب:
 
-    <تُضاف حلقة المفاتيح وسطر المصدر هنا عند افتتاح مستودع apt الخاص بـ Brisk>
+    wget https://jpviola.github.io/Brisk/brisk-archive-keyring.gpg
+    sudo install -m 0644 brisk-archive-keyring.gpg /usr/share/keyrings/
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://jpviola.github.io/Brisk stable main" \
+      | sudo tee /etc/apt/sources.list.d/brisk.list
 
 بعد ذلك، يحدّث الأمر `sudo apt update && sudo apt upgrade` متصفح Brisk مع بقية النظام.
 

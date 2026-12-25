@@ -15,7 +15,10 @@ Brisk는 64비트 PC의 Ubuntu 22.04와 24.04, Debian 12, Linux Mint 21과 22에
 
 apt로 업데이트를 받으려면 각 컴퓨터에 Brisk 소스를 한 번 추가하세요:
 
-    <Brisk의 apt 저장소가 열리면 키링과 소스 줄이 여기에 추가됩니다>
+    wget https://jpviola.github.io/Brisk/brisk-archive-keyring.gpg
+    sudo install -m 0644 brisk-archive-keyring.gpg /usr/share/keyrings/
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://jpviola.github.io/Brisk stable main" \
+      | sudo tee /etc/apt/sources.list.d/brisk.list
 
 그 뒤로는 `sudo apt update && sudo apt upgrade`가 Brisk를 시스템의 나머지와 함께 업데이트합니다.
 

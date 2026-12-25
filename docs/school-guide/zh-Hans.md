@@ -14,7 +14,10 @@ Brisk 可在 64 位电脑上的 Ubuntu 22.04 和 24.04、Debian 12 以及 Linux 
 
 要通过 apt 获取更新，请在每台电脑上添加一次 Brisk 的软件源：
 
-    <Brisk 的 apt 软件仓库开放后，密钥环和软件源行会添加在这里>
+    wget https://jpviola.github.io/Brisk/brisk-archive-keyring.gpg
+    sudo install -m 0644 brisk-archive-keyring.gpg /usr/share/keyrings/
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://jpviola.github.io/Brisk stable main" \
+      | sudo tee /etc/apt/sources.list.d/brisk.list
 
 之后，`sudo apt update && sudo apt upgrade` 会把 Brisk 和系统其他部分一起更新。
 

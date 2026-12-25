@@ -17,7 +17,10 @@ bits.
 
 Para receber atualizações pelo apt, adicione uma vez a fonte do Brisk em cada computador:
 
-    <o chaveiro e a linha da fonte entram aqui quando o repositório apt do Brisk abrir>
+    wget https://jpviola.github.io/Brisk/brisk-archive-keyring.gpg
+    sudo install -m 0644 brisk-archive-keyring.gpg /usr/share/keyrings/
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://jpviola.github.io/Brisk stable main" \
+      | sudo tee /etc/apt/sources.list.d/brisk.list
 
 Depois disso, `sudo apt update && sudo apt upgrade` atualiza o Brisk junto com o resto do
 sistema.
