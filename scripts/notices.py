@@ -2,6 +2,7 @@
 
 Usage (from the repo root, with CEF_PATH set as for cargo):
     python scripts/notices.py [--pdfium C:/brisk-build/pdfium] [--out THIRD-PARTY-NOTICES.txt]
+    python3 scripts/notices.py --target x86_64-unknown-linux-gnu --pdfium ~/.local/share/pdfium --out FILE
 
 It reads the Rust crates linked into brisk.exe from `cargo metadata`, the npm
 packages bundled into the interface from `npm ls --omit=dev`, and the licence
@@ -18,7 +19,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGET = "x86_64-pc-windows-msvc"
+WINDOWS_TARGET = "x86_64-pc-windows-msvc"
+LINUX_TARGET = "x86_64-unknown-linux-gnu"
+TARGET = WINDOWS_TARGET  # set from --target in main()
 LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$", re.I)
 
 CEF_LICENSE = """\
@@ -199,7 +202,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pdfium", default="C:/brisk-build/pdfium")
     ap.add_argument("--out", default=str(ROOT / "THIRD-PARTY-NOTICES.txt"))
+    ap.add_argument("--target", default=WINDOWS_TARGET, choices=[WINDOWS_TARGET, LINUX_TARGET])
     args = ap.parse_args()
+    global TARGET
+    TARGET = args.target
+    linux = TARGET == LINUX_TARGET
+    # The Linux package ships the app as brisk and PDFium as libpdfium.so, and no Inno Setup.
+    exe, pdfium_lib = ("brisk", "libpdfium.so") if linux else ("brisk.exe", "pdfium.dll")
 
     rust = rust_packages()
     npm = npm_packages()
@@ -218,16 +227,17 @@ def main():
            "Contents: 1. Chromium Embedded Framework and Chromium  2. PDFium",
            "3. The HaGeZi blocklist  4. Fonts  5. Interface libraries (npm)  6. Rust crates",
            "7. Open blocklists and the Brisk blocked-sites list",
-           "8. EasyList, EasyPrivacy and EasyList Spanish",
-           "9. Inno Setup Simplified Chinese messages"]
+           "8. EasyList, EasyPrivacy and EasyList Spanish"]
+    if not linux:
+        out.append("9. Inno Setup Simplified Chinese messages")
 
     out.append(section("1. Chromium Embedded Framework (CEF) and Chromium"))
     out.append("Brisk is built on CEF (https://bitbucket.org/chromiumembedded/cef), BSD-3-Clause:\n")
     out.append(CEF_LICENSE)
     out.append("\nChromium and the libraries it includes are listed with their licences in "
-               "CREDITS.html, next to brisk.exe.\n")
+               f"CREDITS.html, next to {exe}.\n")
 
-    out.append(section("2. PDFium (the PDF tools' engine, pdfium.dll)"))
+    out.append(section(f"2. PDFium (the PDF tools' engine, {pdfium_lib})"))
     out.append("PDFium, chromium/8218 build from https://github.com/bblanchon/pdfium-binaries.\n"
                "PDFium itself is BSD-3-Clause; the libraries it includes follow.\n")
     for name, text in pdfium_texts:
@@ -236,7 +246,7 @@ def main():
     out.append(section("3. The HaGeZi NSFW blocklist"))
     out.append("blocklist-snapshot.txt is the HaGeZi NSFW DNS blocklist "
                "(https://github.com/hagezi/dns-blocklists), GPL-3.0. It ships unmodified as a "
-               "separate data file; see blocklist-NOTICE.txt next to brisk.exe.\n")
+               f"separate data file; see blocklist-NOTICE.txt next to {exe}.\n")
 
     out.append(section("4. Fonts"))
     out.append("Allo (the interface font): SIL Open Font License 1.1; its full text is in "
@@ -250,7 +260,7 @@ def main():
     out.append(package_list(npm) + "\n")
     out.append(texts_block(npm))
 
-    out.append(section("6. Rust crates linked into brisk.exe"))
+    out.append(section(f"6. Rust crates linked into {exe}"))
     out.append(package_list(rust) + "\n")
     out.append(texts_block(rust))
 
@@ -260,8 +270,9 @@ def main():
     out.append(section("8. EasyList, EasyPrivacy and EasyList Spanish"))
     out.append((ROOT / "crates/brisk/assets/lists/shield/NOTICE.txt").read_text(encoding="utf-8"))
 
-    out.append(section("9. Inno Setup Simplified Chinese messages"))
-    out.append((ROOT / "installer/ChineseSimplified-NOTICE.txt").read_text(encoding="utf-8"))
+    if not linux:
+        out.append(section("9. Inno Setup Simplified Chinese messages"))
+        out.append((ROOT / "installer/ChineseSimplified-NOTICE.txt").read_text(encoding="utf-8"))
 
     Path(args.out).write_text("\n".join(out).rstrip() + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote {args.out}: {len(rust)} Rust crates, {len(npm)} npm packages, "

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "purge" ]; then
+    # dpkg removes the profile as a conffile on purge; this also clears its leftovers.
+    rm -f /etc/apparmor.d/brisk /etc/apparmor.d/brisk.dpkg-old /etc/apparmor.d/brisk.dpkg-dist
+    # /etc/brisk/school.json is the school's own file, never the package's: it stays, and
+    # so does /etc/brisk while it holds it.
+fi
+
+exit 0

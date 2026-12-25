@@ -1,0 +1,23 @@
+Package: brisk
+Version: @VERSION@
+Architecture: amd64
+Maintainer: jpviola <jpviola@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: @DEPENDS@
+Recommends: fonts-noto-core, fonts-noto-cjk, fonts-dejavu-core, fonts-wqy-microhei
+Provides: www-browser
+Section: web
+Priority: optional
+Homepage: https://github.com/jpviola/Brisk
+Description: web browser for families and school computer rooms
+ Brisk is a web browser built on Chromium that blocks adult and harmful
+ sites, ads and trackers, and keeps time limits and a history that stays on
+ the computer.
+ .
+ In a school computer room, IT puts one settings file at
+ /etc/brisk/school.json: it sets the students' age group, the sites always
+ allowed or blocked, and a teacher PIN. With that PIN a teacher can let one
+ blocked site through on one computer until midnight. Students can't change
+ the room's settings.
+ .
+ The school guide is in /usr/share/doc/brisk/school-guide/ in 14 languages.

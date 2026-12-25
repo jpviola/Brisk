@@ -1,0 +1,7 @@
+# Brisk ships as a self-contained third-party browser in /opt/brisk, like other Chromium-based
+# browsers outside the Debian archive: the app, CEF and PDFium stay together in one folder.
+brisk: dir-or-file-in-opt
+# libcef.so (Chromium) and libpdfium.so are prebuilt and carry their own copies of these
+# libraries (freetype, lcms2, libjpeg, openjpeg, tiff, jsoncpp, srtp), listed in
+# /opt/brisk/CREDITS.html and THIRD-PARTY-NOTICES.txt.
+brisk: embedded-library

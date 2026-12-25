@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Brisk
+GenericName=Web Browser
+GenericName[es]=Navegador web
+GenericName[pt]=Navegador web
+GenericName[fr]=Navigateur web
+GenericName[de]=Webbrowser
+GenericName[it]=Browser web
+Comment=Browse the web with family and school filters
+Comment[es]=Navega por la web con filtros para familias y escuelas
+Comment[pt]=Navegue na web com filtros para famílias e escolas
+Comment[fr]=Naviguez sur le web avec des filtres pour les familles et les écoles
+Comment[de]=Im Web surfen mit Filtern für Familien und Schulen
+Comment[it]=Naviga sul web con filtri per famiglie e scuole
+Exec=/usr/bin/brisk %U
+Icon=brisk
+Terminal=false
+StartupNotify=true
+StartupWMClass=Brisk
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/brisk-app;

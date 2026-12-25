@@ -1,0 +1,29 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Brisk
+Upstream-Contact: https://github.com/jpviola/Brisk/issues
+Source: https://github.com/jpviola/Brisk
+Comment: Brisk ships third-party parts that keep their own licences: the Chromium
+ Embedded Framework and Chromium (/opt/brisk/libcef.so and its files; see
+ /opt/brisk/CREDITS.html), PDFium (/opt/brisk/libpdfium.so), the HaGeZi NSFW
+ blocklist (/opt/brisk/blocklist-snapshot.txt, GPL-3.0; see
+ /opt/brisk/blocklist-NOTICE.txt), and the Rust crates, interface libraries, fonts and
+ lists built into /opt/brisk/brisk. All are listed with their licence texts in
+ /opt/brisk/THIRD-PARTY-NOTICES.txt.
+
+Files: *
+Copyright: 2026 The Brisk authors
+License: GPL-3.0+
+
+License: GPL-3.0+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".
