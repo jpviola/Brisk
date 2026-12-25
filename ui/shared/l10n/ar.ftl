@@ -16,6 +16,7 @@ rust-reminder-not-saved = تعذّر حفظ التذكير. حاول مرة أخ
 rust-toast-reminder = تذكير
 rust-toast-open = فتح
 rust-toast-dismiss = إغلاق
+rust-sandbox-missing = لا يمكن تشغيل Brisk: عزل الصفحات (sandbox) غير متاح على هذا الكمبيوتر.
 
 ## Shell (Rust): kinds of site on the Family page
 

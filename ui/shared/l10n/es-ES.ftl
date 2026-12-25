@@ -79,3 +79,4 @@ school-file-pin = PIN del centro (de 8 a 12 dígitos):
 school-file-pin-mismatch = Los dos PIN no coinciden. No se ha escrito nada.
 school-file-pin-invalid = Un PIN de centro tiene de 8 a 12 dígitos. No se ha escrito nada.
 school-file-written = Se ha escrito { $path }. Cópialo a /etc/brisk/school.json en cada ordenador.
+rust-sandbox-missing = Brisk no puede iniciarse: el aislamiento de páginas (sandbox) no está disponible en este ordenador.

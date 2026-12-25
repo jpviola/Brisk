@@ -12,6 +12,7 @@ rust-reminder-empty = Escreva aquilo de que se quer lembrar.
 rust-reminder-not-found = Esse lembrete foi eliminado.
 rust-reminder-not-saved = Não foi possível guardar o lembrete. Tente novamente.
 rust-toast-dismiss = Ignorar
+rust-sandbox-missing = O Brisk não consegue arrancar: o isolamento de páginas (sandbox) não está disponível neste computador.
 
 ## Shell (Rust): kinds of site on the Family page
 

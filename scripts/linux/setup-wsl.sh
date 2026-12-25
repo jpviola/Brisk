@@ -7,11 +7,13 @@ BRANCH=${2:-}
 CEF_TAG="cef-v158.1.1+158.0.7"
 NODE_VERSION="20.18.1"
 
-# Build tools, CEF's runtime libraries, and a virtual display for headless runs.
+# Build tools, CEF's runtime libraries, a virtual display for headless runs, and the fonts
+# PDF text uses (brisk-pdf edit.rs: Noto, DejaVu).
 sudo apt-get update -q
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq \
   build-essential pkg-config cmake ninja-build git curl rsync ca-certificates \
-  libgtk-3-dev libnss3 libxss1 libasound2 libdbus-1-dev xvfb dbus-x11
+  libgtk-3-dev libnss3 libxss1 libasound2 libdbus-1-dev xvfb dbus-x11 \
+  fonts-noto-core fonts-wqy-microhei fonts-dejavu-core
 
 # Node 20 (Ubuntu 22.04's own is too old for Vite): the official build, in ~/.local/node.
 if ! "$HOME/.local/node/bin/node" --version 2>/dev/null | grep -q '^v2'; then

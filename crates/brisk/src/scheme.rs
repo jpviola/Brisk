@@ -22,7 +22,9 @@ pub fn register_scheme(registrar: &mut SchemeRegistrar) {
     let options = [SchemeOptions::STANDARD, SchemeOptions::SECURE, SchemeOptions::CORS_ENABLED, SchemeOptions::FETCH_ENABLED]
         .iter()
         .fold(0, |acc, opt| acc | opt.get_raw());
-    registrar.add_custom_scheme(Some(&CefString::from(SCHEME)), options);
+    // The options' integer type differs between CEF's Windows (i32) and Linux (u32) bindings.
+    #[allow(clippy::unnecessary_cast)]
+    registrar.add_custom_scheme(Some(&CefString::from(SCHEME)), options as _);
 }
 
 /// Installs the handler factory. Call in the browser process after `initialize`.

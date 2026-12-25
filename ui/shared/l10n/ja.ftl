@@ -16,6 +16,7 @@ rust-reminder-not-saved = リマインダーを保存できませんでした。
 rust-toast-reminder = リマインダー
 rust-toast-open = 開く
 rust-toast-dismiss = 閉じる
+rust-sandbox-missing = Brisk を起動できません：このコンピューターではページのサンドボックスを使用できません。
 
 ## Shell (Rust): kinds of site on the Family page
 

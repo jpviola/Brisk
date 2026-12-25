@@ -25,7 +25,23 @@ const BUSY_AFTER_MS: i64 = 300;
 /// PDF to images: pictures at this resolution.
 const IMAGE_DPI: u32 = 150;
 /// Debug builds fall back to the PDFium that scripts/dev-env.ps1 fetched.
+#[cfg(windows)]
 const DEBUG_DLL: &str = "C:/brisk-build/pdfium/bin/pdfium.dll";
+/// PDFium's library file beside the browser.
+#[cfg(windows)]
+const LIB_NAME: &str = "pdfium.dll";
+#[cfg(not(windows))]
+const LIB_NAME: &str = "libpdfium.so";
+
+/// The development PDFium: on Linux the one scripts/linux/dev-env.sh points at.
+#[cfg(windows)]
+fn debug_lib() -> PathBuf {
+    PathBuf::from(DEBUG_DLL)
+}
+#[cfg(not(windows))]
+fn debug_lib() -> PathBuf {
+    std::env::var_os("PDFIUM_DYNAMIC_LIB_PATH").map_or_else(|| PathBuf::from(LIB_NAME), PathBuf::from)
+}
 
 /// The Open dialogs' file-type lines, named in the interface language.
 fn pdf_filter() -> String {
@@ -118,14 +134,15 @@ fn file_name(path: &Path) -> String {
 
 static ENGINE: OnceLock<Result<Arc<PdfEngine>, String>> = OnceLock::new();
 
-/// pdfium.dll next to brisk.exe; debug builds fall back to the development copy.
+/// pdfium.dll (libpdfium.so on Linux) next to brisk.exe; debug builds fall back to the
+/// development copy.
 fn dll_path() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("pdfium.dll")));
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(LIB_NAME)));
     match beside {
         Some(path) if path.exists() => path,
-        _ if cfg!(debug_assertions) => PathBuf::from(DEBUG_DLL),
+        _ if cfg!(debug_assertions) => debug_lib(),
         Some(path) => path,
-        None => PathBuf::from("pdfium.dll"),
+        None => PathBuf::from(LIB_NAME),
     }
 }
 

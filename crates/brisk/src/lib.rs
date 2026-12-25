@@ -1,6 +1,7 @@
 //! Brisk browser: CEF wiring. Sandboxed Windows builds start here: CEF's
 //! bootstrap.exe (renamed brisk.exe) loads brisk.dll and calls RunWinMain for
-//! every process (browser, renderer, GPU, ...).
+//! every process (browser, renderer, GPU, ...). On Linux the `brisk` binary calls
+//! `linux_main` (crate::linux) for every process.
 
 mod api;
 mod app;
@@ -11,12 +12,18 @@ mod controller;
 mod draw_api;
 mod family_runtime;
 mod handlers;
+#[cfg(windows)]
 mod identity;
 mod keyfile;
 mod kind_lists;
 mod l10n_runtime;
+mod linux;
 mod media;
 mod net;
+#[cfg(windows)]
+mod notify;
+#[cfg(target_os = "linux")]
+#[path = "notify_linux.rs"]
 mod notify;
 mod panel;
 mod pdf_bridge;
@@ -25,6 +32,7 @@ mod scheme;
 mod shield_runtime;
 mod trust_runtime;
 mod ui_task;
+#[cfg(windows)]
 mod update_install;
 mod update_key;
 mod updater;
@@ -32,9 +40,11 @@ mod window;
 
 use brisk_core::settings::Settings as BriskSettings;
 use cef::*;
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+
+#[cfg(target_os = "linux")]
+pub use linux::main as linux_main;
 
 /// When this process entered RunWinMain (for startup timing).
 pub(crate) static START: OnceLock<std::time::Instant> = OnceLock::new();
@@ -42,7 +52,8 @@ pub(crate) static START: OnceLock<std::time::Instant> = OnceLock::new();
 /// Settings loaded at startup (the controller takes them over in Task 8).
 pub(crate) static SETTINGS: OnceLock<BriskSettings> = OnceLock::new();
 
-/// `%LOCALAPPDATA%\Brisk`, or `Data` beside brisk.exe in a portable copy.
+/// `%LOCALAPPDATA%\Brisk` (`~/.local/share/Brisk` on Linux), or `Data` beside brisk.exe in
+/// a portable copy.
 pub(crate) fn data_dir() -> PathBuf {
     let local = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Brisk");
     match portable::exe_dir() {
@@ -52,13 +63,22 @@ pub(crate) fn data_dir() -> PathBuf {
 }
 
 /// Appends a line to C:/brisk-build/brisk.log (development log; the bootstrap exe has no console).
+#[cfg(windows)]
 pub(crate) fn log(msg: &str) {
+    use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("C:/brisk-build/brisk.log") {
         let _ = writeln!(f, "[{}] {msg}", std::process::id());
     }
 }
 
+/// Appends a line to `<data>/brisk.log`, kept under 1 MB (crate::linux::append_capped).
+#[cfg(not(windows))]
+pub(crate) fn log(msg: &str) {
+    linux::append_capped(&data_dir().join("brisk.log"), &format!("[{}] {msg}", std::process::id()));
+}
+
 /// Called by CEF's bootstrap.exe for every process.
+#[cfg(windows)]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn RunWinMain(
     instance: sys::HINSTANCE,
@@ -67,9 +87,14 @@ unsafe extern "C" fn RunWinMain(
     sandbox_info: *mut u8,
 ) -> i32 {
     let _ = START.set(std::time::Instant::now());
+    run_browser(args::Args::from(MainArgs { instance }), sandbox_info)
+}
+
+/// Runs a CEF process with Brisk's app: a subprocess returns at once; the browser process
+/// sets up the data folder, the language and CEF, then runs the message loop until it closes.
+pub(crate) fn run_browser(args: args::Args, sandbox_info: *mut u8) -> i32 {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
 
-    let args = args::Args::from(MainArgs { instance });
     let Some(cmd_line) = args.as_cmd_line() else { return 1 };
     let is_browser = cmd_line.has_switch(Some(&CefString::from("type"))) != 1;
 

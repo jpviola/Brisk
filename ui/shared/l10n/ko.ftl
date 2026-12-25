@@ -16,6 +16,7 @@ rust-reminder-not-saved = 알림을 저장하지 못했습니다. 다시 시도�
 rust-toast-reminder = 알림
 rust-toast-open = 열기
 rust-toast-dismiss = 닫기
+rust-sandbox-missing = Brisk를 시작할 수 없습니다: 이 컴퓨터에서는 페이지 샌드박스를 사용할 수 없습니다.
 
 ## Shell (Rust): kinds of site on the Family page
 

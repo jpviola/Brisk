@@ -5,10 +5,11 @@ version.workspace = true
 license.workspace = true
 
 # With the sandbox on Windows, CEF's bootstrap.exe (renamed brisk.exe) loads
-# brisk.dll and calls its exported RunWinMain. The bin target only exists for
-# non-sandbox builds.
+# brisk.dll and calls its exported RunWinMain. On Linux the bin target is Brisk:
+# it links the library as an rlib and calls linux_main (Cargo has no per-target
+# crate-type, so both are built everywhere; Windows still runs only brisk.dll).
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "brisk"
@@ -33,6 +34,8 @@ serde_json = "1"
 dirs = "6"
 url = "2"
 ureq = "3"
+
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 # Reminder toasts, the Start menu shortcut and the brisk-app: protocol (docs/cef-notes.md section 3).
 windows = { version = "0.62", features = [
@@ -44,6 +47,15 @@ windows = { version = "0.62", features = [
   "Win32_Globalization",
 ] }
 windows-core = "0.62"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Reminders and the "no sandbox" notice (crate::notify on Linux, crate::linux).
+notify-rust = { version = "4", default-features = false, features = ["d"] }
+# The school file tool reads PINs without echoing them (brisk --make-school-file).
+rpassword = "7"
+libc = "0.2"
+# The school file's PIN salt.
+rand = "0.9"
 
 [dev-dependencies]
 tempfile = "3"

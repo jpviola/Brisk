@@ -16,6 +16,7 @@ rust-reminder-not-saved = Non è stato possibile salvare il promemoria. Riprova.
 rust-toast-reminder = Promemoria
 rust-toast-open = Apri
 rust-toast-dismiss = Ignora
+rust-sandbox-missing = Brisk non può avviarsi: l'isolamento delle pagine (sandbox) non è disponibile su questo computer.
 
 ## Shell (Rust): kinds of site on the Family page
 

@@ -16,6 +16,7 @@ rust-reminder-not-saved = Le rappel n'a pas pu être enregistré. Réessayez.
 rust-toast-reminder = Rappel
 rust-toast-open = Ouvrir
 rust-toast-dismiss = Ignorer
+rust-sandbox-missing = Brisk ne peut pas démarrer : l'isolement des pages (sandbox) n'est pas disponible sur cet ordinateur.
 
 ## Shell (Rust): kinds of site on the Family page
 

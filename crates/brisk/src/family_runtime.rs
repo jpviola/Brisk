@@ -4,7 +4,7 @@
 
 use brisk_core::family::ages::{AgeGroup, CategoryLists};
 use brisk_core::family::blocklist::{accept_update, update_due};
-use brisk_core::family::config::{seal, unseal, FamilyConfig, Protector};
+use brisk_core::family::config::{seal, unseal, FamilyConfig};
 use brisk_core::family::matcher::{DomainSet, Filter};
 use brisk_core::family::pin::{hash_pin, new_salt, valid_pin, verify_pin};
 use brisk_core::family::school::{self, SchoolPolicy};
@@ -70,15 +70,30 @@ pub fn read_room(path: &Path) -> RoomRead {
 struct SaveAs {
     room: Room,
     home: Arc<FamilyConfig>,
+    /// Where the Linux key file lives (`platform_protector`).
+    data_dir: PathBuf,
 }
 
 impl SaveAs {
     fn seal(&self, running: &FamilyConfig) -> Vec<u8> {
+        let protector = platform_protector(&self.data_dir);
         match self.room {
-            Room::Home => seal(running, &DpapiProtector),
-            Room::Managed | Room::Unreadable => seal(&school::persisted(&self.home, running), &DpapiProtector),
+            Room::Home => seal(running, &protector),
+            Room::Managed | Room::Unreadable => seal(&school::persisted(&self.home, running), &protector),
         }
     }
+}
+
+/// How the family settings are sealed: DPAPI on Windows; on Linux a key file in the data
+/// folder (crate::keyfile).
+#[cfg(windows)]
+pub fn platform_protector(_data_dir: &Path) -> DpapiProtector {
+    DpapiProtector
+}
+
+#[cfg(not(windows))]
+pub fn platform_protector(data_dir: &Path) -> crate::keyfile::KeyFileProtector {
+    crate::keyfile::KeyFileProtector { path: data_dir.join("key") }
 }
 
 /// Why first-run setup was refused.
@@ -91,6 +106,7 @@ pub enum SetupError {
 }
 
 /// DPAPI, current-user scope, with a fixed Brisk entropy value.
+#[cfg(windows)]
 pub struct DpapiProtector;
 
 #[cfg(windows)]
@@ -139,7 +155,7 @@ mod dpapi {
 }
 
 #[cfg(windows)]
-impl Protector for DpapiProtector {
+impl brisk_core::family::config::Protector for DpapiProtector {
     fn protect(&self, data: &[u8]) -> Vec<u8> {
         // An empty result can't be unprotected, so a failure here reads back as
         // "tampered" and the strictest defaults apply.
@@ -189,10 +205,10 @@ impl FamilyRuntime {
     pub fn load_with(data_dir: &Path, now_ms: u64, snapshot: &str, categories: CategoryLists, room: RoomRead) -> FamilyRuntime {
         let path = data_dir.join("family.json");
         let home = match std::fs::read(&path) {
-            Ok(bytes) => unseal(&bytes, &DpapiProtector, now_ms),
+            Ok(bytes) => unseal(&bytes, &platform_protector(data_dir), now_ms),
             // No file yet: a first run, not tampering.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => FamilyConfig::default(),
-            Err(_) => unseal(&[], &DpapiProtector, now_ms),
+            Err(_) => unseal(&[], &platform_protector(data_dir), now_ms),
         };
         let (config, room) = match &room {
             RoomRead::Absent => {
@@ -224,7 +240,7 @@ impl FamilyRuntime {
             filter: Arc::new(RwLock::new(filter)),
             tokens: HashMap::new(),
             categories,
-            save_as: SaveAs { room, home: Arc::new(home) },
+            save_as: SaveAs { room, home: Arc::new(home), data_dir: data_dir.to_path_buf() },
         };
         if !path.exists() {
             rt.save();
@@ -679,6 +695,7 @@ pub fn with_runtime<T>(f: impl FnOnce(&mut FamilyRuntime) -> T) -> Option<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
     use brisk_core::family::config::Protector;
     use brisk_core::family::ages::AgeGroup;
     use brisk_core::family::pin::hash_pin;
@@ -753,11 +770,11 @@ mod tests {
     }
 
     fn seal_home(dir: &Path, cfg: &FamilyConfig) {
-        std::fs::write(dir.join("family.json"), seal(cfg, &DpapiProtector)).unwrap();
+        std::fs::write(dir.join("family.json"), seal(cfg, &platform_protector(dir))).unwrap();
     }
 
     fn saved(dir: &Path) -> FamilyConfig {
-        unseal(&std::fs::read(dir.join("family.json")).unwrap(), &DpapiProtector, 0)
+        unseal(&std::fs::read(dir.join("family.json")).unwrap(), &platform_protector(dir), 0)
     }
 
     #[test]

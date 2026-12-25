@@ -16,6 +16,7 @@ rust-reminder-not-saved = The reminder couldn't be saved. Try again.
 rust-toast-reminder = Reminder
 rust-toast-open = Open
 rust-toast-dismiss = Dismiss
+rust-sandbox-missing = Brisk can't start: the page sandbox isn't available on this computer.
 
 ## Shell (Rust): kinds of site on the Family page
 

@@ -5,8 +5,8 @@
 //! damaged or missing key makes the sealed settings unreadable, and unreadable settings fall
 //! back to the strictest defaults (family::config::unseal).
 
-// Linux only from Task 6 on; its tests run everywhere.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// Used on Linux (family_runtime::platform_protector); its tests run everywhere.
+#![cfg_attr(windows, allow(dead_code))]
 
 use brisk_core::family::config::Protector;
 use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, OsRng};

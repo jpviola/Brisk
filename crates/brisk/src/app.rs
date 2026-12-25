@@ -52,6 +52,7 @@ wrap_browser_process_handler! {
             crate::family_runtime::start(&crate::data_dir());
             scheme::register_factory();
             // Before the window, so the taskbar groups it under Brisk's shortcut.
+            #[cfg(windows)]
             crate::identity::set_app_id();
             match std::env::current_exe() {
                 Ok(exe) => crate::notify::start(exe),

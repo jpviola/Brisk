@@ -7,14 +7,23 @@ use std::sync::{LazyLock, OnceLock, RwLock};
 static WINDOWS_LOCALE: OnceLock<String> = OnceLock::new();
 static CATALOG: LazyLock<RwLock<Catalog>> = LazyLock::new(|| RwLock::new(Catalog::new(Lang::En)));
 
-/// The Windows user's locale name, such as `es-AR`; `""` when Windows doesn't say.
+/// The Windows user's locale name, such as `es-AR`; `""` when Windows doesn't say. On Linux,
+/// the system locale from `LC_ALL`, `LC_MESSAGES` and `LANG` (`brisk_core::l10n::locale_from_env`).
 pub fn windows_locale() -> String {
     WINDOWS_LOCALE
         .get_or_init(|| {
-            let mut buf = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH
-            // SAFETY: the buffer is valid for its whole length.
-            let n = unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buf) };
-            if n <= 1 { String::new() } else { String::from_utf16_lossy(&buf[..n as usize - 1]) }
+            #[cfg(windows)]
+            {
+                let mut buf = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH
+                // SAFETY: the buffer is valid for its whole length.
+                let n = unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buf) };
+                if n <= 1 { String::new() } else { String::from_utf16_lossy(&buf[..n as usize - 1]) }
+            }
+            #[cfg(not(windows))]
+            {
+                let var = |k: &str| std::env::var(k).ok();
+                brisk_core::l10n::locale_from_env(var("LC_ALL").as_deref(), var("LC_MESSAGES").as_deref(), var("LANG").as_deref())
+            }
         })
         .clone()
 }

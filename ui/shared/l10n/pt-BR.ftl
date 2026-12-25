@@ -16,6 +16,7 @@ rust-reminder-not-saved = Não foi possível salvar o lembrete. Tente de novo.
 rust-toast-reminder = Lembrete
 rust-toast-open = Abrir
 rust-toast-dismiss = Dispensar
+rust-sandbox-missing = O Brisk não pode iniciar: o isolamento de páginas (sandbox) não está disponível neste computador.
 
 ## Shell (Rust): kinds of site on the Family page
 

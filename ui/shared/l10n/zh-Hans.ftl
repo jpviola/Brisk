@@ -16,6 +16,7 @@ rust-reminder-not-saved = 无法保存提醒。请重试。
 rust-toast-reminder = 提醒
 rust-toast-open = 打开
 rust-toast-dismiss = 关闭
+rust-sandbox-missing = Brisk 无法启动：此电脑上没有可用的网页沙盒。
 
 ## Shell (Rust): kinds of site on the Family page
 

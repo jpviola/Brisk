@@ -8,6 +8,7 @@ use crate::updater::PORTABLE_BUILD;
 /// The marker file beside brisk.exe.
 const MARKER: &str = "portable";
 /// Inno Setup's uninstaller: present only in an installed copy.
+#[cfg_attr(not(windows), allow(dead_code))]
 const UNINSTALLER: &str = "unins000.exe";
 
 /// `exe_dir\Data` for a portable build with the marker beside it; otherwise `local`.
@@ -39,6 +40,7 @@ pub fn setup_url() -> &'static str {
 }
 
 /// Installed by the installer (it made the all-users Start menu entry).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn installed(exe_dir: &Path) -> bool {
     exe_dir.join(UNINSTALLER).is_file()
 }

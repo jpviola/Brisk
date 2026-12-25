@@ -16,6 +16,7 @@ rust-reminder-not-saved = Die Erinnerung konnte nicht gespeichert werden. Versuc
 rust-toast-reminder = Erinnerung
 rust-toast-open = Öffnen
 rust-toast-dismiss = Ausblenden
+rust-sandbox-missing = Brisk kann nicht starten: Die Sandbox für Webseiten ist auf diesem Computer nicht verfügbar.
 
 ## Shell (Rust): kinds of site on the Family page
 
