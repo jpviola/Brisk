@@ -45,6 +45,7 @@ New-Item -ItemType Directory -Force $dist, $tmp | Out-Null
 # 3. The release bundle (its approval gates still apply).
 Invoke-Step 'bundle' { pwsh -NoProfile -File (Join-Path $root 'scripts/bundle.ps1') }
 . (Join-Path $PSScriptRoot 'dev-env.ps1') 2>$null
+. (Join-Path $PSScriptRoot 'release-env.ps1')
 
 # 4. The installer.
 $ico = Join-Path $tmp 'brisk.ico'
@@ -58,7 +59,7 @@ $setup = Join-Path $dist "Brisk-Setup-$version.exe"
 # 5. The portable copy: the same bundle with a brisk.dll built with the portable feature.
 Push-Location $root
 try {
-    # Under cargo's own target folder (C:/brisk-build/target, from .cargo/config.toml): inside the
+    # Under cargo's own target folder (C:/brisk-build/rel, from release-env.ps1): inside the
     # repo the path gets too long for CEF's C++ build (C1083).
     $portableTarget = Join-Path ((cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory) 'portable'
     # A release build, like bundle.ps1's: draft languages hidden.
@@ -77,6 +78,7 @@ Copy-Item (Join-Path $root 'installer/README-portable.txt') $stage
 $readmes = @(python -I (Join-Path $root 'scripts/l10n_review.py') --readmes)
 if ($LASTEXITCODE) { throw "l10n_review.py --readmes failed (exit $LASTEXITCODE)" }
 foreach ($readme in $readmes) { Copy-Item (Join-Path $root $readme) $stage }
+Invoke-Step 'personal paths (portable)' { python -I (Join-Path $root 'scripts/check_private_paths.py') $stage }
 $zip = Join-Path $dist "Brisk-Portable-$version.zip"
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 Remove-Item -Recurse -Force $tmp

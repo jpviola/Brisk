@@ -31,6 +31,7 @@ if ($LASTEXITCODE) {
 Invoke-Step 'language status' { python -I (Join-Path $root 'scripts/l10n_review.py') --write-status }
 
 . (Join-Path $PSScriptRoot 'dev-env.ps1') 2>$null
+. (Join-Path $PSScriptRoot 'release-env.ps1')
 $env:BRISK_RELEASE = '1'
 $env:VITE_BRISK_RELEASE = '1'
 try {
@@ -63,4 +64,7 @@ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $out 'lists
 Copy-Item -Force $env:PDFIUM_DYNAMIC_LIB_PATH $out
 # The licences of every bundled part (bundle-cef-app already copies Chromium's CREDITS.html).
 Copy-Item -Force (Join-Path $root 'THIRD-PARTY-NOTICES.txt') $out
+# The debug symbols: nobody running Brisk needs them, and they name this computer's folders.
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $out 'brisk.pdb')
+Invoke-Step 'personal paths' { python -I (Join-Path $root 'scripts/check_private_paths.py') $out }
 Write-Output "Bundle ready: $out/brisk.exe"
