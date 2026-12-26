@@ -187,6 +187,8 @@ pub enum FamilyChange {
 pub enum AllowFor {
     Hour,
     Always,
+    /// In a school room: until the next local midnight (the only choice there).
+    Today,
 }
 
 /// What the family page shows: the settings without the PIN hash.

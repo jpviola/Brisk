@@ -68,3 +68,28 @@ test("no shield item on brisk pages or when off", () => {
   expect(m.find("Site not working? Allow ads here…")).toBeUndefined();
   expect(m.find("Family settings")).toBeDefined();
 });
+
+describe("on Linux and in rooms", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.os;
+    delete document.documentElement.dataset.room;
+  });
+
+  test("linux_menu_follows_system_and_has_no_shortcut", () => {
+    document.documentElement.dataset.os = "linux";
+    const m = shieldMenu();
+    expect(m.find("Add Brisk to the desktop")).toBeUndefined();
+    const follow = m.menu.querySelector<HTMLButtonElement>('[data-lang="windows"]')!;
+    expect(follow.textContent).toBe("Follow the system language");
+    follow.click();
+    expect(m.sent).toEqual([{ type: "setLanguage", lang: null }]);
+  });
+
+  test("room_menu_has_no_allow_ads", () => {
+    document.documentElement.dataset.room = "managed";
+    const m = shieldMenu();
+    m.ctl.setTab({ url: "https://elpais.com/", shield: "on" });
+    expect(m.find("Site not working? Allow ads here…")).toBeUndefined();
+    expect(m.find("Family settings")).toBeDefined();
+  });
+});

@@ -513,3 +513,38 @@ Checked without the screen:
 | The installer script compiles with every language define, and with none | exit 0 both times | exit 0 with `/DLangEs /DLangPtBR /DLangPtPT /DLangFr /DLangDe /DLangIt /DLangAr /DLangHe /DLangZhHans /DLangJa /DLangKo` (2.10 MB, no warnings) and with no defines (2.06 MB), with a stand-in bundle | Pass |
 | UI bundle size (`ui/dist/assets` total) | recorded | 9,285,757 bytes before this batch, 9,413,033 after (+127 KB) | Recorded |
 | Warm start to the top bar's `ready`, dev build (no release flag) on an optimised portable copy in a scratch folder (deleted afterwards), each start with a fresh data folder | within 535–593 ms (the Spanish batch's range) | Quiet machine: 635, 538, 560, 557, 633, 647 ms (middle value about 596). While tests ran alongside: 713 (first start after the build), 574, 734, 909. The time to load the family list, which this batch doesn't change, moved with it (164–219 ms quiet, up to 352 busy). Only the chosen language's catalogue is parsed at start; the five new ones add about 130 KB of text to one script file | Above the range on half the quiet starts: noted, not blocking |
+
+## Linux, schools (2026-12-24)
+
+For the owner to check by eye on a Linux desktop: Ubuntu 24.04 is the main case, then Ubuntu
+22.04 or Debian 12 if there's time. Install the package with
+`sudo apt install ./brisk_VERSION_amd64.deb`. The room file is made with
+`brisk --make-school-file school.json` and copied to `/etc/brisk/school.json`.
+
+| Check | Expected | Result |
+|---|---|---|
+| No room file, first start | The first-run setup runs (age group, parent PIN), as on Windows | Not checked by eye yet |
+| With a room file, first start | No setup; Brisk opens straight to the start page | Not checked by eye yet |
+| With a room file: the Family page | Read-only, with the note that the school set it up; no change, PIN change or "allow ads" works | Not checked by eye yet |
+| With a room file: a blocked site | The block page says "Ask a teacher" and offers only "Allow today"; the teacher's PIN (8 to 12 digits) opens the site | Not checked by eye yet |
+| The same site after closing and reopening Brisk, or after midnight | Blocked again | Not checked by eye yet |
+| An invalid room file (for example `{`) | The strictest settings (the child age group, no allowed sites) and no ask button on the block page | Not checked by eye yet |
+| A reminder due while Brisk is open | A desktop notification pops up | Not checked by eye yet |
+| A reminder that came due while Brisk was closed | Shows as missed when Brisk opens | Not checked by eye yet |
+| Chinese, Japanese and Korean pages, and a PDF with Chinese, Japanese or Korean text typed onto it | The characters show in Noto (or WenQuanYi on the PDF), with no blank boxes | Not checked by eye yet |
+| After the first real publish to `https://apt.briskbrowser.org`: the school guide's apt steps on a computer that never had Brisk, then `sudo apt update` again after the next release | Brisk installs; the next version shows at once, with no "Hash Sum mismatch" | Not checked by eye yet |
+| Arabic and Hebrew | Brisk's pages are mirrored, as on Windows | Not checked by eye yet |
+| Ubuntu 22.04 or Debian 12: reboot after installing, then `systemctl --failed` | No failed units (in particular not `apparmor.service`) | Not checked by eye yet |
+| The school guide's default-browser steps | Brisk becomes the default browser; links from other programs open in it | Not checked by eye yet |
+| `apt upgrade` from a test repository (`scripts/release-linux.sh` with a test key, served locally) | Brisk upgrades to the newer version | Not checked by eye yet |
+
+Checked without the screen:
+
+| Check | Expected | Measured | Result |
+|---|---|---|---|
+| Linux build and tests (Task 6), in WSL Ubuntu 22.04 | All pass | brisk 121, core 324, pdf 7+32 (after Task 9's and the final review's fixes) | Pass |
+| Linux clippy baseline | Recorded | 9 warnings, the same 9 as Windows | Recorded |
+| The `.deb` in clean containers (Task 7, `scripts/test-deb.sh`) | Installs; three starts reach "ui ready" with the right room line; the AppArmor profile is in `/etc/apparmor.d` only on AppArmor 4, and parses there; purge keeps `school.json` | Pass on ubuntu:22.04, ubuntu:24.04 and debian:12; first starts 5.1, 14.8 and 11.6 s cold, then about 0.3 s; 148 MB package, 425 MB installed. After the final review: profile absent on 22.04 and Debian 12, present and parsing on 24.04; first starts 5.0, 14.5 and 11.8 s | Pass |
+| Lintian on the `.deb` | No errors | 0 errors; warnings: elevated-privileges (chrome-sandbox) and no-manual-page | Pass |
+| The signed apt repository (Task 8, `scripts/test-apt.sh`, debian:12) | Install, upgrade, and refusing another key | Install 0.1.0, upgrade to 0.1.1; another key is refused both on a computer with the source (apt warns and keeps its old index) and on a new one (error) | Pass |
+| The sandbox on a real Ubuntu 24.04 kernel (Task 9, `scripts/linux/vm-checks.sh`, in a QEMU/KVM VM in WSL; kernel 6.8.0-155-generic, `apparmor_restrict_unprivileged_userns=1`) | With the profile: namespaces. Without it: the setuid helper. Without both: exit 3 and no window. After `dpkg-reconfigure brisk`: namespaces again | As expected on all four, each start under Xvfb. The log line is Brisk's own check before Chromium starts | Pass |

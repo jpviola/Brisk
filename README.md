@@ -1,7 +1,7 @@
 # Brisk
 
-A fast, minimal web browser for Windows 11, built on Chromium (CEF) with a Rust core and an
-HTML/CSS interface. Harmful sites are blocked by default: family DNS over HTTPS
+A fast, minimal web browser for Windows 11, and for school computer rooms on Linux, built on
+Chromium (CEF) with a Rust core and an HTML/CSS interface. Harmful sites are blocked by default: family DNS over HTTPS
 (CleanBrowsing Family), local lists of harmful sites (pornography, drug and weapons sales,
 terrorism, hate), forced SafeSearch and YouTube Restricted Mode, and blocked pop-ups.
 
@@ -32,7 +32,9 @@ Lite plan: [docs/superpowers/plans/2026-12-22-brisk-lite.md](docs/superpowers/pl
 Trust Layer design: [docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md](docs/superpowers/specs/2026-12-23-brisk-trust-layer-design.md) ·
 Trust Layer Phase 1 plan: [docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md](docs/superpowers/plans/2026-12-23-brisk-trust-layer-phase1.md) ·
 Installer design: [docs/superpowers/specs/2026-12-23-brisk-installer-updates-design.md](docs/superpowers/specs/2026-12-23-brisk-installer-updates-design.md) ·
-Installer plan: [docs/superpowers/plans/2026-12-23-brisk-installer-updates.md](docs/superpowers/plans/2026-12-23-brisk-installer-updates.md)
+Installer plan: [docs/superpowers/plans/2026-12-23-brisk-installer-updates.md](docs/superpowers/plans/2026-12-23-brisk-installer-updates.md) ·
+Linux design: [docs/superpowers/specs/2026-12-24-brisk-linux-schools-design.md](docs/superpowers/specs/2026-12-24-brisk-linux-schools-design.md) ·
+Linux plan: [docs/superpowers/plans/2026-12-24-brisk-linux-schools.md](docs/superpowers/plans/2026-12-24-brisk-linux-schools.md)
 
 ## Requirements
 
@@ -117,6 +119,69 @@ for updates.
    signature against the key built into Brisk. Everything lands in `release/v<version>/`.
 4. Publish with the `gh release create` command it prints. Installed copies see the release
    within a day.
+
+### Linux: the Debian package and apt (owner)
+
+Brisk for school computer rooms ships as a `.deb` for Ubuntu 22.04 and 24.04, Debian 12 and
+Linux Mint 21 and 22. It builds on Ubuntu 22.04 (in WSL: `scripts/linux/setup-wsl.sh` once).
+Installed copies don't check for updates themselves; apt updates them from Brisk's signed
+repository at `https://apt.briskbrowser.org`.
+
+- `scripts/package-deb.sh VERSION` builds `build/deb/brisk_<VERSION>_amd64.deb` (the same
+  approval gates as the Windows bundle; `--test` builds a test package that must not be
+  published). `scripts/test-deb.sh IMAGE` checks it in a clean container.
+- `scripts/release-linux.sh VERSION --key FINGERPRINT` adds it to the signed repository, and
+  `scripts/publish-linux.sh r2:brisk-apt` uploads that to Cloudflare R2 (your step). The
+  signing key, the domain and bucket, and IT's steps are in [packaging/apt/README.md](packaging/apt/README.md).
+- Schools follow the school guide in `docs/school-guide/` (installed in
+  `/usr/share/doc/brisk/school-guide/`).
+
+## Linux (school computer rooms)
+
+Brisk for Linux is built for school rooms first and ships as a `.deb`. The code is the same
+as on Windows; the Linux parts sit next to their Windows twins.
+
+**Targets.** Ubuntu 22.04 and 24.04, Debian 12, and Linux Mint 21 and 22, on 64-bit PCs
+(x86-64). It is built on Ubuntu 22.04, which on Windows means WSL.
+
+**The room file.** `/etc/brisk/school.json` turns a computer into a room computer. Make it
+with `brisk --make-school-file school.json` and copy it to each computer (the school guide in
+`docs/school-guide/` walks IT through it). It is JSON, version 1:
+
+- `ageGroup` (`child`, `teen` or `adult`) and `pin` (the teacher's 8 to 12 digit PIN, stored
+  as an Argon2id salt and hash) are required;
+- `allowed` and `blocked` site lists are optional;
+- `dns` is `cleanBrowsing` (the default) or `cloudflare`; it can't be turned off.
+
+With the file in place, setup is skipped, the Family page is read-only, and the block page
+says "Ask a teacher" and offers only "Allow today", which lasts until midnight or until Brisk
+closes. Students can't loosen anything by editing their own files. A file Brisk can't read or
+understand gives the strictest settings with no way to ask. Removing the file brings back the
+computer user's own home settings.
+
+**Building.** Run `scripts/linux/setup-wsl.sh` once in the Ubuntu 22.04 system (it installs
+the build tools, CEF and PDFium), then `source scripts/linux/dev-env.sh` before
+`cargo build` or `cargo test`. On Linux the `brisk` program is the browser itself.
+
+**The package.** `scripts/package-deb.sh VERSION` builds it (see the owner section above).
+It installs to `/opt/brisk`, with `brisk` on the path, a menu entry, and an offer to be the
+default browser that doesn't take over from one already set. Updates come from the signed apt
+repository; the `.deb` has no update checks or update bar.
+
+**The sandbox.** Brisk never runs without Chromium's sandbox. It uses user namespaces where it
+can, which on Ubuntu 24.04 needs the AppArmor profile the package loads, and falls back to the
+setuid `chrome-sandbox` helper. If neither works, Brisk doesn't start: it says why in a
+desktop notification, on the terminal and in its log
+(`~/.local/share/Brisk/brisk.log`), and exits with code 3. `scripts/linux/vm-checks.sh`
+checks all three cases on a real Ubuntu 24.04 kernel.
+
+**Limits.**
+
+- No Arm computers, and no AppImage for families yet.
+- Reminders pop up only while Brisk is open; one that came due while it was closed shows as
+  missed.
+- A teacher's "Allow today" and the PIN lockout are kept in memory only, on that computer.
+- Text typed onto a PDF uses the Noto, WenQuanYi or DejaVu fonts the package recommends.
 
 ## Updating Chromium
 

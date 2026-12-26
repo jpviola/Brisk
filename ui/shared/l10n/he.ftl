@@ -16,6 +16,7 @@ rust-reminder-not-saved = לא ניתן היה לשמור את התזכורת. �
 rust-toast-reminder = תזכורת
 rust-toast-open = פתיחה
 rust-toast-dismiss = סגירה
+rust-sandbox-missing = אי אפשר להפעיל את Brisk: בידוד הדפים (sandbox) לא זמין במחשב הזה.
 
 ## Shell (Rust): kinds of site on the Family page
 
@@ -42,7 +43,7 @@ rust-shortcut-description = דפדפן האינטרנט Brisk
 
 rust-pdf-missing-part = כלי ה-PDF לא יכולים לפעול כי חלק מ-Brisk חסר. התקנה מחדש של Brisk תפתור את זה.
 rust-pdf-went-wrong = משהו השתבש בקובץ ה-PDF הזה. כדאי לנסות שוב.
-rust-pdf-no-downloads = ב-Windows אין תיקיית הורדות, ולכן אין לאן לשמור.
+rust-pdf-no-downloads = במחשב הזה אין תיקיית הורדות, ולכן אין לאן לשמור.
 rust-pdf-merge-protected = { $name } מוגן. יש לפתוח אותו לבד קודם, ואז להוסיף אליו את שאר קובצי ה-PDF.
 rust-pdf-dialog-open = פתיחת קובץ PDF
 rust-pdf-dialog-add = הוספת קובצי PDF
@@ -123,6 +124,7 @@ menu-desktop = הוספת Brisk לשולחן העבודה
 menu-allow-ads = האתר לא עובד? אפשר לאשר כאן פרסומות…
 menu-ads-allowed = פרסומות מותרות כאן
 lang-follow-windows = לפי Windows
+lang-follow-system = לפי שפת המערכת
 lang-list-label = שפה
 
 ## Top bar: allow ads with a PIN
@@ -137,6 +139,8 @@ pin-label = PIN
 pin-ok = אישור
 pin-delete = מחיקת הספרה האחרונה
 pin-wrong = PIN שגוי
+pin-label-school = PIN של בית הספר
+pin-room-hint = 8 עד 12 ספרות
 pin-locked =
     { $minutes ->
         [one] יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה
@@ -231,6 +235,9 @@ blocked-allow-it = לאשר
 blocked-for-hour = לשעה אחת
 blocked-always = תמיד
 blocked-pin-label = PIN של מבוגר אחראי
+blocked-ask-teacher = לבקש ממורה
+blocked-lead-teacher = מורה יכול לאשר את האתר הזה עד חצות עם ה-PIN של בית הספר.
+blocked-allow-today = לאשר להיום
 
 ## Shared buttons
 
@@ -272,6 +279,7 @@ setup-pin-not-saved = לא ניתן היה לשמור את ה-PIN הזה. כדא
 family-title = הגדרות משפחה
 family-enter-pin = יש להזין את ה-PIN של המבוגר האחראי.
 family-pin-label = PIN של מבוגר אחראי
+family-enter-pin-school = יש להזין את ה-PIN של בית הספר.
 family-who = מי משתמש במחשב הזה
 family-age-confirm = הפעולה מאפסת את המתגים של הרשתות החברתיות ושל סוגי האתרים. להמשיך?
 family-continue = המשך
@@ -309,6 +317,9 @@ family-set-up = ההגדרות נקבעו: { $date }
 family-list-updated = הרשימה עודכנה: { $date }
 family-list-not-yet = הרשימה עודכנה: עדיין לא
 family-limits = מה Brisk לא יכול לעשות: הוא מגן רק על גלישה בתוך Brisk. ילד שמשתמש בדפדפן אחר עוקף אותו; שילוב עם Microsoft Family Safety (שיכול להגביל את חשבון ה-Windows של הילד לאפליקציות מאושרות) סוגר את הפער הזה. חלק מהתוכן המזיק ברשתות חברתיות, באתרי אחסון תמונות ובאתרים חדשים לגמרי עלול לעבור את הסינון לפי דומיין. רשימות של אתרי התעללות מינית בילדים ניתנות רק לארגונים שנבדקו, ולכן Brisk לא יכול לכלול רשימה כזו; רשימת הפורנוגרפיה שלו ומסנן הרשת המשפחתי מכסים את האתרים האלה. ילד שמוחק את תיקיית הנתונים של Brisk מאפס את הגדרות המשפחה: הסינון חוזר לרמה המחמירה ביותר, אבל מי שפותח את Brisk ראשון אחר כך קובע את ה-PIN. דף המשפחה מציג את התאריך שבו ההגדרות אופסו לאחרונה, כדי שמבוגר אחראי ישים לב.
+family-limits-linux = מה Brisk לא יכול לעשות: הוא מגן רק על גלישה בתוך Brisk. תלמיד שמשתמש בדפדפן אחר עוקף אותו, ולכן כדאי להסיר דפדפנים אחרים ולתת לכל תלמיד חשבון רגיל ולא חשבון מנהל.
+family-school-managed = ההגדרות של המחשב הזה מגיעות מבית הספר. כדי לשנות אותן יש לפנות לצוות המחשוב של בית הספר.
+family-school-unreadable = אי אפשר לקרוא את הגדרות בית הספר במחשב הזה, ולכן חלות ההגדרות המחמירות ביותר. יש לפנות לצוות המחשוב של בית הספר.
 family-data-note = מחיקת תיקיית הנתונים של Brisk מאפסת את ההגדרות האלה ומוחקת פתקים, תזכורות וציורים.
 
 ## Side panel: notes
@@ -498,3 +509,12 @@ pdf-sign-use = שימוש בחתימה
 pdf-page-n = עמוד { $page }
 pdf-page-title = לחיצה בוחרת. גרירה מזיזה. Alt+Left או Alt+Right מזיזים את העמודים שנבחרו.
 pdf-edit-page = עריכת עמוד { $page }
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = קבוצת גיל (יש להקליד child או teen או adult):
+school-file-pin = PIN של בית הספר (8 עד 12 ספרות):
+school-file-pin-again = שוב את אותו ה-PIN:
+school-file-pin-mismatch = שני קודי ה-PIN שונים. לא נכתב דבר.
+school-file-pin-invalid = ל-PIN של בית ספר יש 8 עד 12 ספרות. לא נכתב דבר.
+school-file-written = הקובץ { $path } נכתב. יש להעתיק אותו אל /etc/brisk/school.json בכל מחשב.
+school-file-cant-write = אי אפשר לכתוב את { $path }: { $error }

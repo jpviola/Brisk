@@ -187,7 +187,21 @@ fn script(locale: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The language Brisk follows when the user has not chosen one.
+/// The system locale on Linux, from `LC_ALL`, `LC_MESSAGES` and `LANG` (the first that is
+/// set and not empty), as a BCP 47 tag like Windows gives ("es_AR.UTF-8" → "es-AR"). The
+/// encoding and any `@modifier` are dropped; `C`, `POSIX` or nothing means "en-US".
+pub fn locale_from_env(lc_all: Option<&str>, lc_messages: Option<&str>, lang: Option<&str>) -> String {
+    let value = [lc_all, lc_messages, lang].into_iter().flatten().map(str::trim).find(|v| !v.is_empty()).unwrap_or("");
+    let tag = value.split(['.', '@']).next().unwrap_or("").replace('_', "-");
+    if tag.is_empty() || tag.eq_ignore_ascii_case("C") || tag.eq_ignore_ascii_case("POSIX") {
+        "en-US".to_string()
+    } else {
+        tag
+    }
+}
+
+/// The language Brisk follows when the user has not chosen one. `locale` is the Windows or
+/// system locale.
 pub fn lang_for_windows(locale: &str) -> Lang {
     lang_for_windows_in(locale, &selectable())
 }
@@ -240,7 +254,8 @@ pub fn chromium_locale(lang: Lang) -> &'static str {
 }
 
 /// The languages websites are asked for. With English chosen on a Windows in
-/// another language, websites are asked for the Windows language first.
+/// another language, websites are asked for the Windows language first. `windows_locale`
+/// is the Windows or system locale.
 pub fn accept_languages(lang: Lang, windows_locale: &str) -> String {
     let regional = |l: &str, default_region: &str| {
         let (wl, wr) = parts(windows_locale);
@@ -275,7 +290,7 @@ pub fn accept_languages(lang: Lang, windows_locale: &str) -> String {
     }
 }
 
-/// DuckDuckGo's region for the Windows locale.
+/// DuckDuckGo's region for the Windows or system locale.
 pub fn search_region(windows_locale: &str) -> &'static str {
     let (l, r) = parts(windows_locale);
     match (l.as_str(), r.as_str()) {
@@ -429,6 +444,27 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_from_env_cases() {
+        type Env<'a> = (Option<&'a str>, Option<&'a str>, Option<&'a str>);
+        let cases: &[(Env, &str)] = &[
+            ((None, None, Some("es_AR.UTF-8")), "es-AR"),
+            ((Some("pt_BR.UTF-8@euro"), None, Some("en_US")), "pt-BR"),
+            ((Some(""), Some("fr_CA"), None), "fr-CA"),
+            ((None, None, Some("C.UTF-8")), "en-US"),
+            ((None, None, Some("POSIX")), "en-US"),
+            ((None, None, Some("c")), "en-US"),
+            ((None, None, None), "en-US"),
+            ((None, None, Some("zh_TW.UTF-8")), "zh-TW"),
+            ((None, None, Some("sr_RS@latin")), "sr-RS"),
+        ];
+        for ((all, messages, lang), want) in cases {
+            assert_eq!(locale_from_env(*all, *messages, *lang), *want, "{all:?} {messages:?} {lang:?}");
+        }
+        assert_eq!(lang_for_windows(&locale_from_env(None, None, Some("zh_TW.UTF-8"))), Lang::En);
+        assert_eq!(lang_for_windows(&locale_from_env(None, None, Some("he_IL.UTF-8"))), Lang::He);
+    }
 
     #[test]
     fn windows_locale_maps_to_language() {

@@ -253,6 +253,18 @@ wrap_panel_delegate! {
     impl PanelDelegate {}
 }
 
+/// A string for a CEF struct that CEF fills in for us (an out-parameter). The binding writes
+/// back only strings it borrows, and drops owned ones (`CefString::from(&str)`) as empty, so
+/// this makes the string with CEF's own allocator and hands it over borrowed: CEF frees it
+/// with the struct.
+fn cef_owned_string(text: &str) -> CefString {
+    // SAFETY: a zeroed cef_string_utf16_t is CEF's empty string; the conversion fills it
+    // (allocating with CEF's allocator and setting its dtor) or leaves it empty.
+    let mut raw: sys::_cef_string_utf16_t = unsafe { std::mem::zeroed() };
+    unsafe { sys::cef_string_utf8_to_utf16(text.as_ptr().cast(), text.len(), &mut raw) };
+    CefString::from(raw)
+}
+
 wrap_window_delegate! {
     struct BriskWindowDelegate {
         ui: RefCell<Option<BrowserView>>,
@@ -267,6 +279,19 @@ wrap_window_delegate! {
     }
     impl PanelDelegate {}
     impl WindowDelegate {
+        /// Linux only (CEF never asks on Windows): the window class and Wayland app id that
+        /// match brisk.desktop's StartupWMClass, so the desktop shows Brisk's own icon.
+        fn linux_window_properties(
+            &self,
+            _window: Option<&mut Window>,
+            properties: Option<&mut LinuxWindowProperties>,
+        ) -> std::os::raw::c_int {
+            let Some(p) = properties else { return 0 };
+            p.wayland_app_id = cef_owned_string("brisk");
+            p.wm_class_name = cef_owned_string("brisk");
+            p.wm_class_class = cef_owned_string("Brisk");
+            1
+        }
         fn on_window_created(&self, window: Option<&mut Window>) {
             let Some(window) = window else { return };
             let Some(ui) = self.ui.borrow_mut().take() else { return };

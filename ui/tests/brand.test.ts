@@ -116,14 +116,18 @@ test("fonts_are_chosen_by_language_in_one_place", () => {
     selector: m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim(),
     body: m[2],
   }));
-  expect(blocks).toHaveLength(5);
+  expect(blocks).toHaveLength(6);
   expect(blocks[0].selector).toMatch(/:lang\(en\)/);
   expect(blocks[0].selector).toMatch(/:lang\(es\)/);
+  // Windows fonts first, then the Linux ones (Noto, DejaVu), then the generic fallback.
+  expect(blocks[0].body).toContain('--font-ui: "Allo", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;');
+  expect(blocks[0].body).toContain('--font-display: "Allo", "Segoe UI Variable Display", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;');
   const eastern: [string, string[]][] = [
-    [":root:lang(ar), :root:lang(he)", ['"Segoe UI"', "Tahoma"]],
-    [":root:lang(zh-Hans)", ['"Microsoft YaHei UI"', '"Microsoft YaHei"']],
-    [":root:lang(ja)", ['"Yu Gothic UI"', '"Meiryo UI"']],
-    [":root:lang(ko)", ['"Malgun Gothic"']],
+    [":root:lang(ar)", ['"Segoe UI"', "Tahoma", '"Noto Sans Arabic"']],
+    [":root:lang(he)", ['"Segoe UI"', "Tahoma", '"Noto Sans Hebrew"']],
+    [":root:lang(zh-Hans)", ['"Microsoft YaHei UI"', '"Microsoft YaHei"', '"Noto Sans CJK SC"']],
+    [":root:lang(ja)", ['"Yu Gothic UI"', '"Meiryo UI"', '"Noto Sans CJK JP"']],
+    [":root:lang(ko)", ['"Malgun Gothic"', '"Noto Sans CJK KR"']],
   ];
   eastern.forEach(([selector, fonts], i) => {
     const block = blocks[i + 1];

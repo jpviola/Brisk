@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use brisk_core::protocol::RustMessage;
 
+#[cfg(windows)]
 use crate::update_install::{self, InstallError};
 use brisk_core::update::{
     check_due, later_hides, release_page, verify_manifest, Manifest, Version, MANIFEST_URL, MAX_MANIFEST_BYTES, SIGNATURE_URL,
@@ -35,6 +36,10 @@ static SHOWN: AtomicBool = AtomicBool::new(false);
 /// From the updater thread: checks for a new version when a day has passed since the last
 /// successful check.
 pub fn check_if_due(data_dir: &Path) {
+    // On Linux apt updates Brisk: no checks and no bar.
+    if cfg!(target_os = "linux") {
+        return;
+    }
     check(data_dir, crate::update_key::UPDATE_PUBLIC_KEY, crate::controller::now_ms());
 }
 
@@ -152,8 +157,13 @@ pub fn release_page_url() -> Option<String> {
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|m| release_page(&m.version))
 }
 
+/// No installer on Linux (apt updates Brisk; the bar is never offered there).
+#[cfg(not(windows))]
+pub fn install() {}
+
 /// UI thread, **Update now**: downloads the offered installer on a thread of its own, checks
 /// it against the signed manifest, starts it and closes Brisk. Any failure shows the failure bar.
+#[cfg(windows)]
 pub fn install() {
     if PORTABLE_BUILD || INSTALLING.swap(true, Ordering::SeqCst) {
         return;
@@ -177,9 +187,12 @@ pub fn install() {
 }
 
 /// An install is under way (a second **Update now** does nothing).
+#[cfg(windows)]
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
+#[cfg(windows)]
 fn download_and_launch(asset: &brisk_core::update::Asset) -> Result<(), InstallError> {
     if !update_install::download_url_allowed(&asset.url) {
         return Err(InstallError::Network(format!("refused URL {}", asset.url)));
@@ -209,6 +222,7 @@ fn download_and_launch(asset: &brisk_core::update::Asset) -> Result<(), InstallE
 }
 
 /// The file name at the end of the release URL, e.g. `Brisk-Setup-0.2.0.exe`.
+#[cfg(windows)]
 fn installer_name(url: &str) -> String {
     let name = url.rsplit('/').next().unwrap_or("");
     if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && name.ends_with(".exe") {
@@ -218,6 +232,7 @@ fn installer_name(url: &str) -> String {
     }
 }
 
+#[cfg(windows)]
 fn send_from_thread(msg: RustMessage) {
     crate::ui_task::post_ui(0, move || {
         if let Some(c) = crate::controller::current() {
@@ -237,12 +252,7 @@ fn one_line(s: &str) -> String {
     cut
 }
 
-/// Today's local date, `YYYY-MM-DD`.
-fn local_today() -> String {
-    // SAFETY: GetLocalTime only fills in the returned struct.
-    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay)
-}
+use crate::clock::local_today;
 
 #[cfg(test)]
 mod tests {
@@ -258,6 +268,7 @@ mod tests {
         assert_eq!(one_line(&"x".repeat(140)), "x".repeat(140));
     }
 
+    #[cfg(windows)]
     #[test]
     fn installer_name_comes_from_the_url_when_plain() {
         assert_eq!(installer_name("https://github.com/jpviola/Brisk/releases/download/v0.2.0/Brisk-Setup-0.2.0.exe"), "Brisk-Setup-0.2.0.exe");

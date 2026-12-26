@@ -41,6 +41,17 @@ const TEXT_FONTS: &[&str] = &[
     "mmrtext.ttf",
     "javatext.ttf",
 ];
+/// Linux fonts tried for typed text (Debian and Ubuntu's Noto, WenQuanYi and DejaVu packages),
+/// kept if installed. All are TrueType: PDFium keeps typed text extractable only with TrueType
+/// outlines, so CJK uses WenQuanYi Micro Hei (Latin and CJK in one font, read at face 0 of its
+/// collection) rather than Noto CJK, whose outlines are CFF.
+const LINUX_TEXT_FONTS: &[&str] = &[
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -87,13 +98,59 @@ fn fonts_dir() -> PathBuf {
     PathBuf::from(windows).join("Fonts")
 }
 
+/// The fonts tried for typed text, in order: Windows' Fonts folder, or the installed Linux fonts.
+fn text_font_paths() -> Vec<PathBuf> {
+    if cfg!(target_os = "linux") {
+        LINUX_TEXT_FONTS.iter().map(PathBuf::from).filter(|p| p.exists()).collect()
+    } else {
+        TEXT_FONTS.iter().map(|name| fonts_dir().join(name)).collect()
+    }
+}
+
+/// `data` as one plain font: a collection (`.ttc`, as WenQuanYi Micro Hei ships on Linux) gives
+/// its first face, rebuilt with its own table directory, because PDFium loads font bytes as a
+/// single font. A plain font is returned as it is; a damaged collection gives `None`.
+fn first_face(data: &[u8]) -> Option<Vec<u8>> {
+    if !data.starts_with(b"ttcf") {
+        return Some(data.to_vec());
+    }
+    let u32_at = |at: usize| data.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    let u16_at = |at: usize| data.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
+    if u32_at(8)? == 0 {
+        return None;
+    }
+    let face = u32_at(12)? as usize;
+    let count = usize::from(u16_at(face + 4)?);
+    let header = data.get(face..face + 12)?;
+    let mut tables = Vec::with_capacity(count);
+    for i in 0..count {
+        let record = face + 12 + 16 * i;
+        let (tag, checksum) = (data.get(record..record + 4)?, u32_at(record + 4)?);
+        let (offset, len) = (u32_at(record + 8)? as usize, u32_at(record + 12)? as usize);
+        tables.push((tag, checksum, data.get(offset..offset.checked_add(len)?)?));
+    }
+    let mut out = header.to_vec();
+    let mut at = 12 + 16 * count;
+    for (tag, checksum, table) in &tables {
+        out.extend_from_slice(tag);
+        out.extend_from_slice(&checksum.to_be_bytes());
+        out.extend_from_slice(&u32::try_from(at).ok()?.to_be_bytes());
+        out.extend_from_slice(&u32::try_from(table.len()).ok()?.to_be_bytes());
+        at += table.len().next_multiple_of(4);
+    }
+    for (_, _, table) in &tables {
+        out.extend_from_slice(table);
+        out.resize(out.len().next_multiple_of(4), 0);
+    }
+    Some(out)
+}
+
 /// The first text font that has every character of `text`, else the one that has most.
 fn pick_font(text: &str) -> Option<(PathBuf, Vec<u8>)> {
     let wanted: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
     let mut best: Option<(usize, PathBuf, Vec<u8>)> = None;
-    for name in TEXT_FONTS {
-        let path = fonts_dir().join(name);
-        let Ok(data) = std::fs::read(&path) else { continue };
+    for path in text_font_paths() {
+        let Some(data) = std::fs::read(&path).ok().and_then(|d| first_face(&d)) else { continue };
         let Ok(face) = ttf_parser::Face::parse(&data, 0) else { continue };
         let covered = wanted.iter().filter(|&&c| face.glyph_index(c).is_some()).count();
         if covered == wanted.len() {
@@ -658,9 +715,88 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     fn segoe_ui_is_picked_for_latin_text() {
         let Some((path, _)) = pick_font("Hello, ñandú") else { return };
         assert!(path.ends_with("segoeui.ttf"));
+    }
+
+    #[test]
+    fn windows_font_paths_are_in_the_fonts_folder() {
+        if cfg!(target_os = "linux") {
+            return;
+        }
+        let paths = text_font_paths();
+        assert_eq!(paths.len(), TEXT_FONTS.len());
+        assert!(paths.iter().all(|p| p.starts_with(fonts_dir())));
+    }
+
+    /// A collection of one font with two tables, "abcd" (5 bytes) and "efgh" (4 bytes).
+    fn tiny_collection() -> Vec<u8> {
+        let mut c = Vec::new();
+        c.extend_from_slice(b"ttcf");
+        c.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+        c.extend_from_slice(&1u32.to_be_bytes()); // one font
+        c.extend_from_slice(&16u32.to_be_bytes()); // its offset table at 16
+        // Offset table: sfnt version, 2 tables, then searchRange etc. (unused here).
+        c.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+        c.extend_from_slice(&2u16.to_be_bytes());
+        c.extend_from_slice(&[0; 6]);
+        // Records (tag, checksum, offset, length): data at 60 and 68.
+        for (tag, offset, len) in [(b"abcd", 60u32, 5u32), (b"efgh", 68, 4)] {
+            c.extend_from_slice(tag);
+            c.extend_from_slice(&7u32.to_be_bytes());
+            c.extend_from_slice(&offset.to_be_bytes());
+            c.extend_from_slice(&len.to_be_bytes());
+        }
+        c.extend_from_slice(b"ABCDE\0\0\0EFGH");
+        c
+    }
+
+    #[test]
+    fn first_face_of_a_collection_becomes_a_plain_font() {
+        let font = first_face(&tiny_collection()).expect("a font");
+        assert_eq!(&font[0..4], &0x0001_0000u32.to_be_bytes(), "starts as a plain font");
+        assert_eq!(u16::from_be_bytes([font[4], font[5]]), 2);
+        let record = |i: usize| {
+            let r = &font[12 + 16 * i..12 + 16 * (i + 1)];
+            let offset = u32::from_be_bytes([r[8], r[9], r[10], r[11]]) as usize;
+            let len = u32::from_be_bytes([r[12], r[13], r[14], r[15]]) as usize;
+            (r[0..4].to_vec(), font[offset..offset + len].to_vec(), offset % 4)
+        };
+        assert_eq!(record(0), (b"abcd".to_vec(), b"ABCDE".to_vec(), 0));
+        assert_eq!(record(1), (b"efgh".to_vec(), b"EFGH".to_vec(), 0));
+        // A plain font is passed through; a damaged collection gives nothing.
+        assert_eq!(first_face(b"\0\x01\0\0rest").as_deref(), Some(&b"\0\x01\0\0rest"[..]));
+        assert_eq!(first_face(&tiny_collection()[..40]), None);
+    }
+
+    /// PDFium makes typed text extractable only from TrueType (glyf) outlines, not CFF ones.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_text_fonts_are_truetype_and_one_covers_latin_with_kanji() {
+        let paths = text_font_paths();
+        for p in &paths {
+            let data = std::fs::read(p).expect("readable");
+            let face = ttf_parser::Face::parse(&data, 0).expect("a font");
+            assert!(face.tables().glyf.is_some(), "{p:?} has no TrueType outlines");
+        }
+        // Mixed text ("ñandú 東京") is set in one font, so one must have both.
+        let mixed = paths.iter().any(|p| {
+            let data = std::fs::read(p).unwrap();
+            ttf_parser::Face::parse(&data, 0)
+                .is_ok_and(|f| f.glyph_index('ñ').is_some() && f.glyph_index('東').is_some())
+        });
+        assert!(mixed, "no installed text font has both Latin accents and kanji");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_font_paths_are_absolute_and_known() {
+        for p in text_font_paths() {
+            assert!(p.is_absolute() && p.exists(), "{p:?}");
+            assert!(LINUX_TEXT_FONTS.iter().any(|known| p == std::path::Path::new(known)), "{p:?}");
+        }
     }
 }

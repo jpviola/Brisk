@@ -16,6 +16,7 @@ rust-reminder-not-saved = リマインダーを保存できませんでした。
 rust-toast-reminder = リマインダー
 rust-toast-open = 開く
 rust-toast-dismiss = 閉じる
+rust-sandbox-missing = Brisk を起動できません：このコンピューターではページのサンドボックスを使用できません。
 
 ## Shell (Rust): kinds of site on the Family page
 
@@ -42,7 +43,7 @@ rust-shortcut-description = Brisk ウェブブラウザー
 
 rust-pdf-missing-part = Brisk の一部が見つからないため、PDF ツールを起動できません。Brisk を再インストールすると直ります。
 rust-pdf-went-wrong = この PDF で問題が発生しました。もう一度お試しください。
-rust-pdf-no-downloads = Windows に「ダウンロード」フォルダーがないため、保存できません。
+rust-pdf-no-downloads = このコンピューターに「ダウンロード」フォルダーがないため、保存できません。
 rust-pdf-merge-protected = { $name } は保護されています。まずこのファイルだけを開いてから、ほかの PDF を追加してください。
 rust-pdf-dialog-open = PDF を開く
 rust-pdf-dialog-add = PDF を追加
@@ -118,6 +119,7 @@ menu-desktop = Brisk をデスクトップに追加
 menu-allow-ads = サイトが正しく動きませんか？ここで広告を許可…
 menu-ads-allowed = ここでは広告が許可されています
 lang-follow-windows = Windows に合わせる
+lang-follow-system = システムの言語に合わせる
 lang-list-label = 言語
 
 ## Top bar: allow ads with a PIN
@@ -132,6 +134,8 @@ pin-label = PIN
 pin-ok = OK
 pin-delete = 最後の数字を削除
 pin-wrong = PIN が違います
+pin-label-school = 学校の PIN
+pin-room-hint = 8～12 桁の数字
 pin-locked = 試行回数が多すぎます。{ $minutes } 分後にもう一度お試しください
 
 ## Top bar: Lens
@@ -216,6 +220,9 @@ blocked-allow-it = 許可する
 blocked-for-hour = 1 時間
 blocked-always = 常に
 blocked-pin-label = 保護者の PIN
+blocked-ask-teacher = 先生に頼む
+blocked-lead-teacher = 先生は学校の PIN を使って、このサイトを今日の深夜 0 時まで許可できます。
+blocked-allow-today = 今日だけ許可する
 
 ## Shared buttons
 
@@ -257,6 +264,7 @@ setup-pin-not-saved = その PIN は保存できませんでした。別の PIN 
 family-title = ファミリー設定
 family-enter-pin = 保護者の PIN を入力してください。
 family-pin-label = 保護者の PIN
+family-enter-pin-school = 学校の PIN を入力してください。
 family-who = このコンピューターを使う人
 family-age-confirm = ソーシャルサイトとサイトの種類のスイッチがリセットされます。続けますか？
 family-continue = 続ける
@@ -294,6 +302,9 @@ family-set-up = 設定日：{ $date }
 family-list-updated = リスト更新日：{ $date }
 family-list-not-yet = リスト更新日：まだ更新されていません
 family-limits = Brisk にできないこと：Brisk が守れるのは Brisk 内での閲覧だけです。子どもが別のブラウザーを使えば回避できますが、Microsoft Family Safety（子どもの Windows アカウントで使えるアプリを承認済みのものに限定できます）と組み合わせれば、その抜け道をふさげます。ソーシャルメディアや画像共有サイト、できたばかりのサイトにある有害なコンテンツの一部は、ドメインによるフィルターをすり抜けることがあります。児童性的虐待サイトのリストは審査を受けた団体にしか提供されないため、Brisk には含められません。これらのサイトには、Brisk のポルノサイトリストとファミリー向けネットワークフィルターが対応しています。子どもが Brisk のデータフォルダーを削除すると、ファミリー設定はリセットされます。フィルターは最も厳しい状態に戻りますが、次に Brisk を開いた人が PIN を設定することになります。ファミリーページには設定が最後にリセットされた日付が表示されるので、保護者は気づくことができます。
+family-limits-linux = Brisk にできないこと：Brisk が守れるのは Brisk 内での閲覧だけです。生徒が別のブラウザーを使えば回避できるため、ほかのブラウザーを削除し、生徒一人ひとりに管理者ではない標準アカウントを用意してください。
+family-school-managed = このコンピューターの設定は学校が管理しています。変更するには学校の IT 担当者に依頼してください。
+family-school-unreadable = このコンピューターの学校の設定を読み込めないため、最も厳しい設定が適用されています。学校の IT 担当者に相談してください。
 family-data-note = Brisk のデータフォルダーを削除すると、これらの設定がリセットされ、メモ、リマインダー、描画も削除されます。
 
 ## Side panel: notes
@@ -473,3 +484,12 @@ pdf-sign-use = この署名を使う
 pdf-page-n = { $page } ページ
 pdf-page-title = クリックで選択、ドラッグで移動します。Alt+Left または Alt+Right で選択したページを移動します。
 pdf-edit-page = { $page } ページを編集
+
+# The school file tool (brisk --make-school-file, Linux)
+school-file-age = 年齢グループ（child、teen、adult のいずれかを入力）：
+school-file-pin = 学校の PIN（8～12 桁）：
+school-file-pin-again = 同じ PIN をもう一度：
+school-file-pin-mismatch = 2 つの PIN が一致しません。何も書き込んでいません。
+school-file-pin-invalid = 学校の PIN は 8～12 桁です。何も書き込んでいません。
+school-file-written = { $path } を書き込みました。各コンピューターの /etc/brisk/school.json にコピーしてください。
+school-file-cant-write = { $path } を書き込めません：{ $error }

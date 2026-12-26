@@ -48,3 +48,29 @@ test("submits entered pin", () => {
   el.dispatchEvent(new Event("submit", { cancelable: true }));
   expect(got).toEqual(["4321"]);
 });
+
+afterEach(() => {
+  delete document.documentElement.dataset.room;
+});
+
+test("room_pinpad_takes_8_to_12_digits", () => {
+  document.documentElement.dataset.room = "managed";
+  const { input, submit, type, el } = pad();
+  type("1234567");
+  expect(submit.disabled).toBe(true);
+  type("12345678");
+  expect(submit.disabled).toBe(false);
+  type("1234567890123");
+  expect(input.value).toBe("123456789012");
+  expect(input.maxLength).toBe(12);
+  expect(el.querySelector(".pin-hint")!.textContent).toBe("8 to 12 digits");
+});
+
+test("home pinpad keeps 4 to 6 digits and shows no hint", () => {
+  const { input, submit, type, el } = pad();
+  type("1234");
+  expect(submit.disabled).toBe(false);
+  type("1234567");
+  expect(input.value).toBe("123456");
+  expect(el.querySelector(".pin-hint")).toBeNull();
+});
