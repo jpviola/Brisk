@@ -17,6 +17,9 @@ pub fn append_capped(path: &Path, line: &str) {
 }
 
 fn append_capped_with(path: &Path, line: &str, max: u64, keep: usize) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     if std::fs::metadata(path).is_ok_and(|m| m.len() > max) {
         if let Ok(bytes) = std::fs::read(path) {
             let cut = bytes.len().saturating_sub(keep);
@@ -37,7 +40,7 @@ mod entry {
     use brisk_core::family::ages::AgeGroup;
     use brisk_core::family::school;
     use brisk_core::l10n::Arg;
-    use brisk_core::sandbox::{choose, SandboxFacts, SandboxKind};
+    use brisk_core::sandbox::{choose, confined_by_brisk_profile, SandboxFacts, SandboxKind};
     use brisk_core::settings::Settings;
     use std::io::{BufRead, Write};
     use std::path::{Path, PathBuf};
@@ -106,8 +109,10 @@ mod entry {
         let userns_allowed = read_trimmed("/proc/sys/kernel/unprivileged_userns_clone").is_none_or(|v| v == "1")
             && read_trimmed("/proc/sys/user/max_user_namespaces").and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| n > 0);
         let apparmor_restricts_userns = read_trimmed("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").is_some_and(|v| v == "1");
-        let apparmor_profile_loaded = std::fs::read_to_string("/sys/kernel/security/apparmor/profiles")
-            .is_ok_and(|s| s.lines().any(|l| l.split_whitespace().next() == Some("brisk")));
+        // The kernel's list of loaded profiles is root-only; this process's own label isn't.
+        let apparmor_profile_loaded = std::fs::read_to_string("/proc/self/attr/apparmor/current")
+            .or_else(|_| std::fs::read_to_string("/proc/self/attr/current"))
+            .is_ok_and(|label| confined_by_brisk_profile(&label));
         SandboxFacts { helper_setuid_root, userns_allowed, apparmor_restricts_userns, apparmor_profile_loaded }
     }
 
@@ -188,5 +193,14 @@ mod tests {
         append_capped_with(&small, "a", 200, 100);
         append_capped_with(&small, "b", 200, 100);
         assert_eq!(std::fs::read_to_string(&small).unwrap(), "a\nb\n");
+    }
+
+    #[test]
+    fn log_folder_is_created() {
+        // The first start logs its sandbox line before anything else makes the data folder.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("share").join("Brisk").join("brisk.log");
+        append_capped_with(&path, "sandbox: namespaces", 200, 100);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "sandbox: namespaces\n");
     }
 }

@@ -11,7 +11,8 @@ pub struct SandboxFacts {
     pub userns_allowed: bool,
     /// AppArmor restricts unprivileged user namespaces (Ubuntu 23.10 and newer).
     pub apparmor_restricts_userns: bool,
-    /// Brisk's own AppArmor profile, which allows them for Brisk, is loaded.
+    /// Brisk's own AppArmor profile, which allows them for Brisk, confines this process
+    /// (see [`confined_by_brisk_profile`]).
     pub apparmor_profile_loaded: bool,
 }
 
@@ -40,6 +41,13 @@ pub fn choose(f: &SandboxFacts) -> Result<SandboxKind, SandboxProblem> {
     } else {
         Err(SandboxProblem::NoneAvailable)
     }
+}
+
+/// Whether an AppArmor label, as `/proc/self/attr/apparmor/current` gives it (for example
+/// `brisk (unconfined)`), is Brisk's own profile. Ordinary users can't read the kernel's
+/// list of loaded profiles, but every process can read its own label.
+pub fn confined_by_brisk_profile(label: &str) -> bool {
+    label.split_whitespace().next() == Some("brisk")
 }
 
 #[cfg(test)]
@@ -72,5 +80,15 @@ mod tests {
         for ((h, u, r, p), want) in table {
             assert_eq!(choose(&facts(*h, *u, *r, *p)), *want, "helper {h} userns {u} restricts {r} profile {p}");
         }
+    }
+
+    #[test]
+    fn apparmor_label_names_the_brisk_profile() {
+        assert!(confined_by_brisk_profile("brisk (unconfined)\n"));
+        assert!(confined_by_brisk_profile("brisk (enforce)"));
+        assert!(!confined_by_brisk_profile("unconfined\n"));
+        assert!(!confined_by_brisk_profile(""));
+        assert!(!confined_by_brisk_profile("brisk-other (enforce)"));
+        assert!(!confined_by_brisk_profile("snap.firefox.firefox (enforce)"));
     }
 }
