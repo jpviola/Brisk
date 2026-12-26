@@ -45,6 +45,13 @@ got=$(dpkg-deb -f "$DEB" Version)
 mkdir -p "$DIR"
 DIR=$(cd "$DIR" && pwd)
 install -D -m 0644 "$DEB" "$DIR/pool/main/b/brisk/brisk_${VERSION}_amd64.deb"
+# GitHub refuses a pushed file over 100 MB, and the Brisk package is bigger: a gh-pages
+# repository needs the package hosted where large files are allowed (packaging/apt/README.md).
+LARGE=$(find "$DIR/pool" -type f -size +100M -printf '%f (%s bytes)\n')
+if [ -n "$LARGE" ]; then
+  echo "WARNING: over GitHub's 100 MB file limit; a push to gh-pages will be refused:" >&2
+  echo "$LARGE" | sed 's/^/  /' >&2
+fi
 
 cd "$DIR"
 BIN=dists/stable/main/binary-amd64

@@ -108,6 +108,8 @@ fn room_base(home: &FamilyConfig) -> FamilyConfig {
     c.local_blocking = true;
     c.temp_allowed.clear();
     c.pin_guard = Default::default();
+    // Shield believes only files this run downloads or builds itself.
+    c.shield_trust = Default::default();
     c
 }
 
@@ -252,6 +254,18 @@ mod tests {
         assert_eq!(running.allowed, p.allowed);
         assert_eq!(running.blocked, p.blocked);
         assert_eq!(running.dns, DnsChoice::CleanBrowsing);
+    }
+
+    #[test]
+    fn room_settings_drop_forged_shield_trust() {
+        // A student can re-seal their own family.json; trust it vouches for must not carry
+        // into a room, or planted Shield files would be believed.
+        let mut home = busy_home();
+        home.shield_trust.record("easylist.txt", "0".repeat(64));
+        home.shield_trust.cache = Some(("key".into(), "print".into()));
+        let p = parse(file("").as_bytes()).unwrap();
+        assert_eq!(apply(&p, &home).shield_trust, Default::default());
+        assert_eq!(strictest(&home).shield_trust, Default::default());
     }
 
     #[test]

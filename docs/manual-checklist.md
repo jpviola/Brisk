@@ -533,6 +533,7 @@ For the owner to check by eye on a Linux desktop: Ubuntu 24.04 is the main case,
 | A reminder that came due while Brisk was closed | Shows as missed when Brisk opens | Not checked by eye yet |
 | Chinese, Japanese and Korean pages, and a PDF with Chinese, Japanese or Korean text typed onto it | The characters show in Noto (or WenQuanYi on the PDF), with no blank boxes | Not checked by eye yet |
 | Arabic and Hebrew | Brisk's pages are mirrored, as on Windows | Not checked by eye yet |
+| Ubuntu 22.04 or Debian 12: reboot after installing, then `systemctl --failed` | No failed units (in particular not `apparmor.service`) | Not checked by eye yet |
 | The school guide's default-browser steps | Brisk becomes the default browser; links from other programs open in it | Not checked by eye yet |
 | `apt upgrade` from a test repository (`scripts/release-linux.sh` with a test key, served locally) | Brisk upgrades to the newer version | Not checked by eye yet |
 
@@ -540,9 +541,9 @@ Checked without the screen:
 
 | Check | Expected | Measured | Result |
 |---|---|---|---|
-| Linux build and tests (Task 6), in WSL Ubuntu 22.04 | All pass | brisk 119, core 323, pdf 7+32 (after Task 9's two fixes) | Pass |
+| Linux build and tests (Task 6), in WSL Ubuntu 22.04 | All pass | brisk 121, core 324, pdf 7+32 (after Task 9's and the final review's fixes) | Pass |
 | Linux clippy baseline | Recorded | 9 warnings, the same 9 as Windows | Recorded |
-| The `.deb` in clean containers (Task 7, `scripts/test-deb.sh`) | Installs; three starts reach "ui ready" with the right room line; purge keeps `school.json` | Pass on ubuntu:22.04, ubuntu:24.04 and debian:12; first starts 5.1, 14.8 and 11.6 s cold, then about 0.3 s; 148 MB package, 425 MB installed | Pass |
+| The `.deb` in clean containers (Task 7, `scripts/test-deb.sh`) | Installs; three starts reach "ui ready" with the right room line; the AppArmor profile is in `/etc/apparmor.d` only on AppArmor 4, and parses there; purge keeps `school.json` | Pass on ubuntu:22.04, ubuntu:24.04 and debian:12; first starts 5.1, 14.8 and 11.6 s cold, then about 0.3 s; 148 MB package, 425 MB installed. After the final review: profile absent on 22.04 and Debian 12, present and parsing on 24.04; first starts 5.0, 14.5 and 11.8 s | Pass |
 | Lintian on the `.deb` | No errors | 0 errors; warnings: elevated-privileges (chrome-sandbox) and no-manual-page | Pass |
 | The signed apt repository (Task 8, `scripts/test-apt.sh`, debian:12) | Install, upgrade, and refusing another key | Install 0.1.0, upgrade to 0.1.1; another key is refused both on a computer with the source (apt warns and keeps its old index) and on a new one (error) | Pass |
 | The sandbox on a real Ubuntu 24.04 kernel (Task 9, `scripts/linux/vm-checks.sh`, in a QEMU/KVM VM in WSL; kernel 6.8.0-155-generic, `apparmor_restrict_unprivileged_userns=1`) | With the profile: namespaces. Without it: the setuid helper. Without both: exit 3 and no window. After `dpkg-reconfigure brisk`: namespaces again | As expected on all four, each start under Xvfb. The log line is Brisk's own check before Chromium starts | Pass |

@@ -4,6 +4,17 @@ School computers get Brisk updates from a signed apt repository: plain files on 
 `gh-pages` branch, served by GitHub Pages at `https://jpviola.github.io/Brisk`. There is no
 server and no cost. Only the owner holds the signing key.
 
+> **Open question (owner): where the package is hosted.** GitHub refuses any pushed file
+> over 100 MB and Pages doesn't serve Git LFS files, but the Brisk `.deb` is about 148 MB.
+> So the whole repository can't live on `gh-pages` as described below.
+> `release-linux.sh` warns when a file is over the limit. Two ways out:
+> - Host the whole repository (`dists/` and `pool/`) somewhere that allows large files:
+>   object storage behind a custom domain, packagecloud, or the openSUSE Build Service.
+>   apt needs both under one base URL.
+> - Or skip apt for now and attach the `.deb` to each GitHub release.
+>
+> Either way, the URL in the school guides and below changes with the choice.
+
 ## Once: the signing key (owner)
 
 On your own computer, not in the repository:

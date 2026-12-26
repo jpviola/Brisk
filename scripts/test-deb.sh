@@ -32,6 +32,8 @@ export DEBIAN_FRONTEND=noninteractive
 rm -f /etc/dpkg/dpkg.cfg.d/excludes
 apt-get update -qq > /tmp/apt.log 2>&1
 cp "$DEB" /tmp/brisk.deb
+# AppArmor first, as on a real desktop, so the package sees which AppArmor it gets.
+apt-get install -y -qq apparmor >> /tmp/apt.log 2>&1 || { tail -25 /tmp/apt.log; echo "FAIL: apparmor doesn't install"; exit 1; }
 if ! apt-get install -y -qq /tmp/brisk.deb xvfb xauth expect python3 >> /tmp/apt.log 2>&1; then
   tail -25 /tmp/apt.log
   echo "FAIL: the package doesn't install"
@@ -45,7 +47,7 @@ for f in /opt/brisk/brisk /opt/brisk/libcef.so /opt/brisk/chrome-sandbox /opt/br
          /opt/brisk/icudtl.dat /opt/brisk/resources.pak /opt/brisk/v8_context_snapshot.bin \
          /opt/brisk/locales/en-US.pak /opt/brisk/CREDITS.html /opt/brisk/THIRD-PARTY-NOTICES.txt \
          /opt/brisk/blocklist-snapshot.txt /opt/brisk/blocklist-NOTICE.txt \
-         /usr/share/applications/brisk.desktop /etc/apparmor.d/brisk \
+         /usr/share/applications/brisk.desktop /usr/share/brisk/apparmor/brisk \
          /usr/share/doc/brisk/copyright /usr/share/doc/brisk/changelog.gz; do
   [ -e "$f" ] || { bad "missing $f"; missing=1; }
 done
@@ -88,6 +90,20 @@ assert re.fullmatch("[0-9a-f]{32}", d["pin"]["salt"]) and re.fullmatch("[0-9a-f]
   ok "4. school file"
 else
   bad "4. school file"; cat /tmp/make.log /tmp/json.log
+fi
+
+# 7. The AppArmor profile goes where AppArmor reads it only on AppArmor 4 (Ubuntu 24.04 and
+#    later), and parses there. On AppArmor 3 the boot-time service would fail to parse it.
+if [ -e /etc/apparmor.d/abi/4.0 ]; then
+  if [ -f /etc/apparmor.d/brisk ] && apparmor_parser -QTK /etc/apparmor.d/brisk > /tmp/aa.log 2>&1; then
+    ok "7. AppArmor 4: the profile is in /etc/apparmor.d and parses"
+  else
+    bad "7. AppArmor 4: profile missing or doesn't parse"; cat /tmp/aa.log 2> /dev/null
+  fi
+elif [ ! -e /etc/apparmor.d/brisk ]; then
+  ok "7. AppArmor 3: no profile in /etc/apparmor.d"
+else
+  bad "7. AppArmor 3: /etc/apparmor.d/brisk is there ($(apparmor_parser -QTK /etc/apparmor.d/brisk 2>&1 | head -1))"
 fi
 
 # 5. Three starts reach "ui ready", each with its room line. Chromium won't run as root,

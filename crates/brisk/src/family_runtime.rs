@@ -224,12 +224,25 @@ impl FamilyRuntime {
                 (school::strictest(&home), Room::Unreadable)
             }
         };
+        let mut config = config;
+        if room != Room::Home && config.list_updated_ms.is_some_and(|t| t > now_ms) {
+            // A date in the future, which a student could write, would stop the refresh.
+            config.list_updated_ms = None;
+        }
         // Parse the snapshot only when it's needed: counting its entries is enough to
         // judge a downloaded list (saves ~150 ms at startup with 315k domains).
         let blocklist = match std::fs::read_to_string(data_dir.join("blocklist.txt")) {
             Ok(text) => {
-                let downloaded = DomainSet::parse(&text);
-                if accept_update(count_entries(snapshot), &downloaded) { downloaded } else { DomainSet::parse(snapshot) }
+                let mut downloaded = DomainSet::parse(&text);
+                if !accept_update(count_entries(snapshot), &downloaded) {
+                    DomainSet::parse(snapshot)
+                } else if room != Room::Home {
+                    // In a room the saved file could be planted: it only adds to the shipped list.
+                    downloaded.extend(&DomainSet::parse(snapshot));
+                    downloaded
+                } else {
+                    downloaded
+                }
             }
             Err(_) => DomainSet::parse(snapshot),
         };
@@ -830,6 +843,21 @@ mod tests {
         assert!(room_blocked(&rt, "https://adult.example/", 1_000));
         assert!(room_blocked(&rt, "https://games.example/", 1_000));
         assert_eq!(rt.config().pin_guard, Default::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn room_ignores_forged_list_state() {
+        let dir = temp_dir("room-forged-list");
+        // A date in the future would stop the blocklist from ever refreshing.
+        seal_home(&dir, &FamilyConfig { list_updated_ms: Some(u64::MAX), ..Default::default() });
+        // A planted list big enough to pass as a download, without the shipped entry.
+        let planted: String = (0..brisk_core::family::blocklist::MIN_ENTRIES).map(|i| format!("d{i}.example\n")).collect();
+        std::fs::write(dir.join("blocklist.txt"), planted).unwrap();
+        let rt = room_runtime(&dir, RoomRead::Policy(policy(&[])));
+        assert_eq!(rt.config().list_updated_ms, None, "a future date makes the list due");
+        assert!(room_blocked(&rt, "https://adult.example/", 1_000), "the shipped list still applies");
+        assert!(room_blocked(&rt, "https://d7.example/", 1_000), "a saved list only adds");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

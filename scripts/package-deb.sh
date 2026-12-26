@@ -75,7 +75,8 @@ for s in 16 32 48 64 128 256 512; do
   install -D -m 0644 "$ICONS/brisk-$s.png" "$STAGE/usr/share/icons/hicolor/${s}x${s}/apps/brisk.png"
 done
 rm -rf "$ICONS"
-install -D -m 0644 packaging/deb/apparmor-brisk "$STAGE/etc/apparmor.d/brisk"
+# Copied to /etc/apparmor.d by postinst only on AppArmor 4, where it parses.
+install -D -m 0644 packaging/deb/apparmor-brisk "$STAGE/usr/share/brisk/apparmor/brisk"
 install -D -m 0644 packaging/deb/lintian-overrides "$STAGE/usr/share/lintian/overrides/brisk"
 
 DOC="$STAGE/usr/share/doc/brisk"
@@ -93,8 +94,6 @@ install -m 0644 docs/school-guide/*.md "$DOC/school-guide/"
 
 step "control"
 install -m 0755 packaging/deb/postinst packaging/deb/prerm packaging/deb/postrm "$STAGE/DEBIAN/"
-echo /etc/apparmor.d/brisk > "$STAGE/DEBIAN/conffiles"
-chmod 0644 "$STAGE/DEBIAN/conffiles"
 # Depends: the system libraries the binaries link to, as dpkg-shlibdeps finds them.
 SHL=$(mktemp -d)
 mkdir "$SHL/debian"
