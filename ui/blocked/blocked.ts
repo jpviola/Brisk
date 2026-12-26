@@ -2,35 +2,40 @@ import type { AllowFor, RustMessage, UiMessage } from "../shared/protocol";
 import { blockedDomain } from "./domain";
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import { speedB } from "../shared/logo";
+import { applyL10n, t } from "../shared/l10n";
+import { pageFlags } from "../shared/page-flags";
 
-/** The heading for each block reason (`?reason=` from Rust). */
+/** Block reasons with a heading of their own (`blocked-heading-<reason>`). */
+const REASONS = new Set(["social", "porn", "drugs", "weapons", "terrorism", "hate", "dating", "strangers", "cults", "esoteric", "pseudoscience"]);
+
+/** The heading for each block reason (`?reason=` from Rust: a kind id, social, parent or address). */
 export function headingFor(reason: string | null): string {
-  switch (reason) {
-    case "social":
-      return "Social media is turned off on this computer";
-    case "category":
-      return "This kind of site is turned off on this computer";
-    default:
-      return "This page isn't available in Brisk";
-  }
+  return t(reason !== null && REASONS.has(reason) ? `blocked-heading-${reason}` : "blocked-heading-default");
 }
 
 export interface BlockedPage {
   receive(msg: RustMessage): void;
 }
 
-/** The block screen: why, which site, and "Ask a parent" (PIN, for an hour or always). */
+/**
+ * The block screen: why, which site, and "Ask a parent" (PIN, for an hour or always). In a
+ * school room it is "Ask a teacher" (school PIN, until midnight); in a room whose settings
+ * can't be read, nobody can let a site through, so it says so instead.
+ */
 export function setupBlocked(root: HTMLElement, send: (m: UiMessage) => void, search: string): BlockedPage {
   const domain = blockedDomain(search);
   const reason = new URLSearchParams(search).get("reason");
+  const { room } = pageFlags();
+  const inRoom = room !== "home";
   root.innerHTML = `
     <main class="blocked">
       <h1></h1>
-      <p class="domain"></p>
+      <p class="domain" data-l10n-data dir="ltr"></p>
       <div class="ask-area">
-        <button type="button" class="ask btn-primary">Ask a parent</button>
+        <button type="button" class="ask btn-primary" data-l10n="${inRoom ? "blocked-ask-teacher" : "blocked-ask"}"></button>
       </div>
     </main>`;
+  applyL10n(root);
   const main = root.querySelector<HTMLElement>(".blocked")!;
   main.prepend(speedB(48));
   main.querySelector("h1")!.textContent = headingFor(reason);
@@ -38,27 +43,48 @@ export function setupBlocked(root: HTMLElement, send: (m: UiMessage) => void, se
   const area = main.querySelector<HTMLElement>(".ask-area")!;
 
   function askForm() {
+    if (inRoom) return roomAskForm();
     area.innerHTML = `
-      <p class="lead">A parent can let this site through with their PIN.</p>
+      <p class="lead" data-l10n="blocked-lead"></p>
       <fieldset class="duration">
-        <legend>Allow it</legend>
-        <label><input type="radio" name="duration" value="hour" checked /> For 1 hour</label>
-        <label><input type="radio" name="duration" value="always" /> Always</label>
+        <legend data-l10n="blocked-allow-it"></legend>
+        <label><input type="radio" name="duration" value="hour" checked /> <span data-l10n="blocked-for-hour"></span></label>
+        <label><input type="radio" name="duration" value="always" /> <span data-l10n="blocked-always"></span></label>
       </fieldset>
       <p class="error" role="alert"></p>
       <div class="pad"></div>`;
+    applyL10n(area);
     area.querySelector(".pad")!.append(
       createPinPad((pin) => {
         const checked = area.querySelector<HTMLInputElement>('input[name="duration"]:checked');
         const duration = (checked?.value ?? "hour") as AllowFor;
         send({ type: "allowDomain", pin, domain, duration });
-      }, "Parent PIN"),
+      }, "blocked-pin-label"),
+    );
+    area.querySelector<HTMLInputElement>("input.pin")!.focus();
+  }
+
+  /** A teacher's allow: no duration choice, always until midnight. */
+  function roomAskForm() {
+    area.innerHTML = `
+      <p class="lead" data-l10n="blocked-lead-teacher"></p>
+      <p class="error" role="alert"></p>
+      <div class="pad"></div>`;
+    applyL10n(area);
+    area.querySelector(".pad")!.append(
+      createPinPad((pin) => send({ type: "allowDomain", pin, domain, duration: "today" }), "pin-label-school", "blocked-allow-today"),
     );
     area.querySelector<HTMLInputElement>("input.pin")!.focus();
   }
 
   area.querySelector(".ask")!.addEventListener("click", askForm);
   if (!domain) area.replaceChildren();
+  else if (room === "unreadable") {
+    const note = document.createElement("p");
+    note.className = "room-note lead";
+    note.textContent = t("family-school-unreadable");
+    area.replaceChildren(note);
+  }
 
   return {
     receive(msg) {

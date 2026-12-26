@@ -33,7 +33,9 @@ pub fn open_command(exe: &Path) -> String {
 /// Writes the shortcut and the registry entries that are missing or point elsewhere
 /// (a moved bundle). Runs on a thread with COM initialized; failures are logged.
 pub fn ensure_identity(exe: &Path) {
-    match ensure_shortcut(exe) {
+    // An installed copy has the installer's all-users Start menu entry; one is enough.
+    let installed = exe.parent().is_some_and(crate::portable::installed);
+    match if installed { Ok(false) } else { ensure_shortcut(exe) } {
         Ok(true) => crate::log("identity: Start menu shortcut written"),
         Ok(false) => {}
         Err(e) => crate::log(&format!("identity: shortcut failed: {e}")),
@@ -96,7 +98,7 @@ fn write_shortcut(lnk: &Path, exe: &Path) -> windows::core::Result<()> {
             link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
         }
         link.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
-        link.SetDescription(&HSTRING::from("Brisk web browser"))?;
+        link.SetDescription(&HSTRING::from(crate::l10n_runtime::t("rust-shortcut-description", &[])))?;
         let store: IPropertyStore = link.cast()?;
         store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(APP_ID))?;
         store.Commit()?;

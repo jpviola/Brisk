@@ -1,41 +1,26 @@
 import type { Lens, UiMessage } from "../shared/protocol";
+import { t } from "../shared/l10n";
 
-/** Faith traditions' display names; the Rust list in brisk-core's trust::tags is the source. */
-const TRADITIONS: Record<string, string> = {
-  catholic: "Catholic",
-  christian: "Christian",
-  jewish: "Jewish",
-  muslim: "Muslim",
-  hindu: "Hindu",
-  buddhist: "Buddhist",
-  sikh: "Sikh",
-  bahai: "Bahá'í",
-  shinto: "Shinto",
-  taoist: "Taoist",
-  confucian: "Confucian",
-  jain: "Jain",
-};
+/** Faith traditions Brisk names (`lens-tradition-<id>`); the Rust list in brisk-core's trust::tags is the source. */
+const TRADITIONS = new Set(["catholic", "christian", "jewish", "muslim", "hindu", "buddhist", "sikh", "bahai", "shinto", "taoist", "confucian", "jain"]);
 
-const WORDS: Record<string, string> = {
-  educational: "Educational",
-  positive: "Positive",
-  "family-friendly": "Family-friendly",
-  "ad-heavy": "Lots of ads",
-  untrusted: "Known for scams or false information",
-};
+/** Tags with words of their own (`lens-tag-<tag>`). */
+const WORDS = new Set(["educational", "positive", "family-friendly", "ad-heavy", "untrusted"]);
 
 const CAUTION = new Set(["ad-heavy", "untrusted"]);
 
 /** The words shown for one tag. Never "safe". */
 export function tagWords(tag: string): string {
   if (tag.startsWith("faith:")) {
-    const t = tag.slice("faith:".length);
-    return `Faith: ${TRADITIONS[t] ?? t}`;
+    const id = tag.slice("faith:".length);
+    return t("lens-faith", { tradition: TRADITIONS.has(id) ? t(`lens-tradition-${id}`) : id });
   }
-  return WORDS[tag] ?? tag;
+  return WORDS.has(tag) ? t(`lens-tag-${tag}`) : tag;
 }
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** "a and b and c", in the interface language. */
+const joinAnd = (items: string[]) => (items.length === 0 ? "" : items.reduce((first, second) => t("lens-and", { first, second })));
 
 /** The badge's accessible name and the popover's heading and detail; null when there is no badge. */
 export function lensText(lens: Lens): { name: string; heading: string; detail: string } | null {
@@ -44,23 +29,19 @@ export function lensText(lens: Lens): { name: string; heading: string; detail: s
       return null;
     case "rated": {
       const words = lens.tags.map(tagWords);
-      return { name: `Rated by Brisk: ${words.join(", ")}`, heading: "Rated by Brisk", detail: words.join(" · ") };
+      return { name: t("lens-rated-name", { tags: words.join(", ") }), heading: t("lens-rated-heading"), detail: words.join(" · ") };
     }
     case "caution": {
-      const good = lens.tags.filter((t) => !CAUTION.has(t)).map(tagWords);
-      const bad = lens.tags.filter((t) => CAUTION.has(t)).map(tagWords);
-      const heading = "Be careful on this site";
-      const detail = good.length > 0 ? `${good.join(", ")}, but ${bad.map(lowerFirst).join(" and ")}` : bad.join(" and ");
-      return { name: `${heading}: ${bad.join(" and ")}`, heading, detail };
+      const good = lens.tags.filter((tag) => !CAUTION.has(tag)).map(tagWords);
+      const bad = lens.tags.filter((tag) => CAUTION.has(tag)).map(tagWords);
+      const heading = t("lens-caution-heading");
+      const detail = good.length > 0 ? t("lens-but", { good: good.join(", "), bad: joinAnd(bad.map(lowerFirst)) }) : joinAnd(bad);
+      return { name: `${heading}: ${joinAnd(bad)}`, heading, detail };
     }
     case "mixed":
-      return {
-        name: "Content varies on this site",
-        heading: "Content varies on this site",
-        detail: "Brisk doesn't rate sites where pages differ this much.",
-      };
+      return { name: t("lens-mixed-heading"), heading: t("lens-mixed-heading"), detail: t("lens-mixed-detail") };
     case "unknown":
-      return { name: "Not rated by Brisk yet", heading: "Not rated by Brisk yet", detail: "That doesn't mean it's good or bad." };
+      return { name: t("lens-unknown-heading"), heading: t("lens-unknown-heading"), detail: t("lens-unknown-detail") };
   }
 }
 
@@ -136,13 +117,13 @@ export function setupLens(button: HTMLButtonElement, pop: HTMLElement, send: (m:
     const text = current && lensText(current);
     if (!current || !text) return pop.replaceChildren();
     const parts: HTMLElement[] = [line("lens-heading", text.heading, "h2"), line("lens-detail", text.detail)];
-    parts.push(line("lens-note", "Ratings describe the site, not every page on it."));
-    if (current.listDate) parts.push(line("lens-note", `Brisk's list, updated ${current.listDate}`));
+    parts.push(line("lens-note", t("lens-note")));
+    if (current.listDate) parts.push(line("lens-note", t("lens-list-date", { date: current.listDate })));
     if (current.canSuggest && host) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "lens-suggest btn-quiet";
-      b.textContent = "Suggest a change";
+      b.textContent = t("lens-suggest");
       b.addEventListener("click", () => {
         setOpen(false);
         send({ type: "suggestRating", domain: host });
@@ -194,6 +175,15 @@ export function setupLens(button: HTMLButtonElement, pop: HTMLElement, send: (m:
         button.replaceChildren(icon(lens.state));
         if (!pop.hidden) fill();
       }
+    },
+    /** Words the badge and an open popover again in the current language. */
+    relabel() {
+      const text = current && lensText(current);
+      if (text) {
+        button.setAttribute("aria-label", text.name);
+        button.title = text.name;
+      }
+      if (!pop.hidden) fill();
     },
     /** Closes the popover (on a tab switch). */
     close() {

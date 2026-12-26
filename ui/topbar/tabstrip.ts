@@ -1,5 +1,6 @@
 import { tabLabel } from "../shared/format";
 import type { Tab, TabId, UiMessage } from "../shared/protocol";
+import { label as labelText, labelAttr, markData } from "../shared/l10n";
 
 const DRAG_TYPE = "text/brisk-tab";
 
@@ -15,6 +16,7 @@ export function renderTabs(root: HTMLElement, tabs: Tab[], activeId: TabId | nul
       el.draggable = true;
       el.dataset.id = String(t.id);
       el.title = t.title || t.url;
+      el.setAttribute("data-l10n-data-attrs", "title"); // the page's own title
 
       const icon = document.createElement(t.loading ? "span" : "img");
       icon.className = t.loading ? "spinner" : "favicon";
@@ -24,11 +26,13 @@ export function renderTabs(root: HTMLElement, tabs: Tab[], activeId: TabId | nul
       const label = document.createElement("span");
       label.className = "label";
       label.textContent = tabLabel(t);
+      if (!t.url.startsWith("brisk://newtab")) markData(label, "auto");
+      else labelText(label, "topbar-new-tab");
 
       const close = document.createElement("button");
       close.className = "close";
-      close.title = "Close tab (Ctrl+W)";
-      close.setAttribute("aria-label", "Close tab");
+      labelAttr(close, "title", "tab-close-title");
+      labelAttr(close, "aria-label", "tab-close");
       close.textContent = "×";
       close.addEventListener("click", (e) => {
         e.stopPropagation();

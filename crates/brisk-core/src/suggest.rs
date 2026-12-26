@@ -27,7 +27,7 @@ pub struct Suggestion {
 
 /// Up to 8 suggestions: matching open tabs (at most 3), history not already listed,
 /// then "Search for …" when the text is a search. The search entry is always kept.
-pub fn suggest(text: &str, tabs: &[Tab], history: &[HistoryEntry], template: &str) -> Vec<Suggestion> {
+pub fn suggest(text: &str, tabs: &[Tab], history: &[HistoryEntry], template: &str, words: &crate::l10n::Catalog) -> Vec<Suggestion> {
     let query = text.trim();
     let Some(input) = classify(query) else {
         return Vec::new();
@@ -38,7 +38,7 @@ pub fn suggest(text: &str, tabs: &[Tab], history: &[HistoryEntry], template: &st
     let search = match input {
         Input::Search(q) => Some(Suggestion {
             kind: SuggestionKind::Search,
-            title: format!("Search for {q}"),
+            title: words.t("rust-search-for", &[("query", crate::l10n::Arg::Str(&q))]),
             url: search_url(template, &q),
             tab_id: None,
         }),
@@ -82,7 +82,7 @@ mod tests {
         let id = m.open("https://rust-lang.org/", true, 0);
         m.update(id, |t| t.title = "Rust".into());
         let hist = vec![entry("https://docs.rs/", "rust docs")];
-        let items = suggest("rust", m.tabs(), &hist, T);
+        let items = suggest("rust", m.tabs(), &hist, T, &crate::l10n::Catalog::new(crate::l10n::Lang::En));
         let kinds: Vec<SuggestionKind> = items.iter().map(|s| s.kind).collect();
         assert_eq!(kinds, vec![SuggestionKind::Tab, SuggestionKind::History, SuggestionKind::Search]);
         assert_eq!(items[0].tab_id, Some(id));
@@ -97,7 +97,7 @@ mod tests {
             m.open(&format!("https://rust{i}.test/"), true, 0);
         }
         let hist: Vec<HistoryEntry> = (0..10).map(|i| entry(&format!("https://h{i}.rust.test/"), "rust")).collect();
-        let items = suggest("rust", m.tabs(), &hist, T);
+        let items = suggest("rust", m.tabs(), &hist, T, &crate::l10n::Catalog::new(crate::l10n::Lang::En));
         assert_eq!(items.len(), 8);
         assert_eq!(items.last().unwrap().kind, SuggestionKind::Search);
         assert_eq!(items.iter().filter(|s| s.kind == SuggestionKind::Tab).count(), 3);
@@ -108,18 +108,18 @@ mod tests {
         let mut m = TabModel::new();
         m.open("https://rust-lang.org/", true, 0);
         let hist = vec![entry("https://rust-lang.org/", "Rust")];
-        let items = suggest("rust", m.tabs(), &hist, T);
+        let items = suggest("rust", m.tabs(), &hist, T, &crate::l10n::Catalog::new(crate::l10n::Lang::En));
         assert_eq!(items.iter().filter(|s| s.url == "https://rust-lang.org/").count(), 1);
     }
 
     #[test]
     fn suggest_url_input_has_no_search_entry() {
-        let items = suggest("example.com", &[], &[entry("https://example.com/", "Example")], T);
+        let items = suggest("example.com", &[], &[entry("https://example.com/", "Example")], T, &crate::l10n::Catalog::new(crate::l10n::Lang::En));
         assert!(items.iter().all(|s| s.kind != SuggestionKind::Search));
     }
 
     #[test]
     fn suggest_empty_text_is_empty() {
-        assert!(suggest("  ", &[], &[entry("https://a.test/", "a")], T).is_empty());
+        assert!(suggest("  ", &[], &[entry("https://a.test/", "a")], T, &crate::l10n::Catalog::new(crate::l10n::Lang::En)).is_empty());
     }
 }

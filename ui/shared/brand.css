@@ -42,12 +42,50 @@
   --focus: var(--focus-light);
   --on-action: var(--white);
 
-  --font-ui: "Allo", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Allo", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   /* Roundness: sharp in the browser's chrome, softer for brand moments. */
   --rond-chrome: 10;
   --rond-brand: 40;
   color-scheme: light dark;
+}
+
+/* Fonts, chosen by the page's language in this one place. Latin scripts use Allo (also the
+   fallback for any language without an entry). Allo has only Latin letters, so Arabic, Hebrew,
+   Chinese, Japanese and Korean use the fonts made for their scripts, never Allo. Each stack
+   names the Windows fonts first, then the Linux ones (Noto, DejaVu), then a generic family. */
+:root, :root:lang(en), :root:lang(es) {
+  --font-ui: "Allo", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+  --font-display: "Allo", "Segoe UI Variable Display", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+}
+:root:lang(ar) {
+  --font-ui: "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
+  --font-display: "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
+}
+:root:lang(he) {
+  --font-ui: "Segoe UI", Tahoma, "Noto Sans Hebrew", sans-serif;
+  --font-display: "Segoe UI", Tahoma, "Noto Sans Hebrew", sans-serif;
+}
+:root:lang(zh-Hans) {
+  --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-display: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+:root:lang(ja) {
+  --font-ui: "Yu Gothic UI", "Meiryo UI", "Noto Sans CJK JP", sans-serif;
+  --font-display: "Yu Gothic UI", "Meiryo UI", "Noto Sans CJK JP", sans-serif;
+}
+:root:lang(ko) {
+  --font-ui: "Malgun Gothic", "Noto Sans CJK KR", sans-serif;
+  --font-display: "Malgun Gothic", "Noto Sans CJK KR", sans-serif;
+}
+/* Japanese line breaks follow the strict rules (no small kana or prolonged mark starting a line). */
+:root:lang(ja) body {
+  line-break: strict;
+}
+/* Chinese, Japanese and Korean have no italics: emphasis is bold instead. */
+:root:lang(zh-Hans) :is(em, i),
+:root:lang(ja) :is(em, i),
+:root:lang(ko) :is(em, i) {
+  font-style: normal;
+  font-weight: 700;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -172,11 +210,22 @@ h1, h2, .wordmark { font-variation-settings: "ROND" var(--rond-brand); }
 }
 .arrow { flex: none; transition: transform var(--m-out) var(--ease); }
 
+/* Icons that point (back, forward, next, the cards' arrows) turn round in right-to-left pages. */
+.flip-rtl {
+  display: inline-block;
+}
+[dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+@media (hover: hover) and (pointer: fine) {
+  [dir="rtl"] .lift:hover .arrow { transform: scaleX(-1) translateX(3px); }
+}
+
 /* Reduced motion: colours still change; nothing moves. */
 @media (prefers-reduced-motion: reduce) {
   .btn-primary, .btn-quiet, .press, .lift, .arrow, .field { transition-property: background-color, border-color, color, box-shadow; }
   .btn-primary:hover, .btn-quiet:hover, .lift:hover, .lift:hover .arrow,
   .btn-primary:active, .btn-quiet:active, .press:active { transform: none !important; }
+  /* Still turned round in right-to-left pages: the arrow only stops sliding. */
+  [dir="rtl"] .lift:hover .arrow { transform: scaleX(-1) !important; }
 }
 
 /* The "Brisk" wordmark next to the Speed-B symbol. */

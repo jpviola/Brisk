@@ -99,7 +99,7 @@ fn xml_escape(s: &str) -> String {
 }
 
 /// The toast: "Reminder", the title, and the linked page if any; clicking opens Brisk on it.
-pub fn toast_xml(r: &Reminder) -> String {
+pub fn toast_xml(r: &Reminder, words: &brisk_core::l10n::Catalog) -> String {
     let link = format!("brisk-app:reminder/{}", r.id);
     let page = match (r.page_title.trim(), r.page_url.as_deref()) {
         ("", None) => String::new(),
@@ -109,11 +109,14 @@ pub fn toast_xml(r: &Reminder) -> String {
     format!(
         concat!(
             r#"<toast scenario="reminder" activationType="protocol" launch="{link}">"#,
-            r#"<visual><binding template="ToastGeneric"><text>Reminder</text><text>{title}</text>{page}</binding></visual>"#,
-            r#"<actions><action content="Open" activationType="protocol" arguments="{link}"/>"#,
-            r#"<action content="Dismiss" activationType="system" arguments="dismiss"/></actions></toast>"#
+            r#"<visual><binding template="ToastGeneric"><text>{heading}</text><text>{title}</text>{page}</binding></visual>"#,
+            r#"<actions><action content="{open}" activationType="protocol" arguments="{link}"/>"#,
+            r#"<action content="{dismiss}" activationType="system" arguments="dismiss"/></actions></toast>"#
         ),
         link = link,
+        heading = xml_escape(&words.t("rust-toast-reminder", &[])),
+        open = xml_escape(&words.t("rust-toast-open", &[])),
+        dismiss = xml_escape(&words.t("rust-toast-dismiss", &[])),
         title = xml_escape(&r.title),
         page = page
     )
@@ -130,7 +133,7 @@ fn notifier() -> windows::core::Result<ToastNotifier> {
 
 fn add(notifier: &ToastNotifier, r: &Reminder) -> windows::core::Result<()> {
     let xml = XmlDocument::new()?;
-    xml.LoadXml(&HSTRING::from(toast_xml(r)))?;
+    xml.LoadXml(&HSTRING::from(crate::l10n_runtime::with(|w| toast_xml(r, w))))?;
     let toast = ScheduledToastNotification::CreateScheduledToastNotification(&xml, date_time(r.due_ms))?;
     toast.SetTag(&HSTRING::from(tag(r.id)))?;
     notifier.AddToSchedule(&toast)
@@ -187,9 +190,20 @@ mod tests {
         Reminder { id: 7, title: "Read <ch. 3> & \"notes\"".into(), due_ms: 0, page_url: None, page_title: String::new(), done: false, created_ms: 0 }
     }
 
+    fn en() -> brisk_core::l10n::Catalog {
+        brisk_core::l10n::Catalog::new(brisk_core::l10n::Lang::En)
+    }
+
+    #[test]
+    fn toast_follows_the_language() {
+        let xml = toast_xml(&reminder(), &brisk_core::l10n::Catalog::new(brisk_core::l10n::Lang::EsAr));
+        assert!(xml.contains("<text>Recordatorio</text>"));
+        assert!(xml.contains(r#"content="Abrir""#) && xml.contains(r#"content="Descartar""#));
+    }
+
     #[test]
     fn toast_escapes_text_and_links_the_reminder() {
-        let xml = toast_xml(&reminder());
+        let xml = toast_xml(&reminder(), &en());
         assert!(xml.contains(r#"launch="brisk-app:reminder/7""#));
         assert!(xml.contains(r#"arguments="brisk-app:reminder/7""#));
         assert!(xml.contains("<text>Reminder</text><text>Read &lt;ch. 3&gt; &amp; &quot;notes&quot;</text></binding>"));
@@ -199,9 +213,9 @@ mod tests {
     #[test]
     fn toast_names_the_linked_page() {
         let r = Reminder { page_url: Some("https://a.test/x".into()), page_title: "Fractions & you".into(), ..reminder() };
-        assert!(toast_xml(&r).contains("<text>Fractions &amp; you</text></binding>"));
+        assert!(toast_xml(&r, &en()).contains("<text>Fractions &amp; you</text></binding>"));
         let r = Reminder { page_url: Some("https://a.test/x?a=1&b=2".into()), page_title: " ".into(), ..reminder() };
-        assert!(toast_xml(&r).contains("<text>https://a.test/x?a=1&amp;b=2</text></binding>"));
+        assert!(toast_xml(&r, &en()).contains("<text>https://a.test/x?a=1&amp;b=2</text></binding>"));
     }
 
     #[test]

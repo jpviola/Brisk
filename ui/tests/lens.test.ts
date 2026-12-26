@@ -85,3 +85,23 @@ test("popover closes on Escape, a click outside, and close()", () => {
   expect(toggles).toBe(6);
   button.remove(); pop.remove();
 });
+
+test("no wording in any language says safe", async () => {
+  const { initL10n, LANG_NAMES } = await import("../shared/l10n");
+  const never: Record<string, RegExp> = { en: /safe/, es: /segur|safe/, pt: /segur|safe/, fr: /sûr|sans danger|safe/, de: /sicher|safe/, it: /sicur|safe/,
+    ar: /آمن|safe/, he: /בטוח|safe/, zh: /安全|safe/, ja: /安全|safe/, ko: /안전|safe/ };
+  const all = [["educational"], ["positive"], ["family-friendly"], ["faith:muslim"], ["ad-heavy"], ["untrusted", "educational"]];
+  try {
+    for (const code of Object.keys(LANG_NAMES)) {
+      initL10n(code);
+      const word = never[code.split("-")[0]];
+      expect(word, code).toBeDefined();
+      for (const state of ["rated", "caution", "mixed", "unknown"] as const)
+        for (const tags of all) expect(JSON.stringify(lensText(lens({ state, tags }))).toLowerCase()).not.toMatch(word);
+    }
+    initL10n("es");
+    expect(lensText(lens({ state: "caution", tags: ["educational", "ad-heavy"] }))!.detail).toBe("Educativo, pero muchos anuncios");
+  } finally {
+    initL10n("en");
+  }
+});

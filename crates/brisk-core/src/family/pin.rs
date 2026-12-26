@@ -19,6 +19,22 @@ pub struct PinHash {
     pub hash: [u8; 32],
 }
 
+impl PinHash {
+    /// The salt and hash as lowercase hex (32 and 64 digits), as the room file stores them.
+    pub fn to_hex(&self) -> (String, String) {
+        (hex::encode(self.salt), hex::encode(self.hash))
+    }
+
+    /// Reads the room file's hex form; `None` for a wrong length or a non-hex digit.
+    pub fn from_hex(salt: &str, hash: &str) -> Option<PinHash> {
+        let mut s = [0u8; 16];
+        let mut h = [0u8; 32];
+        hex::decode_to_slice(salt, &mut s).ok()?;
+        hex::decode_to_slice(hash, &mut h).ok()?;
+        Some(PinHash { salt: s, hash: h })
+    }
+}
+
 /// A fresh random salt.
 pub fn new_salt() -> [u8; 16] {
     rand::random()
@@ -74,6 +90,17 @@ impl PinGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pin_hash_hex_round_trips() {
+        let h = hash_pin("1234", [3; 16]);
+        let (salt, hash) = h.to_hex();
+        assert_eq!((salt.len(), hash.len()), (32, 64));
+        assert_eq!(PinHash::from_hex(&salt, &hash), Some(h));
+        assert_eq!(PinHash::from_hex(&salt[..30], &hash), None);
+        assert_eq!(PinHash::from_hex(&salt, &hash[..62]), None);
+        assert_eq!(PinHash::from_hex(&"g".repeat(32), &hash), None);
+    }
 
     #[test]
     fn format() {

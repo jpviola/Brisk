@@ -34,14 +34,15 @@ pub enum ReminderError {
 
 impl ReminderError {
     /// What the panel shows.
-    pub fn message(&self) -> &'static str {
-        match self {
-            ReminderError::InPast => "Pick a time later than now.",
-            ReminderError::EmptyTitle => "Write what to remind you about.",
-            ReminderError::TooLong => "Keep the reminder under 200 characters.",
-            ReminderError::NotFound => "That reminder was deleted.",
-            ReminderError::Db(_) => "The reminder couldn't be saved. Try again.",
-        }
+    pub fn message(&self, words: &crate::l10n::Catalog) -> String {
+        let id = match self {
+            ReminderError::InPast => "rust-reminder-in-past",
+            ReminderError::EmptyTitle => "rust-reminder-empty",
+            ReminderError::TooLong => "rust-reminder-too-long",
+            ReminderError::NotFound => "rust-reminder-not-found",
+            ReminderError::Db(_) => "rust-reminder-not-saved",
+        };
+        words.t(id, &[])
     }
 }
 
@@ -228,5 +229,16 @@ mod tests {
         }
         let titles: Vec<String> = s.done_reminders(2).into_iter().map(|r| r.title).collect();
         assert_eq!(titles, vec!["r3", "r2"]);
+    }
+
+    #[test]
+    fn reminder_errors_follow_the_language() {
+        use crate::l10n::{Catalog, Lang};
+        let es_ar = Catalog::new(Lang::EsAr);
+        let en = Catalog::new(Lang::En);
+        assert_eq!(ReminderError::InPast.message(&en), "Pick a time later than now.");
+        assert_eq!(ReminderError::InPast.message(&es_ar), es_ar.t("rust-reminder-in-past", &[]));
+        assert_eq!(ReminderError::InPast.message(&es_ar), "Elegí una hora posterior a la actual.");
+        assert_eq!(ReminderError::Db("x".into()).message(&Catalog::new(Lang::Es)), "No se pudo guardar el recordatorio. Inténtalo de nuevo.");
     }
 }

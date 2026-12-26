@@ -14,6 +14,7 @@ export function tab(overrides: Partial<Tab> = {}): Tab {
     lastViewedMs: 0,
     isPdf: false,
     lens: { state: "none", tags: [], listDate: null, canSuggest: false },
+    shield: "on",
     ...overrides,
   };
 }

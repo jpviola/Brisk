@@ -1,5 +1,7 @@
 import { onMessage, send } from "../shared/bridge";
-import { setupPanel } from "./panel";
+import { startPage } from "../shared/l10n";
+import { mountPanel } from "./panel";
 
-const panel = setupPanel(document.getElementById("root")!, send);
+startPage("panel-title");
+const panel = mountPanel(document.getElementById("root")!, send);
 onMessage((msg) => panel.receive(msg));

@@ -8,11 +8,16 @@ html, body { margin: 0; min-height: 100%; background: var(--bg); }
 .brand { display: flex; justify-content: center; margin-bottom: var(--s-5); }
 h1 { font: 700 28px/1.25 var(--font-display); margin: 0 0 var(--s-2); }
 .lead { color: var(--text-muted); margin: 0 0 var(--s-5); }
-.ages { display: grid; gap: var(--s-3); text-align: left; }
+/* The language picker, above the first question. */
+.lang { display: inline-flex; align-items: center; gap: var(--s-2); margin-block-end: var(--s-5); color: var(--text-muted); font-size: 14px; }
+.lang .field { inline-size: auto; }
+/* Portable copies only: what this copy is for. */
+.portable-note { color: var(--text-muted); margin: 0 0 var(--s-4); }
+.ages { display: grid; gap: var(--s-3); text-align: start; }
 .age {
   display: flex; align-items: center; gap: var(--s-4);
   padding: var(--s-4) var(--s-5); border: 1px solid var(--border); border-radius: var(--r-md);
-  background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer;
 }
 .age span { flex: 1; color: var(--text-muted); }
 .age strong { color: var(--text); font-weight: 600; }

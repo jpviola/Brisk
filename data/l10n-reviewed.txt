@@ -1,0 +1,7 @@
+# Translations that have been reviewed, one line per file:
+#   <path> <YYYY-MM-DD> sha256:<hex> [<reviewer>]
+# A line without a reviewer is the owner's; otherwise the native reviewer's public handle.
+# The hash covers the file's text and the English text it translates (CRLF read as LF,
+# trailing whitespace at the end dropped), so any later change needs a new review.
+# Lines are added by scripts/l10n_review.py; a release refuses Spanish without them and
+# leaves out any other language without them.

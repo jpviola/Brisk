@@ -49,20 +49,43 @@ pub enum NumberPosition {
     TopRight,
 }
 
+/// Why typed page ranges were refused (the shell words it in the interface language).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RangeError {
+    /// `part` is neither a page number nor a range.
+    NotARange { part: String },
+    ZeroPage,
+    NoSuchPage { count: u32, page: u32 },
+    Backwards { part: String },
+    Empty,
+}
+
+impl std::fmt::Display for RangeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RangeError::NotARange { part } => write!(f, "\"{part}\" isn't a page or a range like 2-5."),
+            RangeError::ZeroPage => f.write_str("Page numbers start at 1."),
+            RangeError::NoSuchPage { count, page } => write!(f, "This PDF has {count} pages, so there's no page {page}."),
+            RangeError::Backwards { part } => write!(f, "\"{part}\" runs backwards. Write the smaller page first."),
+            RangeError::Empty => f.write_str("Type pages or ranges, like 1-3, 5."),
+        }
+    }
+}
+
 /// Parses ranges as typed, 1-based: `"1-3, 5, 8-"` → `[[0,1,2],[4],[7,8,9]]`. An open end
 /// runs to the last page. An empty spec gives one group per page.
-pub fn split_ranges(spec: &str, page_count: u32) -> Result<Vec<Vec<u32>>, String> {
+pub fn split_ranges(spec: &str, page_count: u32) -> Result<Vec<Vec<u32>>, RangeError> {
     let spec = spec.trim();
     if spec.is_empty() {
         return Ok((0..page_count).map(|i| vec![i]).collect());
     }
-    let number = |text: &str, part: &str| -> Result<u32, String> {
-        let n: u32 = text.trim().parse().map_err(|_| format!("\"{part}\" isn't a page or a range like 2-5."))?;
+    let number = |text: &str, part: &str| -> Result<u32, RangeError> {
+        let n: u32 = text.trim().parse().map_err(|_| RangeError::NotARange { part: part.to_string() })?;
         if n == 0 {
-            return Err("Page numbers start at 1.".into());
+            return Err(RangeError::ZeroPage);
         }
         if n > page_count {
-            return Err(format!("This PDF has {page_count} pages, so there's no page {n}."));
+            return Err(RangeError::NoSuchPage { count: page_count, page: n });
         }
         Ok(n)
     };
@@ -81,12 +104,12 @@ pub fn split_ranges(spec: &str, page_count: u32) -> Result<Vec<Vec<u32>>, String
             }
         };
         if first > last {
-            return Err(format!("\"{part}\" runs backwards. Write the smaller page first."));
+            return Err(RangeError::Backwards { part: part.to_string() });
         }
         groups.push((first - 1..last).collect());
     }
     if groups.is_empty() {
-        return Err("Type pages or ranges, like 1-3, 5.".into());
+        return Err(RangeError::Empty);
     }
     Ok(groups)
 }

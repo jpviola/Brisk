@@ -1,0 +1,3 @@
+installer/ChineseSimplified.isl -text
+*.sh text eol=lf
+packaging/deb/** text eol=lf

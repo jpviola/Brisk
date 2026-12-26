@@ -7,6 +7,11 @@ import { speedB } from "../shared/logo";
 import { setupMenu } from "./menu";
 import { setupTools } from "./tools";
 import { setupLens } from "./lens";
+import { setupUpdateBar } from "./updatebar";
+import { setupAdsPin } from "./adspin";
+import { labelAttr, setLang, startPage, markData } from "../shared/l10n";
+
+startPage();
 
 const BAR_HEIGHT = 76;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -42,6 +47,8 @@ function renderAddressBar() {
     ...(show ? ab.items : []).map((item, i) => {
       const li = document.createElement("li");
       li.setAttribute("role", "option");
+      // Page titles, addresses and Rust's "Search for …" (already in the interface language).
+      markData(li, "auto");
       li.classList.toggle("highlighted", i === ab.highlighted);
       li.setAttribute("aria-selected", String(i === ab.highlighted));
       const kind = document.createElement("span");
@@ -72,14 +79,20 @@ const lensButton = $<HTMLButtonElement>("lens");
 const lensPop = $<HTMLDivElement>("lenspop");
 /** Space below the Lens popover inside the overlay. */
 const POP_GAP = 8;
+const updateBar = setupUpdateBar($("updatebar"), send, () => updateHeight());
+const adsPin = setupAdsPin($("adspop"), send, () => updateHeight());
 
-/** The overlay grows to fit the open suggestion list, menu or Lens popover. */
+/** The overlay grows to fit the update bar and the open suggestion list, menu or Lens popover. */
 function updateHeight() {
+  const updateH = updateBar.height();
+  document.documentElement.style.setProperty("--update-h", `${updateH}px`);
   const height =
     BAR_HEIGHT +
+    updateH +
     (list.hidden ? 0 : list.offsetHeight) +
     (menu.hidden ? 0 : menu.offsetHeight) +
-    (lensPop.hidden ? 0 : lensPop.offsetHeight + POP_GAP);
+    (lensPop.hidden ? 0 : lensPop.offsetHeight + POP_GAP) +
+    (adsPin.height() === 0 ? 0 : adsPin.height() + POP_GAP);
   if (height !== lastHeight) {
     lastHeight = height;
     send({ type: "setUiHeight", px: height });
@@ -91,8 +104,8 @@ function renderNav() {
   back.disabled = !t?.canGoBack;
   forward.disabled = !t?.canGoForward;
   reload.textContent = t?.loading ? "×" : "↻";
-  reload.title = t?.loading ? "Stop (Esc)" : "Reload (F5)";
-  reload.setAttribute("aria-label", t?.loading ? "Stop" : "Reload");
+  labelAttr(reload, "title", t?.loading ? "topbar-stop-title" : "topbar-reload-title");
+  labelAttr(reload, "aria-label", t?.loading ? "topbar-stop" : "topbar-reload");
 }
 
 let lensTab: TabId | null = null;
@@ -102,6 +115,7 @@ function renderLens() {
   if (activeId !== lensTab) {
     lensTab = activeId;
     lens.close();
+    adsPin.close();
   }
   const t = tabs.find((x) => x.id === activeId);
   lens.show(t?.lens, t?.url ?? "", ab.open || document.activeElement === address);
@@ -114,6 +128,7 @@ function render() {
   dispatch({ kind: "urlChanged", url: shownUrl(t?.url ?? "") });
   tools.editPdf(t?.isPdf ?? false);
   renderLens();
+  menuCtl.setTab(t ? { url: t.url, shield: t.shield } : null);
 }
 
 const find = setupFindBar(send);
@@ -155,6 +170,17 @@ onMessage((msg: RustMessage) => {
       break;
     case "mostVisited":
       break;
+    case "language":
+      // Relabels in place: open menus, popovers and a half-typed PIN stay as they are.
+      setLang(msg.lang);
+      menuCtl.setLanguage(msg.choice);
+      lens.relabel();
+      updateBar.relabel();
+      render();
+      updateHeight();
+      break;
+    default:
+      if (!adsPin.receive(msg)) updateBar.receive(msg);
   }
 });
 
@@ -181,6 +207,6 @@ click(back, () => ({ type: "back" }));
 click(forward, () => ({ type: "forward" }));
 click(reload, () => (tabs.find((t) => t.id === activeId)?.loading ? { type: "stop" } : { type: "reload" }));
 click($("newtab"), () => ({ type: "newTab" }));
-setupMenu($("menubutton"), menu, send, updateHeight);
+const menuCtl = setupMenu($("menubutton"), menu, send, updateHeight, (site) => adsPin.show(site));
 
 send({ type: "ready" });

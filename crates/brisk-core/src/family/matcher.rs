@@ -1,5 +1,6 @@
 //! Domain matching for the family filter.
 
+use crate::family::kinds::Kind;
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use url::{Host, Url};
@@ -32,9 +33,27 @@ impl DomainSet {
         self.domains.is_empty()
     }
 
+    /// The domains in the set, in no particular order.
+    pub fn domains(&self) -> impl Iterator<Item = &str> {
+        self.domains.iter().map(String::as_str)
+    }
+
     /// Adds every domain of `other`.
     pub fn extend(&mut self, other: &DomainSet) {
         self.domains.extend(other.domains.iter().cloned());
+    }
+
+    /// Removes every entry that covers an exempt domain (the domain itself, a subdomain
+    /// of it, or a parent of it); returns how many were removed.
+    pub fn remove_exempt(&mut self, exempt: &DomainSet) -> usize {
+        let before = self.domains.len();
+        for d in &exempt.domains {
+            for c in domain_candidates(d) {
+                self.domains.remove(c);
+            }
+        }
+        self.domains.retain(|e| !exempt.contains_host(e));
+        before - self.domains.len()
     }
 
     /// True if `host` (already normalized) or any parent domain is in the set.
@@ -99,10 +118,10 @@ pub enum BlockReason {
     Parent,
     /// A social site switched off for this computer.
     Social,
-    /// Chat with strangers or dating, off for this age group.
-    Category,
-    /// On the adult-content list.
-    Adult,
+    /// A kind of site a parent's switch (or the age group's default) turns off.
+    Switched(Kind),
+    /// A kind of harmful site blocked for everyone.
+    Harmful(Kind),
     /// A public IP address typed or linked in the main frame.
     Address,
 }
@@ -112,8 +131,7 @@ impl BlockReason {
         match self {
             BlockReason::Parent => "parent",
             BlockReason::Social => "social",
-            BlockReason::Category => "category",
-            BlockReason::Adult => "adult",
+            BlockReason::Switched(k) | BlockReason::Harmful(k) => k.id(),
             BlockReason::Address => "address",
         }
     }
@@ -127,12 +145,15 @@ pub enum Verdict {
 
 #[derive(Debug, Clone, Default)]
 pub struct Filter {
+    /// The pornography list (HaGeZi), replaced live by the weekly download.
     pub blocklist: DomainSet,
+    /// The other always-blocked kinds (drugs, weapons, terrorism, hate).
+    pub harmful: Vec<(Kind, DomainSet)>,
+    /// Switch kinds that are off for this computer (applies whatever `local_blocking` says).
+    pub switched: Vec<(Kind, DomainSet)>,
     pub extra_blocked: DomainSet,
     /// Social sites switched off (applies whatever `local_blocking` says).
     pub social_blocked: DomainSet,
-    /// Chat-with-strangers and dating sites for this age group (likewise).
-    pub category_blocked: DomainSet,
     pub allowed: DomainSet,
     /// domain → allowed until (ms since the epoch, exclusive)
     pub temp_allowed: HashMap<String, u64>,
@@ -158,10 +179,14 @@ impl Filter {
                     block(host.to_string(), BlockReason::Parent)
                 } else if self.social_blocked.contains_host(host) {
                     block(host.to_string(), BlockReason::Social)
-                } else if self.category_blocked.contains_host(host) {
-                    block(host.to_string(), BlockReason::Category)
-                } else if self.local_blocking && self.blocklist.contains_host(host) {
-                    block(host.to_string(), BlockReason::Adult)
+                } else if let Some((k, _)) = self.switched.iter().find(|(_, s)| s.contains_host(host)) {
+                    block(host.to_string(), BlockReason::Switched(*k))
+                } else if !self.local_blocking {
+                    Verdict::Allow
+                } else if self.blocklist.contains_host(host) {
+                    block(host.to_string(), BlockReason::Harmful(Kind::Porn))
+                } else if let Some((k, _)) = self.harmful.iter().find(|(_, s)| s.contains_host(host)) {
+                    block(host.to_string(), BlockReason::Harmful(*k))
                 } else {
                     Verdict::Allow
                 }
@@ -208,14 +233,16 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::family::kinds::Kind;
     use std::collections::HashMap;
 
     fn filter(list: &str) -> Filter {
         Filter {
             blocklist: DomainSet::parse(list),
+            harmful: Vec::new(),
+            switched: Vec::new(),
             extra_blocked: DomainSet::default(),
             social_blocked: DomainSet::default(),
-            category_blocked: DomainSet::default(),
             allowed: DomainSet::default(),
             temp_allowed: HashMap::new(),
             local_blocking: true,
@@ -234,7 +261,7 @@ mod tests {
         assert!(!blocked(&f, "https://notexample-adult.com/"));
         assert_eq!(
             f.check("https://www.example-adult.com/", true, 0),
-            Verdict::Block { domain: "www.example-adult.com".into(), reason: BlockReason::Adult }
+            Verdict::Block { domain: "www.example-adult.com".into(), reason: BlockReason::Harmful(Kind::Porn) }
         );
     }
 
@@ -332,8 +359,11 @@ mod tests {
     #[ignore]
     fn check_under_50us() {
         let text: String = (0..500_000).map(|i| format!("site{i}.adult{}.example\n", i % 100)).collect();
-        let f = filter(&text);
+        let mut f = filter(&text);
         assert_eq!(f.blocklist.len(), 500_000);
+        let set = |n: usize| DomainSet::parse(&(0..1000).map(|i| format!("k{n}x{i}.example\n")).collect::<String>());
+        f.harmful = Kind::ALWAYS[1..].iter().enumerate().map(|(n, k)| (*k, set(n))).collect();
+        f.switched = Kind::SWITCHES.iter().enumerate().map(|(n, k)| (*k, set(n + 10))).collect();
         let urls: Vec<String> = (0..100_000).map(|i| format!("https://a.b.page{i}.clean{}.example/path?q={i}", i % 50)).collect();
         let start = std::time::Instant::now();
         let mut blocked_count = 0;
@@ -348,34 +378,74 @@ mod tests {
         assert!(avg < 50.0, "average {avg} us");
     }
 
-    #[test]
-    fn reason_order() {
-        let f = Filter {
-            blocklist: DomainSet::parse("both.example\nadult.example"),
-            extra_blocked: DomainSet::parse("both.example"),
-            social_blocked: DomainSet::parse("both.example\nsocial.example"),
-            category_blocked: DomainSet::parse("cat.example"),
-            allowed: DomainSet::parse("social.example\nadult.example"),
-            local_blocking: true,
-            ..Filter::default()
-        };
-        let r = |u: &str| match f.check(u, true, 0) {
+    fn reason(f: &Filter, url: &str) -> Option<BlockReason> {
+        match f.check(url, true, 0) {
             Verdict::Block { reason, .. } => Some(reason),
             Verdict::Allow => None,
-        };
-        assert_eq!(r("https://both.example/"), Some(BlockReason::Parent));
-        assert_eq!(r("https://social.example/"), None, "a parent's allow beats social");
-        assert_eq!(r("https://adult.example/"), None, "a parent's allow beats the adult list");
-        assert_eq!(r("https://cat.example/"), Some(BlockReason::Category));
-        assert_eq!(r("http://203.0.113.5/"), Some(BlockReason::Address));
+        }
+    }
+
+    fn kinds_filter() -> Filter {
+        Filter {
+            blocklist: DomainSet::parse("both.example\nporn.example"),
+            extra_blocked: DomainSet::parse("both.example"),
+            social_blocked: DomainSet::parse("both.example\nsocial.example"),
+            harmful: vec![(Kind::Drugs, DomainSet::parse("drugs.example\nmulti.example"))],
+            switched: vec![(Kind::Cults, DomainSet::parse("cults.example\nmulti.example"))],
+            local_blocking: true,
+            ..Filter::default()
+        }
+    }
+
+    #[test]
+    fn reason_order() {
+        let f = kinds_filter();
+        assert_eq!(reason(&f, "https://both.example/"), Some(BlockReason::Parent));
+        assert_eq!(reason(&f, "https://social.example/"), Some(BlockReason::Social));
+        assert_eq!(reason(&f, "https://cults.example/"), Some(BlockReason::Switched(Kind::Cults)));
+        assert_eq!(reason(&f, "https://porn.example/"), Some(BlockReason::Harmful(Kind::Porn)));
+        assert_eq!(reason(&f, "https://www.drugs.example/"), Some(BlockReason::Harmful(Kind::Drugs)));
+        assert_eq!(reason(&f, "https://multi.example/"), Some(BlockReason::Switched(Kind::Cults)));
+        assert_eq!(reason(&f, "http://203.0.113.5/"), Some(BlockReason::Address));
     }
 
     #[test]
     fn reason_strings() {
+        assert_eq!(BlockReason::Harmful(Kind::Porn).as_str(), "porn");
+        assert_eq!(BlockReason::Harmful(Kind::Drugs).as_str(), "drugs");
+        assert_eq!(BlockReason::Switched(Kind::Dating).as_str(), "dating");
         assert_eq!(BlockReason::Parent.as_str(), "parent");
         assert_eq!(BlockReason::Social.as_str(), "social");
-        assert_eq!(BlockReason::Category.as_str(), "category");
-        assert_eq!(BlockReason::Adult.as_str(), "adult");
         assert_eq!(BlockReason::Address.as_str(), "address");
+    }
+
+    #[test]
+    fn allow_beats_every_kind() {
+        let mut f = kinds_filter();
+        f.allowed = DomainSet::parse("porn.example\ndrugs.example");
+        f.temp_allowed.insert("cults.example".into(), 100);
+        assert_eq!(reason(&f, "https://porn.example/"), None);
+        assert_eq!(reason(&f, "https://drugs.example/"), None);
+        assert_eq!(f.check("https://cults.example/", true, 99), Verdict::Allow);
+        assert!(matches!(f.check("https://cults.example/", true, 100), Verdict::Block { .. }), "the unlock expired");
+    }
+
+    #[test]
+    fn local_blocking_covers_only_always_kinds() {
+        let mut f = kinds_filter();
+        f.local_blocking = false;
+        assert_eq!(reason(&f, "https://porn.example/"), None);
+        assert_eq!(reason(&f, "https://drugs.example/"), None);
+        assert_eq!(reason(&f, "https://cults.example/"), Some(BlockReason::Switched(Kind::Cults)));
+    }
+
+    #[test]
+    fn exemption_drops_parents_and_children() {
+        let mut s = DomainSet::parse("example.org\nsect.church.test\nother.test");
+        let n = s.remove_exempt(&DomainSet::parse("church.example.org\nchurch.test"));
+        assert_eq!(n, 2);
+        assert!(!s.contains_host("church.example.org"));
+        assert!(!s.contains_host("sect.church.test"));
+        assert!(s.contains_host("other.test"));
     }
 }

@@ -1,5 +1,6 @@
 //! Age groups and the category lists they turn on (social media, chat with strangers, dating).
 
+use crate::family::kinds::{Kind, KindLists};
 use crate::family::matcher::{normalize_domain, DomainSet};
 use serde::{Deserialize, Serialize};
 
@@ -38,21 +39,19 @@ pub fn parse_social_list(text: &str) -> Vec<SocialSite> {
         .collect()
 }
 
-/// The lists shipped next to brisk.exe (`lists/`).
+/// The social sites and the domains of every kind of site (built into brisk.dll).
 #[derive(Debug, Clone, Default)]
 pub struct CategoryLists {
     pub social: Vec<SocialSite>,
-    pub strangers: DomainSet,
-    pub dating: DomainSet,
+    pub kinds: KindLists,
 }
 
 impl CategoryLists {
     pub fn parse(social: &str, strangers: &str, dating: &str) -> CategoryLists {
-        CategoryLists {
-            social: parse_social_list(social),
-            strangers: DomainSet::parse(strangers),
-            dating: DomainSet::parse(dating),
-        }
+        let mut kinds = KindLists::default();
+        kinds.add(Kind::Strangers, &DomainSet::parse(strangers));
+        kinds.add(Kind::Dating, &DomainSet::parse(dating));
+        CategoryLists { social: parse_social_list(social), kinds }
     }
 }
 
@@ -86,8 +85,9 @@ mod tests {
             include_str!("../../../brisk/assets/lists/dating.txt"),
         );
         assert!(cats.social.len() >= 12, "{} social sites", cats.social.len());
-        assert!(cats.strangers.len() >= 15, "{} stranger-chat domains", cats.strangers.len());
-        assert!(cats.dating.len() >= 15, "{} dating domains", cats.dating.len());
+        let (strangers, dating) = (cats.kinds.get(Kind::Strangers).len(), cats.kinds.get(Kind::Dating).len());
+        assert!(strangers >= 15, "{strangers} stranger-chat domains");
+        assert!(dating >= 15, "{dating} dating domains");
         let ids: Vec<&str> = cats.social.iter().map(|s| s.id.as_str()).collect();
         for id in ["tiktok.com", "instagram.com", "whatsapp.com", "discord.com", "reddit.com"] {
             assert!(ids.contains(&id), "{id} missing");

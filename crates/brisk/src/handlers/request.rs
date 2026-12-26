@@ -92,7 +92,7 @@ wrap_request_handler! {
             }
             // The family filter, for every main-frame navigation including redirects.
             let main = frame.is_some_and(|f| f.is_main() != 0);
-            if let RequestDecision::BlockPage(domain, reason) = decide_now(&url, main) {
+            if let RequestDecision::BlockPage(domain, reason) = decide_now(&url, main, "", crate::shield_runtime::RequestKind::Other) {
                 crate::log(&format!("family filter blocked {domain}"));
                 if let (Some(tab), Some(c)) = (self.tab, crate::controller::current()) {
                     c.show_block_page(tab, &url, &domain, reason);

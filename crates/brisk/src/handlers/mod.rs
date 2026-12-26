@@ -76,6 +76,10 @@ wrap_client! {
                 }
                 return 1;
             }
+            let (mut browser, mut frame, mut message) = (browser, frame, message);
+            if crate::shield_runtime::handle_message(browser.as_deref_mut(), frame.as_deref_mut(), message.as_deref_mut()) {
+                return 1;
+            }
             handle_process_message(self.role, browser, frame, message) as i32
         }
     }

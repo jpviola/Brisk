@@ -1,5 +1,6 @@
 //! settings.json: search engine and sleep timeout, with safe defaults.
 
+use crate::l10n::{lang_for_windows, search_region, with_search_region, Lang};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -13,11 +14,13 @@ pub struct Settings {
     pub sleep_timeout_minutes: u64,
     /// The one-time "your tools are here" hint has been shown.
     pub tools_hint_shown: bool,
+    /// The chosen interface language code; `None` follows Windows.
+    pub language: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { search_template: DEFAULT_TEMPLATE.into(), sleep_timeout_minutes: DEFAULT_SLEEP_MINUTES, tools_hint_shown: false }
+        Self { search_template: DEFAULT_TEMPLATE.into(), sleep_timeout_minutes: DEFAULT_SLEEP_MINUTES, tools_hint_shown: false, language: None }
     }
 }
 
@@ -35,6 +38,17 @@ impl Settings {
             s.sleep_timeout_minutes = DEFAULT_SLEEP_MINUTES;
         }
         s
+    }
+
+    /// The interface language: the stored code if it is one Brisk knows,
+    /// otherwise the one that follows the Windows locale.
+    pub fn lang(&self, windows_locale: &str) -> Lang {
+        self.language.as_deref().and_then(Lang::from_code).unwrap_or_else(|| lang_for_windows(windows_locale))
+    }
+
+    /// The search template in use: the default one gets the Windows locale's region.
+    pub fn search_template_for(&self, windows_locale: &str) -> String {
+        with_search_region(&self.search_template, DEFAULT_TEMPLATE, search_region(windows_locale))
     }
 
     /// Writes atomically: a temporary file, then a rename.
@@ -93,8 +107,44 @@ mod tests {
     fn settings_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        let s = Settings { search_template: "https://s.test/?q={query}".into(), sleep_timeout_minutes: 5, tools_hint_shown: true };
+        let s = Settings { search_template: "https://s.test/?q={query}".into(), sleep_timeout_minutes: 5, tools_hint_shown: true, language: Some("es-AR".into()) };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
+    }
+
+    #[test]
+    fn language_defaults_to_following_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        std::fs::write(&p, r#"{"searchTemplate":"https://duckduckgo.com/?q={query}","sleepTimeoutMinutes":30}"#).unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.language, None);
+        assert_eq!(s.lang("es-AR"), Lang::EsAr);
+        assert_eq!(Settings::default().lang("en-US"), Lang::En);
+    }
+
+    #[test]
+    fn unknown_language_in_settings_follows_windows() {
+        let s = Settings { language: Some("xx".into()), ..Settings::default() };
+        assert_eq!(s.lang("es-AR"), Lang::EsAr);
+        let s = Settings { language: Some("ES-ar".into()), ..Settings::default() };
+        assert_eq!(s.lang("en-US"), Lang::EsAr);
+    }
+
+    #[test]
+    fn chosen_language_wins() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        std::fs::write(&p, r#"{"language":"es-ES"}"#).unwrap();
+        assert_eq!(Settings::load(&p).lang("es-AR"), Lang::EsEs);
+    }
+
+    #[test]
+    fn search_uses_the_windows_region() {
+        let s = Settings::default();
+        assert_eq!(s.search_template_for("es-AR"), "https://duckduckgo.com/?q={query}&kp=1&kl=ar-es");
+        assert_eq!(s.search_template_for(""), "https://duckduckgo.com/?q={query}&kp=1&kl=wt-wt");
+        let custom = Settings { search_template: "https://s.test/?q={query}".into(), ..Settings::default() };
+        assert_eq!(custom.search_template_for("es-AR"), "https://s.test/?q={query}");
     }
 }

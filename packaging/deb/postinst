@@ -1,0 +1,34 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    # Chromium's setuid sandbox helper, used where user namespaces aren't available.
+    chown root:root /opt/brisk/chrome-sandbox
+    chmod 4755 /opt/brisk/chrome-sandbox
+
+    # Ubuntu 24.04 and later restrict unprivileged user namespaces through AppArmor; the
+    # profile lets Brisk's sandbox use them. Older AppArmor (no abi 4.0, as on Ubuntu 22.04
+    # and Debian 12) has no such restriction and can't parse the profile, so it isn't put
+    # where AppArmor reads profiles at boot.
+    if [ -e /etc/apparmor.d/abi/4.0 ]; then
+        install -m 0644 /usr/share/brisk/apparmor/brisk /etc/apparmor.d/brisk
+        if command -v apparmor_parser > /dev/null 2>&1 \
+            && [ "$(cat /sys/module/apparmor/parameters/enabled 2> /dev/null)" = "Y" ]; then
+            apparmor_parser -r -W /etc/apparmor.d/brisk \
+                || echo "brisk: couldn't load the AppArmor profile; the setuid sandbox will be used" >&2
+        fi
+    fi
+
+    # Offered as a browser; priority 40 doesn't take over from an installed browser.
+    update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/brisk 40
+    update-alternatives --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/brisk 40
+
+    if command -v update-desktop-database > /dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
+    if command -v gtk-update-icon-cache > /dev/null 2>&1; then
+        gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+    fi
+fi
+
+exit 0

@@ -12,6 +12,7 @@ use brisk_core::protocol::{open_url_allowed, PanelTool, RustMessage, Tool, UiMes
 use brisk_core::settings::Settings;
 use brisk_core::debounce::Debouncer;
 use brisk_core::storage::{Session, SessionTab, Store};
+use brisk_core::l10n::Lang;
 use brisk_core::suggest::suggest;
 use brisk_core::tabs::{CloseResult, Tab, TabId, TabModel};
 use brisk_core::tools::notes::{export_file_name, export_notes};
@@ -122,7 +123,7 @@ impl Controller {
     pub fn start(store: Store, settings: Settings, first_url: Option<&str>, reminder: Option<i64>) {
         // Fail closed: no runtime means setup can't finish, so nothing else opens either.
         let setup = with_runtime(|rt| rt.needs_setup()).unwrap_or(true);
-        let first_url = if setup { Some(SETUP_URL) } else { first_url };
+        let first_url = if setup { Some(crate::portable::setup_url()) } else { first_url };
         let session = if first_url.is_none() { store.load_session().unwrap_or(None) } else { None };
         if let Err(e) = store.purge_deleted(now_ms().saturating_sub(NOTE_UNDO_MS)) {
             crate::log(&format!("purge_deleted failed: {e}"));
@@ -226,7 +227,7 @@ impl Controller {
         if let ReminderError::Db(detail) = &e {
             crate::log(&format!("reminder not saved: {detail}"));
         }
-        send_to_ui(from, &RustMessage::ReminderRefused { reason: e.message().to_string() });
+        send_to_ui(from, &RustMessage::ReminderRefused { reason: crate::l10n_runtime::with(|w| e.message(w)) });
     }
 
     /// Writes the session now (window closing).
@@ -315,7 +316,9 @@ impl Controller {
                 crate::log(&format!("ui ready after {ms} ms"));
                 self.push_state();
                 self.push_panel_state();
+                self.send(&self.language_message());
                 self.send_badge(true);
+                crate::updater::offer();
             }
             UiMessage::NewTab
             | UiMessage::Navigate { .. }
@@ -326,6 +329,8 @@ impl Controller {
             | UiMessage::OpenTool { .. }
             | UiMessage::OpenUrl { .. }
             | UiMessage::EditPdf
+            | UiMessage::UpdateDownload
+            | UiMessage::AllowAdsWithPin { .. }
                 if self.setup.get() => {}
             UiMessage::TogglePanel { tool } => {
                 let Some(w) = self.window() else { return };
@@ -406,12 +411,12 @@ impl Controller {
             }
             UiMessage::ExportNotes { format } => {
                 let now = now_ms();
-                let body = export_notes(&self.store.all_notes(), format);
+                let body = crate::l10n_runtime::with(|w| export_notes(&self.store.all_notes(), format, w));
                 let Some(dir) = dirs::download_dir() else {
                     crate::log("export: no Downloads folder");
                     return;
                 };
-                let path = brisk_core::files::unique_path(&dir, &export_file_name(format, now));
+                let path = brisk_core::files::unique_path(&dir, &crate::l10n_runtime::with(|w| export_file_name(format, now, w)));
                 match std::fs::write(&path, body) {
                     Ok(()) => {
                         let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -498,6 +503,13 @@ impl Controller {
                 }
             }
             UiMessage::NewTab => self.new_tab(None),
+            UiMessage::UpdateNow => crate::updater::install(),
+            UiMessage::UpdateLater => crate::updater::later(&crate::data_dir()),
+            UiMessage::UpdateDownload => {
+                if let Some(url) = crate::updater::release_page_url() {
+                    self.new_tab(Some(&url));
+                }
+            }
             UiMessage::OpenFamily => self.new_tab(Some(FAMILY_URL)),
             UiMessage::AddDesktopShortcut => match std::env::current_exe() {
                 Ok(exe) => crate::notify::add_desktop_shortcut(exe),
@@ -508,12 +520,33 @@ impl Controller {
                     self.new_tab(Some(&url));
                 }
             }
+            UiMessage::SetLanguage { lang } => {
+                // An unknown code counts as "follow Windows".
+                let choice = lang.as_deref().and_then(Lang::from_code);
+                let now = crate::l10n_runtime::set(choice);
+                self.settings.borrow_mut().language = choice.map(|l| l.code().to_string());
+                self.save_settings();
+                crate::log(&format!("l10n: switched to {} (chosen {:?})", now.code(), choice.map(Lang::code)));
+                let msg = self.language_message();
+                self.send(&msg);
+                // Also the page that asked, the side panel (never reloaded) and, during first run,
+                // the setup tab: the pages that relabel at once.
+                let w = self.window();
+                let ui = w.as_ref().and_then(|w| w.ui_browser()).map(|b| b.identifier());
+                let panel = w.as_ref().and_then(|w| w.panel_browser());
+                let active = self.model.borrow().active();
+                let setup_tab = if self.setup.get() { active.and_then(|id| w.as_ref().and_then(|w| w.content_browser(id))) } else { None };
+                let candidates: Vec<Browser> = [Some(from.clone()), panel.clone(), setup_tab.clone()].into_iter().flatten().collect();
+                for id in language_recipients(ui, from.identifier(), panel.map(|b| b.identifier()), setup_tab.map(|b| b.identifier())) {
+                    if let Some(b) = candidates.iter().find(|b| b.identifier() == id) {
+                        send_to_ui(b, &msg);
+                    }
+                }
+                self.push_state();
+            }
             UiMessage::HideToolsHint => {
                 self.settings.borrow_mut().tools_hint_shown = true;
-                let path = crate::data_dir().join("settings.json");
-                if let Err(e) = self.settings.borrow().save(&path) {
-                    crate::log(&format!("can't save settings: {e}"));
-                }
+                self.save_settings();
             }
             UiMessage::Navigate { input } => {
                 // From a new-tab page, navigate that page's own tab.
@@ -597,6 +630,9 @@ impl Controller {
             }
             UiMessage::UpdateFamily { token, change } => {
                 let view = with_runtime(|rt| rt.apply_with_token(&token, from.identifier(), change, now_ms()).then(|| rt.view())).flatten();
+                if view.is_some() {
+                    self.refresh_shield();
+                }
                 send_to_ui(from, &match view {
                     Some(view) => RustMessage::FamilyUnlocked { token, view },
                     // Expired or unknown token: the page goes back to the PIN pad.
@@ -621,6 +657,27 @@ impl Controller {
                     Err(retry_at_ms) => send_to_ui(from, &RustMessage::PinRejected { retry_at_ms }),
                 }
             }
+            UiMessage::AllowAdsWithPin { pin, domain } => {
+                match with_runtime(|rt| rt.allow_ads_with_pin(&pin, &domain, now_ms())).unwrap_or(Err(None)) {
+                    Ok(()) => {
+                        send_to_ui(from, &RustMessage::AdsAllowed);
+                        self.refresh_shield();
+                        self.with_active_browser(|b| b.reload());
+                    }
+                    Err(retry_at_ms) => send_to_ui(from, &RustMessage::PinRejected { retry_at_ms }),
+                }
+            }
+        }
+    }
+
+    /// Recomputes every tab's Shield state after the Shield settings changed.
+    fn refresh_shield(&self) {
+        let ids: Vec<(TabId, String)> = self.model.borrow().tabs().iter().map(|t| (t.id, t.url.clone())).collect();
+        for (id, url) in ids {
+            let state = crate::shield_runtime::tab_state(&url);
+            if self.model.borrow().get(id).is_some_and(|t| t.shield != state) {
+                self.update_tab(id, |t| t.shield = state);
+            }
         }
     }
 
@@ -635,10 +692,10 @@ impl Controller {
             crate::log(&format!("search_history failed: {e}"));
             Vec::new()
         });
-        let template = self.settings.borrow().search_template.clone();
+        let template = self.search_template();
         let items = {
             let m = self.model.borrow();
-            suggest(&text, m.tabs(), &history, &template)
+            crate::l10n_runtime::with(|w| suggest(&text, m.tabs(), &history, &template, w))
         };
         self.send(&RustMessage::Suggestions { text, items });
     }
@@ -836,7 +893,7 @@ impl Controller {
     }
 
     fn navigate(&self, id: TabId, input: &str) {
-        let template = self.settings.borrow().search_template.clone();
+        let template = self.search_template();
         let Some(url) = resolve(input, &template) else { return };
         if let Some(w) = self.window() {
             w.load(id, &url);
@@ -969,6 +1026,24 @@ impl Controller {
         let _ = self.store.update_title(url, title);
     }
 
+    fn save_settings(&self) {
+        let path = crate::data_dir().join("settings.json");
+        if let Err(e) = self.settings.borrow().save(&path) {
+            crate::log(&format!("can't save settings: {e}"));
+        }
+    }
+
+    /// The search template, with the Windows region on the default one.
+    fn search_template(&self) -> String {
+        self.settings.borrow().search_template_for(&crate::l10n_runtime::windows_locale())
+    }
+
+    /// The language in use and the stored choice, for the top bar and setup.
+    fn language_message(&self) -> RustMessage {
+        let choice = self.settings.borrow().language.as_deref().and_then(Lang::from_code).map(|l| l.code().to_string());
+        RustMessage::Language { lang: crate::l10n_runtime::current().code().to_string(), choice }
+    }
+
     pub fn send(&self, msg: &RustMessage) {
         if let Some(ui) = self.window().and_then(|w| w.ui_browser()) {
             send_to_ui(&ui, msg);
@@ -1004,13 +1079,38 @@ wrap_task! {
     }
 }
 
+/// Who gets a Language message besides the top bar (which `send` reaches): the page that asked,
+/// the side panel and the setup tab. Browser ids in that order, without the top bar's and
+/// without repeats.
+fn language_recipients(ui: Option<i32>, from: i32, panel: Option<i32>, setup_tab: Option<i32>) -> Vec<i32> {
+    let mut ids = Vec::new();
+    for id in [Some(from), setup_tab, panel].into_iter().flatten() {
+        if Some(id) != ui && !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn language_reaches_the_panel_and_setup() {
+        // Top bar 1 asks: the panel 5 relabels; no setup tab.
+        assert_eq!(language_recipients(Some(1), 1, Some(5), None), vec![5]);
+        // Setup tab 9 asks during first run: it gets the answer once, and so does the panel.
+        assert_eq!(language_recipients(Some(1), 9, Some(5), Some(9)), vec![9, 5]);
+        // The top bar asks during first run: setup relabels too.
+        assert_eq!(language_recipients(Some(1), 1, None, Some(9)), vec![9]);
+        // No window yet: the page that asked still gets its answer.
+        assert_eq!(language_recipients(None, 9, None, None), vec![9]);
+    }
+
+    #[test]
     fn block_page_url_carries_domain_and_reason() {
         assert_eq!(block_page_url("tiktok.com", BlockReason::Social), "brisk://blocked/?domain=tiktok.com&reason=social");
-        assert_eq!(block_page_url("a b&c", BlockReason::Adult), "brisk://blocked/?domain=a+b%26c&reason=adult");
+        assert_eq!(block_page_url("a b&c", BlockReason::Harmful(brisk_core::family::kinds::Kind::Porn)), "brisk://blocked/?domain=a+b%26c&reason=porn");
     }
 }

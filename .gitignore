@@ -2,3 +2,6 @@ target/
 /ui/node_modules/
 /ui/dist/
 /.superpowers/
+release/
+__pycache__/
+/build/

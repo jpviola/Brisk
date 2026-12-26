@@ -145,3 +145,24 @@ test("focus highlights reminder", () => {
   r.receive({ ...list, focus: null });
   expect(row(2).classList.contains("focused")).toBe(true);
 });
+
+test("reminder_times_use_the_chosen_language", async () => {
+  const { formatDate, initL10n } = await import("../shared/l10n");
+  initL10n("es-AR");
+  try {
+    const { root, r } = reminders();
+    const due = Date.UTC(2030, 0, 1, 12);
+    r.receive({ type: "reminders", due: [reminder({ dueMs: due })], upcoming: [], done: [], focus: null });
+    const time = root.querySelector(".reminder time")!.textContent;
+    expect(time).toBe(formatDate(due, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }));
+    expect(time).toMatch(/ene/);
+  } finally {
+    initL10n("en");
+  }
+});
+
+test("a page link lets its title choose its direction", () => {
+  const { root, r } = reminders();
+  r.receive({ type: "reminders", due: [reminder({ id: 5, pageUrl: "https://a.test/y", pageTitle: "חדשות - ynet" })], upcoming: [], done: [], focus: null });
+  expect(root.querySelector(".page-link")!.getAttribute("dir")).toBe("auto");
+});

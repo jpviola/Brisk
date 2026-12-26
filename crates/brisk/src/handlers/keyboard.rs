@@ -4,6 +4,12 @@ use super::Role;
 use crate::controller;
 use cef::*;
 
+/// The platform's raw key event, as CEF passes it (unused: shortcuts read `KeyEvent`).
+#[cfg(windows)]
+type OsEvent = sys::MSG;
+#[cfg(not(windows))]
+type OsEvent = sys::XEvent;
+
 const SHIFT: u32 = 2;
 const CTRL: u32 = 4;
 const ALT: u32 = 8;
@@ -17,7 +23,7 @@ wrap_keyboard_handler! {
             &self,
             _browser: Option<&mut Browser>,
             event: Option<&KeyEvent>,
-            _os_event: Option<&mut sys::MSG>,
+            _os_event: Option<&mut OsEvent>,
             _is_keyboard_shortcut: Option<&mut i32>,
         ) -> i32 {
             let Some(e) = event else { return 0 };

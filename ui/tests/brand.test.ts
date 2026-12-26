@@ -94,3 +94,81 @@ test("Allo is bundled, used everywhere, sharp in the chrome and softer for the b
   expect(brandCss).toContain('font-feature-settings: "ss02" 1');
   expect(brandCss).toContain("font-optical-sizing: auto");
 });
+
+const PHYSICAL =
+  /margin-left|margin-right|padding-left|padding-right|border-left|border-right|text-align:\s*(left|right)|float:\s*(left|right)|(^|[^-])left:|(^|[^-])right:/;
+
+test("no_physical_directions_in_css", () => {
+  const bad: string[] = [];
+  for (const file of cssFiles(uiRoot)) {
+    readFileSync(file, "utf8")
+      .split(/\r?\n/)
+      .forEach((line, i) => {
+        if (PHYSICAL.test(line)) bad.push(`${file.slice(uiRoot.length + 1)}:${i + 1}: ${line.trim()}`);
+      });
+  }
+  expect(bad).toEqual([]);
+});
+
+test("fonts_are_chosen_by_language_in_one_place", () => {
+  // Selector (comments removed) and body of every block that sets --font-ui.
+  const blocks = [...brandCss.matchAll(/([^{}]+)\{([^}]*--font-ui:[^}]*)\}/g)].map((m) => ({
+    selector: m[1].replace(/\/\*[\s\S]*?\*\//g, "").trim(),
+    body: m[2],
+  }));
+  expect(blocks).toHaveLength(6);
+  expect(blocks[0].selector).toMatch(/:lang\(en\)/);
+  expect(blocks[0].selector).toMatch(/:lang\(es\)/);
+  // Windows fonts first, then the Linux ones (Noto, DejaVu), then the generic fallback.
+  expect(blocks[0].body).toContain('--font-ui: "Allo", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;');
+  expect(blocks[0].body).toContain('--font-display: "Allo", "Segoe UI Variable Display", "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;');
+  const eastern: [string, string[]][] = [
+    [":root:lang(ar)", ['"Segoe UI"', "Tahoma", '"Noto Sans Arabic"']],
+    [":root:lang(he)", ['"Segoe UI"', "Tahoma", '"Noto Sans Hebrew"']],
+    [":root:lang(zh-Hans)", ['"Microsoft YaHei UI"', '"Microsoft YaHei"', '"Noto Sans CJK SC"']],
+    [":root:lang(ja)", ['"Yu Gothic UI"', '"Meiryo UI"', '"Noto Sans CJK JP"']],
+    [":root:lang(ko)", ['"Malgun Gothic"', '"Noto Sans CJK KR"']],
+  ];
+  eastern.forEach(([selector, fonts], i) => {
+    const block = blocks[i + 1];
+    expect(block.selector).toBe(selector);
+    // Allo has only Latin letters: these scripts would show boxes or a mismatched fallback.
+    expect(block.body, selector).not.toMatch(/Allo/);
+    const stack = `${fonts.join(", ")}, sans-serif`;
+    expect(block.body, selector).toContain(`--font-ui: ${stack};`);
+    expect(block.body, selector).toContain(`--font-display: ${stack};`);
+  });
+  expect(brandCss).toMatch(/:root:lang\(ja\) body\s*{[^}]*line-break: strict/);
+  expect(brandCss).toMatch(
+    /:root:lang\(zh-Hans\) :is\(em, i\),\s*:root:lang\(ja\) :is\(em, i\),\s*:root:lang\(ko\) :is\(em, i\)\s*{\s*font-style: normal;\s*font-weight: 700;\s*}/,
+  );
+});
+
+test("pointing_icons_flip_in_rtl", async () => {
+  expect(brandCss).toMatch(/\[dir="rtl"\] \.flip-rtl\s*{\s*transform: scaleX\(-1\);?\s*}/);
+  // A transform needs a box: the ‹ › spans are inline, so flip-rtl makes them inline-block.
+  expect(brandCss).toMatch(/(^|\n)\.flip-rtl\s*{\s*display: inline-block;?\s*}/);
+  // Top bar: back and forward. The ‹ › glyphs sit in an ltr span, so bidi mirroring doesn't flip them twice.
+  const topbar = new DOMParser().parseFromString(readFileSync(join(uiRoot, "topbar/index.html"), "utf8"), "text/html");
+  for (const id of ["back", "forward"]) {
+    const glyph = topbar.querySelector(`#${id} .flip-rtl`);
+    expect(glyph, id).not.toBeNull();
+    expect(glyph!.getAttribute("dir"), id).toBe("ltr");
+  }
+  // Setup's age-card arrows.
+  const { setupSetup } = await import("../setup/setup");
+  const setup = document.createElement("div");
+  setupSetup(setup, () => {});
+  const arrows = setup.querySelectorAll("svg.arrow");
+  expect(arrows.length).toBe(3);
+  for (const a of arrows) expect(a.classList.contains("flip-rtl")).toBe(true);
+  // PDF editor: previous and next page.
+  const { setupPdf } = await import("../pdf/page");
+  const pdf = document.createElement("div");
+  setupPdf(pdf, () => {});
+  for (const cls of ["prev", "next"]) {
+    const glyph = pdf.querySelector(`button.nav.${cls} .flip-rtl`);
+    expect(glyph, cls).not.toBeNull();
+    expect(glyph!.getAttribute("dir"), cls).toBe("ltr");
+  }
+});

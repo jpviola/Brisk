@@ -1,0 +1,10 @@
+# Lets Brisk's page sandbox create user namespaces where AppArmor restricts them
+# (Ubuntu 24.04 and later). Brisk is otherwise unconfined, like other browsers.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile brisk /opt/brisk/brisk flags=(unconfined) {
+  userns,
+
+  include if exists <local/brisk>
+}

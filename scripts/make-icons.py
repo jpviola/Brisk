@@ -2,7 +2,10 @@
 
 Same geometry as ui/shared/logo.ts (a 32-unit grid): a Brisk Teal rounded square, a white
 lowercase b, and below 32 px no notch. Run from the repo root: python scripts/make-icons.py
+The Linux package asks for more sizes elsewhere: --out DIR --sizes 16,32,48,64,128,256,512
 """
+
+import argparse
 
 from pathlib import Path
 
@@ -33,10 +36,15 @@ def draw(size: int) -> Image.Image:
 
 
 def main() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    for size in SIZES:
-        draw(size).save(OUT / f"brisk-{size}.png", optimize=True)
-        print(f"wrote {OUT / f'brisk-{size}.png'}")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--sizes", default=",".join(map(str, SIZES)))
+    args = ap.parse_args()
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    for size in (int(n) for n in args.sizes.split(",")):
+        draw(size).save(out / f"brisk-{size}.png", optimize=True)
+        print(f"wrote {out / f'brisk-{size}.png'}")
 
 
 if __name__ == "__main__":

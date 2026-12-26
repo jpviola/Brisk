@@ -1,6 +1,7 @@
 //! The family settings, stored encrypted (DPAPI on Windows) in family.json.
 
 use crate::family::ages::{social_default_on, AgeGroup, CategoryLists, SocialSite};
+use crate::family::kinds::Kind;
 use crate::family::matcher::{normalize_domain, DomainSet, Filter};
 use crate::family::pin::{PinGuard, PinHash};
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,15 @@ pub struct FamilyConfig {
     /// A parent's explicit social switches: (site id, on). Sites without one follow the
     /// age group's default.
     pub social_choices: Vec<(String, bool)>,
+    /// A parent's explicit switches for kinds of site: (kind, on). Kinds without one
+    /// follow the age group's default.
+    pub kind_choices: Vec<(Kind, bool)>,
+    /// Shield (ad and tracker blocking) is on; only a parent can switch it off.
+    pub shield_on: bool,
+    /// Sites where a parent allowed ads (normalised, no leading `www.`).
+    pub ads_allowed: Vec<String>,
+    /// Fingerprints of the Shield downloads and engine cache Brisk wrote itself.
+    pub shield_trust: crate::shield::ShieldTrust,
 }
 
 impl Default for FamilyConfig {
@@ -62,6 +72,10 @@ impl Default for FamilyConfig {
             list_updated_ms: None,
             age_group: None,
             social_choices: Vec::new(),
+            kind_choices: Vec::new(),
+            shield_on: true,
+            ads_allowed: Vec::new(),
+            shield_trust: Default::default(),
         }
     }
 }
@@ -89,6 +103,23 @@ impl FamilyConfig {
             self.blocked.push(d);
         }
         true
+    }
+
+    /// Allows ads on `domain` and its subdomains; false if it isn't a valid domain or is
+    /// already allowed.
+    pub fn allow_ads(&mut self, domain: &str) -> bool {
+        let Some(d) = crate::shield::ads_domain(domain) else { return false };
+        if self.ads_allowed.contains(&d) {
+            return false;
+        }
+        self.ads_allowed.push(d);
+        true
+    }
+
+    /// Takes `domain` off the sites where ads are allowed.
+    pub fn remove_ads(&mut self, domain: &str) {
+        let d = crate::shield::ads_domain(domain).unwrap_or_else(|| domain.to_string());
+        self.ads_allowed.retain(|a| *a != d);
     }
 
     /// Takes `domain` off every list.
@@ -125,10 +156,33 @@ impl FamilyConfig {
         self.pin.is_none() || self.age_group.is_none()
     }
 
-    /// Sets the age group; every social switch goes back to that group's default.
+    /// Sets the age group; every social and kind switch goes back to that group's default.
     pub fn set_age_group(&mut self, age: AgeGroup) {
         self.age_group = Some(age);
         self.social_choices.clear();
+        self.kind_choices.clear();
+    }
+
+    /// Records a parent's switch for one kind of site; always-blocked kinds can't be switched.
+    pub fn set_kind(&mut self, kind: Kind, on: bool) {
+        if !kind.is_switch() {
+            return;
+        }
+        self.kind_choices.retain(|(k, _)| *k != kind);
+        self.kind_choices.push((kind, on));
+    }
+
+    /// Whether a kind of site is allowed: the parent's switch, else the age group's default.
+    /// Always false for always-blocked kinds.
+    pub fn kind_on(&self, kind: Kind) -> bool {
+        if !kind.is_switch() {
+            return false;
+        }
+        self.kind_choices
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map(|(_, on)| *on)
+            .unwrap_or_else(|| kind.default_on(self.effective_age()))
     }
 
     /// Records a parent's switch for one social site.
@@ -157,15 +211,14 @@ impl FamilyConfig {
             .filter(|site| !self.social_on(site))
             .flat_map(|site| site.domains.iter().map(String::as_str))
             .collect();
-        let mut category_blocked = DomainSet::default();
-        if self.effective_age() != AgeGroup::Adult {
-            category_blocked.extend(&cats.strangers);
-            category_blocked.extend(&cats.dating);
-        }
+        let switched =
+            Kind::SWITCHES.into_iter().filter(|&k| !self.kind_on(k)).map(|k| (k, cats.kinds.get(k).clone())).collect();
+        let harmful = Kind::ALWAYS[1..].iter().map(|&k| (k, cats.kinds.get(k).clone())).collect();
         Filter {
             blocklist,
+            harmful,
+            switched,
             social_blocked: DomainSet::parse(&off.join("\n")),
-            category_blocked,
             extra_blocked: DomainSet::parse(&self.blocked.join("\n")),
             allowed: DomainSet::parse(&self.allowed.join("\n")),
             temp_allowed: self.temp_allowed.iter().cloned().collect(),
@@ -298,11 +351,15 @@ mod tests {
     use crate::family::matcher::{BlockReason, DomainSet, Verdict};
 
     fn cats() -> CategoryLists {
-        CategoryLists::parse(
+        let mut c = CategoryLists::parse(
             "TikTok: tiktok.com tiktokcdn.com\nInstagram: instagram.com cdninstagram.com\n",
             "strangers.example\n",
             "dating.example\n",
-        )
+        );
+        for k in [Kind::Cults, Kind::Esoteric, Kind::Pseudoscience, Kind::Drugs] {
+            c.kinds.add(k, &DomainSet::parse(&format!("{}.example", k.id())));
+        }
+        c
     }
 
     fn reason(f: &crate::family::matcher::Filter, url: &str) -> Option<BlockReason> {
@@ -335,8 +392,8 @@ mod tests {
         assert_eq!(reason(&f, "https://www.tiktok.com/"), Some(BlockReason::Social));
         assert_eq!(reason(&f, "https://v16.tiktokcdn.com/x.mp4"), Some(BlockReason::Social));
         assert_eq!(reason(&f, "https://instagram.com/"), Some(BlockReason::Social));
-        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Category));
-        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Switched(Kind::Strangers)));
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Switched(Kind::Dating)));
         assert_eq!(reason(&f, "https://school.example/"), None);
     }
 
@@ -353,19 +410,19 @@ mod tests {
         c.set_age_group(AgeGroup::Teen);
         let f = c.to_filter(DomainSet::default(), &cats());
         assert_eq!(reason(&f, "https://tiktok.com/"), None);
-        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
-        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Switched(Kind::Dating)));
+        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Switched(Kind::Strangers)));
     }
 
     #[test]
-    fn adult_blocks_only_adult_list() {
+    fn adult_blocks_only_harmful_lists() {
         let mut c = FamilyConfig::default();
         c.set_age_group(AgeGroup::Adult);
-        let f = c.to_filter(DomainSet::parse("adult.example"), &cats());
+        let f = c.to_filter(DomainSet::parse("porn.example"), &cats());
         assert_eq!(reason(&f, "https://dating.example/"), None);
         assert_eq!(reason(&f, "https://strangers.example/"), None);
         assert_eq!(reason(&f, "https://tiktok.com/"), None);
-        assert_eq!(reason(&f, "https://adult.example/"), Some(BlockReason::Adult));
+        assert_eq!(reason(&f, "https://porn.example/"), Some(BlockReason::Harmful(Kind::Porn)));
     }
 
     #[test]
@@ -410,7 +467,7 @@ mod tests {
         c.set_age_group(AgeGroup::Teen);
         c.local_blocking = false;
         let f = c.to_filter(DomainSet::parse("adult.example"), &cats());
-        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Category));
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Switched(Kind::Dating)));
         assert_eq!(reason(&f, "https://adult.example/"), None);
     }
 
@@ -423,5 +480,87 @@ mod tests {
         assert!(matches!(f.check("https://games.example/", true, 0), Verdict::Block { .. }));
         assert_eq!(f.check("https://adult.example/", true, 100), Verdict::Allow);
         assert!(matches!(f.check("https://adult.example/", true, 600), Verdict::Block { .. }));
+    }
+
+    #[test]
+    fn old_settings_keep_todays_blocks() {
+        let old = |age: &str| -> FamilyConfig { serde_json::from_str(&format!(r#"{{"ageGroup":"{age}"}}"#)).unwrap() };
+        let f = old("teen").to_filter(DomainSet::default(), &cats());
+        assert!(old("teen").kind_choices.is_empty());
+        assert_eq!(reason(&f, "https://dating.example/"), Some(BlockReason::Switched(Kind::Dating)));
+        assert_eq!(reason(&f, "https://strangers.example/"), Some(BlockReason::Switched(Kind::Strangers)));
+        assert_eq!(reason(&f, "https://cults.example/"), Some(BlockReason::Switched(Kind::Cults)));
+        let f = old("adult").to_filter(DomainSet::default(), &cats());
+        for d in ["dating", "strangers", "cults", "esoteric", "pseudoscience"] {
+            assert_eq!(reason(&f, &format!("https://{d}.example/")), None, "{d}");
+        }
+        assert_eq!(reason(&f, "https://drugs.example/"), Some(BlockReason::Harmful(Kind::Drugs)));
+    }
+
+    #[test]
+    fn switch_unblocks_one_kind_for_child() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Child);
+        c.set_kind(Kind::Cults, true);
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://cults.example/"), None);
+        assert_eq!(reason(&f, "https://esoteric.example/"), Some(BlockReason::Switched(Kind::Esoteric)));
+        assert!(c.kind_on(Kind::Cults) && !c.kind_on(Kind::Esoteric));
+    }
+
+    #[test]
+    fn adult_can_switch_a_kind_off() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Adult);
+        c.set_kind(Kind::Pseudoscience, false);
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://pseudoscience.example/"), Some(BlockReason::Switched(Kind::Pseudoscience)));
+        assert_eq!(reason(&f, "https://cults.example/"), None);
+    }
+
+    #[test]
+    fn always_kinds_ignore_switches() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Adult);
+        c.set_kind(Kind::Drugs, true);
+        assert!(c.kind_choices.is_empty());
+        assert!(!c.kind_on(Kind::Drugs));
+        let f = c.to_filter(DomainSet::default(), &cats());
+        assert_eq!(reason(&f, "https://drugs.example/"), Some(BlockReason::Harmful(Kind::Drugs)));
+    }
+
+    #[test]
+    fn age_change_clears_kind_choices() {
+        let mut c = FamilyConfig::default();
+        c.set_kind(Kind::Dating, true);
+        c.set_age_group(AgeGroup::Teen);
+        assert!(c.kind_choices.is_empty());
+    }
+
+    #[test]
+    fn old_settings_load_with_shield_on() {
+        let c: FamilyConfig = serde_json::from_str(r#"{"dns":"cloudflare","localBlocking":true}"#).unwrap();
+        assert!(c.shield_on);
+        assert!(c.ads_allowed.is_empty());
+        assert_eq!(c.shield_trust, crate::shield::ShieldTrust::default());
+    }
+
+    #[test]
+    fn allow_ads_normalises() {
+        let mut c = FamilyConfig::default();
+        assert!(c.allow_ads("WWW.ElPais.com"));
+        assert_eq!(c.ads_allowed, vec!["elpais.com".to_string()]);
+        assert!(!c.allow_ads("elpais.com"), "no duplicates");
+        assert!(!c.allow_ads("not a domain"));
+        assert_eq!(c.ads_allowed.len(), 1);
+    }
+
+    #[test]
+    fn remove_ads_removes() {
+        let mut c = FamilyConfig::default();
+        c.allow_ads("elpais.com");
+        c.allow_ads("news.example");
+        c.remove_ads("www.elpais.com");
+        assert_eq!(c.ads_allowed, vec!["news.example".to_string()]);
     }
 }

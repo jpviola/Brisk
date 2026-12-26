@@ -1,7 +1,9 @@
 //! Messages between the interface pages (TypeScript) and Rust, as JSON.
 
+use crate::l10n::Catalog;
 use crate::family::ages::{AgeGroup, CategoryLists};
 use crate::family::config::{DnsChoice, FamilyConfig};
+use crate::family::kinds::Kind;
 use crate::storage::HistoryEntry;
 use crate::suggest::Suggestion;
 use crate::tabs::{Tab, TabId};
@@ -44,6 +46,8 @@ pub enum UiMessage {
     ChangePin { token: String, new_pin: String },
     /// Block screen: "Ask a parent".
     AllowDomain { pin: String, domain: String, duration: AllowFor },
+    /// Top bar ⋯ menu, "Allow ads here": allows ads on `domain` with a parent's PIN.
+    AllowAdsWithPin { pin: String, domain: String },
     /// Top bar: open the family page in a new tab.
     OpenFamily,
     /// Top bar: "Suggest a change" for the rating of this site.
@@ -58,6 +62,12 @@ pub enum UiMessage {
     OpenTool { tool: Tool },
     /// Side panel: loaded and ready for `PanelState` and `ActivePage`.
     PanelReady,
+    /// Top bar update bar: download and install the offered version.
+    UpdateNow,
+    /// Top bar update bar: hide it for the rest of today.
+    UpdateLater,
+    /// Top bar update bar (portable copies): open the release page in a tab.
+    UpdateDownload,
     /// Side panel: open a link in a new tab after the active one (http, https and file only).
     OpenUrl { url: String },
     /// Side panel: create (`id` = `None`) or update a note. `key` is the panel's own name
@@ -103,6 +113,8 @@ pub enum UiMessage {
     DeleteDrawing { id: i64 },
     /// Top bar: edit the PDF the active tab shows (the tab must be marked `is_pdf`).
     EditPdf,
+    /// Top bar ⋯ menu or setup: the interface language (`None` follows Windows).
+    SetLanguage { lang: Option<String> },
     /// PDF page: loaded. Rust closes the documents an earlier load of this page left open
     /// and hands over a file waiting from Edit PDF.
     PdfReady,
@@ -161,6 +173,13 @@ pub enum FamilyChange {
     /// Also resets every social switch to the new group's default.
     SetAgeGroup { age_group: AgeGroup },
     SetSocial { site_id: String, on: bool },
+    /// A switch kind of site on (allowed) or off; always-blocked kinds are ignored.
+    SetKind { kind: Kind, on: bool },
+    /// Shield (ad and tracker blocking) on or off.
+    SetShield { on: bool },
+    /// Allow ads on a site and its subdomains.
+    AllowAds { domain: String },
+    RemoveAds { domain: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -168,6 +187,8 @@ pub enum FamilyChange {
 pub enum AllowFor {
     Hour,
     Always,
+    /// In a school room: until the next local midnight (the only choice there).
+    Today,
 }
 
 /// What the family page shows: the settings without the PIN hash.
@@ -183,6 +204,19 @@ pub struct FamilyView {
     pub list_updated_ms: Option<u64>,
     pub age_group: Option<AgeGroup>,
     pub social: Vec<SocialView>,
+    /// The parent switches for kinds of site, in `Kind::SWITCHES` order.
+    pub kinds: Vec<KindView>,
+    pub shield_on: bool,
+    pub ads_allowed: Vec<String>,
+}
+
+/// One kind-of-site switch on the family page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KindView {
+    pub id: Kind,
+    pub label: String,
+    pub on: bool,
 }
 
 /// One social switch on the family page.
@@ -195,9 +229,10 @@ pub struct SocialView {
 }
 
 impl FamilyView {
-    pub fn new(c: &FamilyConfig, cats: &CategoryLists) -> Self {
+    pub fn new(c: &FamilyConfig, cats: &CategoryLists, words: &Catalog) -> Self {
         FamilyView {
             age_group: c.age_group,
+            kinds: Kind::SWITCHES.into_iter().map(|k| KindView { id: k, label: k.label(words), on: c.kind_on(k) }).collect(),
             social: cats
                 .social
                 .iter()
@@ -210,6 +245,8 @@ impl FamilyView {
             blocks_per_day: c.blocks_per_day.clone(),
             last_reset_ms: c.last_reset_ms,
             list_updated_ms: c.list_updated_ms,
+            shield_on: c.shield_on,
+            ads_allowed: c.ads_allowed.clone(),
         }
     }
 }
@@ -232,6 +269,8 @@ pub enum RustMessage {
     PinRejected { retry_at_ms: Option<u64> },
     PinSet,
     DomainAllowed,
+    /// To the top bar: the PIN was right and ads are now allowed on the site.
+    AdsAllowed,
     /// To the top bar and the panel: which panel tool is open, if any.
     PanelState { open: Option<PanelTool> },
     /// To the panel: the active tab's URL and title (`url` is `None` with no tab).
@@ -268,6 +307,17 @@ pub enum RustMessage {
     PdfCompressed { before: u64, after: u64, file_name: String },
     /// To the PDF page: a slow call is running (`None` when it ends).
     PdfBusy { label: Option<String> },
+    /// To the top bar: a newer, verified version is ready (`portable`: offer the download page).
+    UpdateAvailable { version: String, notes: String, portable: bool },
+    /// To the top bar: the installer download, in whole percents.
+    UpdateProgress { percent: u8 },
+    /// To the top bar: the installer is verified and starting.
+    UpdateInstalling,
+    /// To the top bar: the download or its check failed.
+    UpdateFailed,
+    /// To the top bar (on ready and after a change) and to the page that changed it: the
+    /// language in use and the stored choice (`None` follows Windows).
+    Language { lang: String, choice: Option<String> },
 }
 
 /// Parses an interface message; `None` if oversized, malformed or of an unknown type.
@@ -337,7 +387,7 @@ mod tests {
         cfg.pin = Some(crate::family::pin::hash_pin("1234", [0; 16]));
         let json = serde_json::to_value(RustMessage::FamilyUnlocked {
             token: "t".into(),
-            view: FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default()),
+            view: FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default(), &Catalog::new(crate::l10n::Lang::En)),
         })
         .unwrap();
         assert_eq!(json["type"], "familyUnlocked");
@@ -479,7 +529,7 @@ mod tests {
         cfg.set_age_group(AgeGroup::Child);
         cfg.set_social("instagram.com", true);
         let cats = CategoryLists::parse("TikTok: tiktok.com\nInstagram: instagram.com\n", "", "");
-        let json = serde_json::to_value(FamilyView::new(&cfg, &cats)).unwrap();
+        let json = serde_json::to_value(FamilyView::new(&cfg, &cats, &Catalog::new(crate::l10n::Lang::En))).unwrap();
         assert_eq!(json["ageGroup"], "child");
         assert_eq!(json["social"][0]["id"], "tiktok.com");
         assert_eq!(json["social"][0]["label"], "TikTok");
@@ -537,5 +587,81 @@ mod tests {
     #[test]
     fn parse_add_desktop_shortcut() {
         assert_eq!(parse_ui_message(r#"{"type":"addDesktopShortcut"}"#), Some(UiMessage::AddDesktopShortcut));
+    }
+
+    #[test]
+    fn parse_set_kind() {
+        use crate::family::kinds::Kind;
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setKind","kind":"cults","on":true}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetKind { kind: Kind::Cults, on: true } })
+        );
+        assert_eq!(parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setKind","kind":"adult","on":true}}"#), None);
+    }
+
+    #[test]
+    fn family_view_lists_five_kinds() {
+        let mut c = FamilyConfig::default();
+        c.set_age_group(AgeGroup::Child);
+        let v = FamilyView::new(&c, &CategoryLists::default(), &Catalog::new(crate::l10n::Lang::En));
+        let ids: Vec<&str> = v.kinds.iter().map(|k| k.id.id()).collect();
+        assert_eq!(ids, ["dating", "strangers", "cults", "esoteric", "pseudoscience"]);
+        assert!(v.kinds.iter().all(|k| !k.on));
+        let json = serde_json::to_value(&v).unwrap();
+        assert_eq!(json["kinds"][2], serde_json::json!({"id": "cults", "label": "Cults and fanatical groups", "on": false}));
+    }
+
+    #[test]
+    fn update_messages_round_trip() {
+        assert_eq!(parse_ui_message(r#"{"type":"updateNow"}"#), Some(UiMessage::UpdateNow));
+        assert_eq!(parse_ui_message(r#"{"type":"updateLater"}"#), Some(UiMessage::UpdateLater));
+        assert_eq!(parse_ui_message(r#"{"type":"updateDownload"}"#), Some(UiMessage::UpdateDownload));
+        let available = RustMessage::UpdateAvailable { version: "0.2.0".into(), notes: "n".into(), portable: false };
+        assert_eq!(
+            serde_json::to_string(&available).unwrap(),
+            r#"{"type":"updateAvailable","version":"0.2.0","notes":"n","portable":false}"#
+        );
+        assert_eq!(serde_json::to_string(&RustMessage::UpdateProgress { percent: 45 }).unwrap(), r#"{"type":"updateProgress","percent":45}"#);
+        assert_eq!(serde_json::to_string(&RustMessage::UpdateInstalling).unwrap(), r#"{"type":"updateInstalling"}"#);
+        assert_eq!(serde_json::to_string(&RustMessage::UpdateFailed).unwrap(), r#"{"type":"updateFailed"}"#);
+    }
+
+    #[test]
+    fn shield_messages_round_trip() {
+        assert_eq!(
+            parse_ui_message(r#"{"type":"allowAdsWithPin","pin":"2468","domain":"elpais.com"}"#),
+            Some(UiMessage::AllowAdsWithPin { pin: "2468".into(), domain: "elpais.com".into() })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"setShield","on":false}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::SetShield { on: false } })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"allowAds","domain":"a.example"}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::AllowAds { domain: "a.example".into() } })
+        );
+        assert_eq!(
+            parse_ui_message(r#"{"type":"updateFamily","token":"t","change":{"type":"removeAds","domain":"a.example"}}"#),
+            Some(UiMessage::UpdateFamily { token: "t".into(), change: FamilyChange::RemoveAds { domain: "a.example".into() } })
+        );
+        assert_eq!(serde_json::to_value(RustMessage::AdsAllowed).unwrap(), serde_json::json!({"type":"adsAllowed"}));
+        let cfg = crate::family::config::FamilyConfig { ads_allowed: vec!["elpais.com".into()], ..Default::default() };
+        let view = serde_json::to_value(FamilyView::new(&cfg, &crate::family::ages::CategoryLists::default(), &Catalog::new(crate::l10n::Lang::En))).unwrap();
+        assert_eq!(view["shieldOn"], true);
+        assert_eq!(view["adsAllowed"], serde_json::json!(["elpais.com"]));
+    }
+
+    #[test]
+    fn set_language_parses() {
+        assert_eq!(parse_ui_message(r#"{"type":"setLanguage","lang":"es-AR"}"#), Some(UiMessage::SetLanguage { lang: Some("es-AR".into()) }));
+        assert_eq!(parse_ui_message(r#"{"type":"setLanguage","lang":null}"#), Some(UiMessage::SetLanguage { lang: None }));
+    }
+
+    #[test]
+    fn language_message_serialises() {
+        let json = serde_json::to_string(&RustMessage::Language { lang: "es-AR".into(), choice: None }).unwrap();
+        assert_eq!(json, r#"{"type":"language","lang":"es-AR","choice":null}"#);
+        let json = serde_json::to_string(&RustMessage::Language { lang: "es-ES".into(), choice: Some("es-ES".into()) }).unwrap();
+        assert_eq!(json, r#"{"type":"language","lang":"es-ES","choice":"es-ES"}"#);
     }
 }

@@ -53,12 +53,12 @@ pub fn message_allowed(page: Page, msg: &UiMessage) -> bool {
                 && !is_pdf_message(msg)
                 && !matches!(msg, UiMessage::HideToolsHint)
         }
-        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::SuggestRating { .. } | UiMessage::AddDesktopShortcut | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf) => false,
+        _ if matches!(msg, UiMessage::OpenFamily | UiMessage::SuggestRating { .. } | UiMessage::AddDesktopShortcut | UiMessage::TogglePanel { .. } | UiMessage::OpenTool { .. } | UiMessage::EditPdf | UiMessage::UpdateNow | UiMessage::UpdateLater | UiMessage::UpdateDownload | UiMessage::AllowAdsWithPin { .. }) => false,
         Page::Panel => is_panel_message(msg),
         Page::Draw => is_draw_message(msg),
         Page::Pdf => is_pdf_message(msg),
         Page::NewTab => matches!(msg, UiMessage::NewtabReady | UiMessage::Navigate { .. } | UiMessage::HideToolsHint),
-        Page::Setup => matches!(msg, UiMessage::SetPin { .. }),
+        Page::Setup => matches!(msg, UiMessage::SetPin { .. } | UiMessage::SetLanguage { .. }),
         Page::Family => matches!(msg, UiMessage::UnlockFamily { .. } | UiMessage::UpdateFamily { .. } | UiMessage::ChangePin { .. }),
         Page::Blocked => matches!(msg, UiMessage::AllowDomain { .. }),
     }
@@ -722,6 +722,36 @@ mod tests {
         assert!(message_allowed(Page::TopBar, &m));
         for p in [Page::Panel, Page::NewTab, Page::Pdf, Page::Blocked, Page::Family, Page::Setup, Page::Draw] {
             assert!(!message_allowed(p, &m), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn update_messages_come_only_from_the_top_bar() {
+        for m in [UiMessage::UpdateNow, UiMessage::UpdateLater, UiMessage::UpdateDownload] {
+            assert!(message_allowed(Page::TopBar, &m), "{m:?}");
+            for page in [Page::NewTab, Page::Panel, Page::Draw, Page::Pdf, Page::Setup, Page::Family, Page::Blocked] {
+                assert!(!message_allowed(page, &m), "{page:?} {m:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn allow_ads_with_pin_only_from_top_bar() {
+        let m = UiMessage::AllowAdsWithPin { pin: "1".into(), domain: "a.example".into() };
+        assert!(message_allowed(Page::TopBar, &m));
+        for page in [Page::NewTab, Page::Panel, Page::Draw, Page::Pdf, Page::Setup, Page::Family, Page::Blocked] {
+            assert!(!message_allowed(page, &m), "{page:?}");
+        }
+    }
+
+    #[test]
+    fn set_language_only_from_top_bar_and_setup() {
+        let msg = UiMessage::SetLanguage { lang: Some("es".into()) };
+        for page in [Page::TopBar, Page::Setup] {
+            assert!(message_allowed(page, &msg), "{page:?}");
+        }
+        for page in [Page::NewTab, Page::Blocked, Page::Family, Page::Panel, Page::Draw, Page::Pdf] {
+            assert!(!message_allowed(page, &msg), "{page:?}");
         }
     }
 }

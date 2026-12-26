@@ -11,7 +11,9 @@ use brisk_core::files::{safe_file_name, unique_path};
 use brisk_core::pages::{ApiRoute, Page};
 use brisk_core::protocol::{RustMessage, UiMessage};
 use brisk_core::tabs::TabId;
-use brisk_pdf::{split_ranges, DocId, PdfCommand, PdfEngine, PdfError, MAX_FILE_BYTES};
+use crate::l10n_runtime::{t, t_name};
+use brisk_core::l10n::Arg;
+use brisk_pdf::{split_ranges, DocId, PdfCommand, PdfEngine, PdfError, RangeError, MAX_FILE_BYTES};
 use cef::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -23,10 +25,61 @@ const BUSY_AFTER_MS: i64 = 300;
 /// PDF to images: pictures at this resolution.
 const IMAGE_DPI: u32 = 150;
 /// Debug builds fall back to the PDFium that scripts/dev-env.ps1 fetched.
+#[cfg(windows)]
 const DEBUG_DLL: &str = "C:/brisk-build/pdfium/bin/pdfium.dll";
+/// PDFium's library file beside the browser.
+#[cfg(windows)]
+const LIB_NAME: &str = "pdfium.dll";
+#[cfg(not(windows))]
+const LIB_NAME: &str = "libpdfium.so";
 
-const PDF_FILTER: &str = "PDF files|.pdf";
-const PICTURE_FILTER: &str = "Pictures|.png;.jpg;.jpeg;.webp";
+/// The development PDFium: on Linux the one scripts/linux/dev-env.sh points at.
+#[cfg(windows)]
+fn debug_lib() -> PathBuf {
+    PathBuf::from(DEBUG_DLL)
+}
+#[cfg(not(windows))]
+fn debug_lib() -> PathBuf {
+    std::env::var_os("PDFIUM_DYNAMIC_LIB_PATH").map_or_else(|| PathBuf::from(LIB_NAME), PathBuf::from)
+}
+
+/// The Open dialogs' file-type lines, named in the interface language.
+fn pdf_filter() -> String {
+    format!("{}|.pdf", t("rust-pdf-filter-pdf", &[]))
+}
+fn picture_filter() -> String {
+    format!("{}|.png;.jpg;.jpeg;.webp", t("rust-pdf-filter-pictures", &[]))
+}
+
+/// The page's words for an engine error.
+fn error_text(e: &PdfError) -> String {
+    let id = match e {
+        PdfError::TooLarge => "rust-pdf-too-large",
+        PdfError::TooManyPages => "rust-pdf-too-many-pages",
+        PdfError::Password => "rust-pdf-locked",
+        PdfError::NotPdf => "rust-pdf-not-pdf",
+        PdfError::Damaged(_) => "rust-pdf-damaged",
+        PdfError::NotFound => "rust-pdf-not-open",
+        PdfError::Io(_) => "rust-pdf-io",
+        PdfError::LastPage => "rust-pdf-last-page",
+        PdfError::BadImage => "rust-pdf-bad-image",
+        PdfError::BadCommand => "rust-pdf-bad-command",
+    };
+    t(id, &[])
+}
+
+/// The page's words for typed page ranges that were refused.
+fn range_error_text(e: &RangeError) -> String {
+    match e {
+        RangeError::NotARange { part } => t("rust-pdf-range-not-a-range", &[("part", Arg::Str(part))]),
+        RangeError::ZeroPage => t("rust-pdf-range-zero", &[]),
+        RangeError::NoSuchPage { count, page } => {
+            t("rust-pdf-range-no-such-page", &[("count", Arg::Num(f64::from(*count))), ("page", Arg::Num(f64::from(*page)))])
+        }
+        RangeError::Backwards { part } => t("rust-pdf-range-backwards", &[("part", Arg::Str(part))]),
+        RangeError::Empty => t("rust-pdf-range-empty", &[]),
+    }
+}
 
 // ---- File names (pure, tested) ----
 
@@ -39,7 +92,7 @@ fn stem(name: &str) -> String {
         _ => base,
     };
     if base.trim().is_empty() {
-        return "Document".into();
+        return t_name("rust-pdf-name-document", &[]);
     }
     safe_file_name(base.trim())
 }
@@ -52,9 +105,9 @@ fn output_name(doc_name: &str, what: &str) -> String {
 /// "page 5" or "pages 1-3" for one group of 0-based pages from `split_ranges`.
 fn range_label(pages: &[u32]) -> String {
     match pages {
-        [one] => format!("page {}", one + 1),
-        [first, .., last] => format!("pages {}-{}", first + 1, last + 1),
-        [] => "no pages".into(),
+        [one] => t_name("rust-pdf-name-page", &[("page", Arg::Num(f64::from(one + 1)))]),
+        [first, .., last] => t_name("rust-pdf-name-pages", &[("first", Arg::Num(f64::from(first + 1))), ("last", Arg::Num(f64::from(last + 1)))]),
+        [] => t_name("rust-pdf-name-no-pages", &[]),
     }
 }
 
@@ -81,25 +134,27 @@ fn file_name(path: &Path) -> String {
 
 static ENGINE: OnceLock<Result<Arc<PdfEngine>, String>> = OnceLock::new();
 
-/// pdfium.dll next to brisk.exe; debug builds fall back to the development copy.
+/// pdfium.dll (libpdfium.so on Linux) next to brisk.exe; debug builds fall back to the
+/// development copy.
 fn dll_path() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("pdfium.dll")));
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(LIB_NAME)));
     match beside {
         Some(path) if path.exists() => path,
-        _ if cfg!(debug_assertions) => PathBuf::from(DEBUG_DLL),
+        _ if cfg!(debug_assertions) => debug_lib(),
         Some(path) => path,
-        None => PathBuf::from("pdfium.dll"),
+        None => PathBuf::from(LIB_NAME),
     }
 }
 
-/// Starts the engine on first use (the first PDF page, not at startup).
+/// Starts the engine on first use (the first PDF page, not at startup). The error is the
+/// id of the message to show.
 fn engine() -> Result<Arc<PdfEngine>, String> {
     ENGINE
         .get_or_init(|| {
             let path = dll_path();
             PdfEngine::start(&path).map(Arc::new).map_err(|e| {
                 crate::log(&format!("pdf: can't start the engine from {}: {e}", path.display()));
-                "The PDF tools can't start because a part of Brisk is missing. Reinstalling Brisk fixes this.".to_string()
+                "rust-pdf-missing-part".to_string()
             })
         })
         .clone()
@@ -195,7 +250,7 @@ impl Outcome {
         Outcome::message(RustMessage::PdfError { message: message.into() })
     }
     fn failed(e: &PdfError) -> Outcome {
-        Outcome::error(e.message())
+        Outcome::error(error_text(e))
     }
 }
 
@@ -235,30 +290,7 @@ thread_local! {
     static HANDOFF: RefCell<HashMap<TabId, (PathBuf, String)>> = RefCell::new(HashMap::new());
 }
 
-type UiTask = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
-
-wrap_task! {
-    struct RunOnUi {
-        f: UiTask,
-    }
-    impl Task {
-        fn execute(&self) {
-            let f = self.f.lock().unwrap_or_else(|e| e.into_inner()).take();
-            if let Some(f) = f {
-                f();
-            }
-        }
-    }
-}
-
-fn post_ui(delay_ms: i64, f: impl FnOnce() + Send + 'static) {
-    let mut task = RunOnUi::new(Arc::new(Mutex::new(Some(Box::new(f)))));
-    if delay_ms > 0 {
-        post_delayed_task(ThreadId::UI, Some(&mut task), delay_ms);
-    } else {
-        post_task(ThreadId::UI, Some(&mut task));
-    }
-}
+use crate::ui_task::post_ui;
 
 /// The PDF page's browser, while its tab is open.
 fn page_browser(browser: i32) -> Option<Browser> {
@@ -279,8 +311,8 @@ fn run(browser: i32, label: &'static str, work: impl FnOnce(&PdfEngine) -> Outco
     let job: Job = Box::new(move || {
         let outcome = match engine() {
             Ok(engine) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&engine)))
-                .unwrap_or_else(|_| Outcome::error("Something went wrong with this PDF. Try again.")),
-            Err(message) => Outcome::error(message),
+                .unwrap_or_else(|_| Outcome::error(t("rust-pdf-went-wrong", &[]))),
+            Err(id) => Outcome::error(t(&id, &[])),
         };
         post_ui(0, move || finish(call, browser, outcome));
     });
@@ -308,7 +340,7 @@ fn show_busy(call: u64, browser: i32, label: &'static str) {
     let running = BUSY.with(|b| b.borrow_mut().get_mut(&call).map(|shown| std::mem::replace(shown, true)).is_some());
     if running {
         if let Some(page) = page_browser(browser) {
-            send_to_ui(&page, &RustMessage::PdfBusy { label: Some(label.into()) });
+            send_to_ui(&page, &RustMessage::PdfBusy { label: Some(t(label, &[])) });
         }
     }
 }
@@ -428,17 +460,17 @@ pub fn handle(from: &Browser, msg: UiMessage) {
                 open_file(browser, Waiting { path, name, temp: true }, None);
             }
         }
-        UiMessage::PdfOpen => dialog(from, FileDialogMode::OPEN, "Open a PDF", None, PDF_FILTER, move |paths| {
+        UiMessage::PdfOpen => dialog(from, FileDialogMode::OPEN, &t("rust-pdf-dialog-open", &[]), None, &pdf_filter(), move |paths| {
             let path = paths[0].clone();
             open_file(browser, Waiting { name: file_name(&path), path, temp: false }, None);
         }),
         UiMessage::PdfMerge { doc } => {
-            let title = if doc.is_some() { "Add PDFs" } else { "Pick the PDFs to merge, in order" };
-            dialog(from, FileDialogMode::OPEN_MULTIPLE, title, None, PDF_FILTER, move |paths| merge(browser, doc, paths));
+            let title = t(if doc.is_some() { "rust-pdf-dialog-add" } else { "rust-pdf-dialog-merge" }, &[]);
+            dialog(from, FileDialogMode::OPEN_MULTIPLE, &title, None, &pdf_filter(), move |paths| merge(browser, doc, paths));
         }
         UiMessage::PdfOpenImages => {
-            dialog(from, FileDialogMode::OPEN_MULTIPLE, "Pick pictures for the PDF", None, PICTURE_FILTER, move |paths| {
-                run(browser, "Making the PDF…", move |e| match e.images_to_pdf(&paths).and_then(|id| e.info(id)) {
+            dialog(from, FileDialogMode::OPEN_MULTIPLE, &t("rust-pdf-dialog-pictures", &[]), None, &picture_filter(), move |paths| {
+                run(browser, "rust-pdf-busy-making-pdf", move |e| match e.images_to_pdf(&paths).and_then(|id| e.info(id)) {
                     Ok(info) => Outcome {
                         opened: Some((info.id, info.name.clone())),
                         messages: vec![RustMessage::PdfOpened { info }],
@@ -457,50 +489,50 @@ pub fn handle(from: &Browser, msg: UiMessage) {
             }
         }
         UiMessage::PdfApply { doc, cmd } => {
-            let label = if matches!(cmd, PdfCommand::Merge { .. }) { "Merging…" } else { "Working…" };
+            let label = if matches!(cmd, PdfCommand::Merge { .. }) { "rust-pdf-busy-merging" } else { "rust-pdf-busy-working" };
             run(browser, label, move |e| changed(e.apply(doc, cmd)));
         }
-        UiMessage::PdfUndo { doc } => run(browser, "Undoing…", move |e| changed(e.undo(doc))),
-        UiMessage::PdfFields { doc } => run(browser, "Reading the form…", move |e| match e.fields(doc) {
+        UiMessage::PdfUndo { doc } => run(browser, "rust-pdf-busy-undoing", move |e| changed(e.undo(doc))),
+        UiMessage::PdfFields { doc } => run(browser, "rust-pdf-busy-reading-form", move |e| match e.fields(doc) {
             Ok(fields) => Outcome::message(RustMessage::PdfFieldsList { doc, fields }),
             Err(err) => Outcome::failed(&err),
         }),
         UiMessage::PdfSave { doc, save_as: false } => {
-            let file = output_name(&name, "edited");
-            run(browser, "Saving…", move |e| attempt(|| {
+            let file = output_name(&name, &t_name("rust-pdf-name-edited", &[]));
+            run(browser, "rust-pdf-busy-saving", move |e| attempt(|| {
                 let path = downloads_path(&file)?;
                 e.save(doc, &path).map_err(|err| Outcome::failed(&err))?;
                 Ok(Outcome::message(RustMessage::PdfSaved { file_names: vec![file_name(&path)] }))
             }));
         }
         UiMessage::PdfSave { doc, save_as: true } => {
-            let default = dirs::download_dir().map(|d| d.join(output_name(&name, "edited")));
-            dialog(from, FileDialogMode::SAVE, "Save the PDF as", default.as_deref(), PDF_FILTER, move |paths| {
+            let default = dirs::download_dir().map(|d| d.join(output_name(&name, &t_name("rust-pdf-name-edited", &[]))));
+            dialog(from, FileDialogMode::SAVE, &t("rust-pdf-dialog-save-as", &[]), default.as_deref(), &pdf_filter(), move |paths| {
                 let path = with_pdf_extension(paths[0].clone());
-                run(browser, "Saving…", move |e| match e.save(doc, &path) {
+                run(browser, "rust-pdf-busy-saving", move |e| match e.save(doc, &path) {
                     Ok(()) => Outcome::message(RustMessage::PdfSaved { file_names: vec![file_name(&path)] }),
                     Err(err) => Outcome::failed(&err),
                 });
             });
         }
-        UiMessage::PdfSplit { doc, ranges } => run(browser, "Splitting…", move |e| split(e, doc, &name, &ranges)),
-        UiMessage::PdfToImages { doc } => run(browser, "Making pictures…", move |e| attempt(|| {
-            let folder = downloads_path(&format!("{} (images)", stem(&name)))?;
+        UiMessage::PdfSplit { doc, ranges } => run(browser, "rust-pdf-busy-splitting", move |e| split(e, doc, &name, &ranges)),
+        UiMessage::PdfToImages { doc } => run(browser, "rust-pdf-busy-making-pictures", move |e| attempt(|| {
+            let folder = downloads_path(&format!("{} ({})", stem(&name), t_name("rust-pdf-name-images", &[])))?;
             std::fs::create_dir(&folder).map_err(|err| Outcome::failed(&PdfError::Io(err.to_string())))?;
             e.pdf_to_images(doc, &folder, IMAGE_DPI).map_err(|err| Outcome::failed(&err))?;
             Ok(Outcome::message(RustMessage::PdfSaved { file_names: vec![file_name(&folder)] }))
         })),
         UiMessage::PdfProtect { doc, password } => {
-            let file = output_name(&name, "protected");
-            run(browser, "Protecting…", move |e| attempt(|| {
+            let file = output_name(&name, &t_name("rust-pdf-name-protected", &[]));
+            run(browser, "rust-pdf-busy-protecting", move |e| attempt(|| {
                 let path = downloads_path(&file)?;
                 e.protect(doc, &password, &path).map_err(|err| Outcome::failed(&err))?;
                 Ok(Outcome::message(RustMessage::PdfSaved { file_names: vec![file_name(&path)] }))
             }));
         }
         UiMessage::PdfCompress { doc } => {
-            let file = output_name(&name, "compressed");
-            run(browser, "Compressing…", move |e| attempt(|| {
+            let file = output_name(&name, &t_name("rust-pdf-name-compressed", &[]));
+            run(browser, "rust-pdf-busy-compressing", move |e| attempt(|| {
                 let path = downloads_path(&file)?;
                 let (before, after) = e.compress(doc, &path).map_err(|err| Outcome::failed(&err))?;
                 Ok(Outcome::message(RustMessage::PdfCompressed { before, after, file_name: file_name(&path) }))
@@ -521,7 +553,7 @@ fn attempt(steps: impl FnOnce() -> Result<Outcome, Outcome>) -> Outcome {
 
 /// A new free path in Downloads, or the error to show.
 fn downloads_path(file: &str) -> Result<PathBuf, Outcome> {
-    let dir = dirs::download_dir().ok_or_else(|| Outcome::error("Windows has no Downloads folder, so there's nowhere to save."))?;
+    let dir = dirs::download_dir().ok_or_else(|| Outcome::error(t("rust-pdf-no-downloads", &[])))?;
     Ok(unique_path(&dir, file))
 }
 
@@ -544,7 +576,7 @@ fn read_and_open(e: &PdfEngine, w: &Waiting, password: Option<&str>) -> Result<b
 
 /// Opens a file for the page, asking for a password when it needs one.
 fn open_file(browser: i32, w: Waiting, password: Option<String>) {
-    run(browser, "Opening…", move |e| match read_and_open(e, &w, password.as_deref()) {
+    run(browser, "rust-pdf-busy-opening", move |e| match read_and_open(e, &w, password.as_deref()) {
         Ok(info) => {
             w.discard();
             Outcome { opened: Some((info.id, info.name.clone())), messages: vec![RustMessage::PdfOpened { info }], ..Default::default() }
@@ -564,7 +596,7 @@ fn open_file(browser: i32, w: Waiting, password: Option<String>) {
 /// Appends `paths` to `into`, or makes them one new document in the order picked.
 /// Protected files can't be merged: open one on its own, then add the others to it.
 fn merge(browser: i32, into: Option<DocId>, paths: Vec<PathBuf>) {
-    run(browser, "Merging…", move |e| {
+    run(browser, "rust-pdf-busy-merging", move |e| {
         let mut target = into;
         let mut merged_any = false;
         let mut failure = None;
@@ -573,11 +605,11 @@ fn merge(browser: i32, into: Option<DocId>, paths: Vec<PathBuf>) {
             let other = match read_and_open(e, &w, None) {
                 Ok(info) => info,
                 Err(PdfError::Password) => {
-                    failure = Some(format!("{} is protected. Open it on its own first, then add the other PDFs to it.", w.name));
+                    failure = Some(t("rust-pdf-merge-protected", &[("name", Arg::Str(&w.name))]));
                     break;
                 }
                 Err(err) => {
-                    failure = Some(format!("{}: {}", w.name, err.message()));
+                    failure = Some(format!("{}: {}", w.name, error_text(&err)));
                     break;
                 }
             };
@@ -589,7 +621,7 @@ fn merge(browser: i32, into: Option<DocId>, paths: Vec<PathBuf>) {
                     match result {
                         Ok(_) => merged_any = true,
                         Err(err) => {
-                            failure = Some(format!("{}: {}", w.name, err.message()));
+                            failure = Some(format!("{}: {}", w.name, error_text(&err)));
                             break;
                         }
                     }
@@ -628,7 +660,7 @@ fn split(e: &PdfEngine, doc: DocId, name: &str, ranges: &str) -> Outcome {
     };
     let groups = match split_ranges(ranges, count) {
         Ok(groups) => groups,
-        Err(message) => return Outcome::error(message),
+        Err(err) => return Outcome::error(range_error_text(&err)),
     };
     let mut written = Vec::new();
     for group in groups {
@@ -688,7 +720,7 @@ pub fn claim_download(id: u32, urls: &[String], suggested: &str) -> Option<PathB
     static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = dir.join(format!("edit-{}-{n}.pdf", crate::controller::now_ms()));
-    let name = if suggested.trim().is_empty() { "Document.pdf".to_string() } else { suggested.to_string() };
+    let name = if suggested.trim().is_empty() { format!("{}.pdf", t_name("rust-pdf-name-document", &[])) } else { suggested.to_string() };
     DOWNLOADS.with(|d| d.borrow_mut().insert(id, (path.clone(), name)));
     Some(path)
 }

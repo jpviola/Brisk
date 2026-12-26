@@ -1,0 +1,56 @@
+# brisk-blocks 1
+# updated 2026-12-23
+# status: draft
+# Brisk blocked-sites list. License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Brisk.
+# One site per line: domain, then one kind: drugs weapons terrorism hate cults esoteric pseudoscience
+# A domain also covers its subdomains. Faith organisations are never listed here.
+# Draft for the owner's review: every section names the public source its sites come from.
+
+# == Drug sales ==
+# source: FDA and DEA warning letters to websites illegally selling opioids (FDA press releases, April 2019 and September 2020; https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters)
+azmedicinalshop.com drugs
+thedonrx.net drugs
+alpharoyalpharmacy.com drugs
+beststeroidstore.net drugs
+
+# == Weapons sales and weapon-making instructions ==
+# source: US ATF final rule on frames and receivers ("ghost guns", 2022) and state lawsuits over unserialised gun kits and 3D-printed gun files (Defense Distributed, 80% Arms)
+ghostgunner.net weapons
+defcad.com weapons
+80percentarms.com weapons
+
+# == Terrorism ==
+# source: US State Department Foreign Terrorist Organizations list (Hamas, Hizballah; https://www.state.gov/foreign-terrorist-organizations/); US Treasury designation of al-Manar television (March 2006)
+hamas.ps terrorism
+qassam.ps terrorism
+almanar.com.lb terrorism
+
+# == Hate, xenophobia and antisemitism ==
+# source: Southern Poverty Law Center Extremist Files and hate map (https://www.splcenter.org/resources/extremist-files/); ADL reports on Holocaust denial
+stormfront.org hate
+amren.com hate
+vdare.com hate
+nationalvanguard.org hate
+ihr.org hate
+codoh.com hate
+
+# == Cults and fanatical groups ==
+# source: Westboro Baptist Church listed by the SPLC as a hate group; Tokyo District Court dissolution order against the Unification Church / Family Federation (25 March 2025); Scientology observed by Germany's Federal Office for the Protection of the Constitution
+godhatesfags.com cults
+familyfed.org cults
+scientology.org cults
+
+# == Esoteric, new age, spiritualism, astrology (including Osho) ==
+# source: owner's brief (Osho's sites, new age, esoterism); OSHO International's official sites; Astrodienst and Cafe Astrology are astrology services by their own description
+osho.com esoteric
+oshoworld.com esoteric
+astro.com esoteric
+cafeastrology.com esoteric
+
+# == Pseudo-science, UFO scams and the paranormal ==
+# source: Center for Countering Digital Hate, "The Disinformation Dozen" (2021); FDA warning letters to Mercola (2011, 2021); Gaia's UFO and conspiracy programming and Coast to Coast AM's paranormal programming, by their own description
+mercola.com pseudoscience
+naturalnews.com pseudoscience
+childrenshealthdefense.org pseudoscience
+gaia.com pseudoscience
+coasttocoastam.com pseudoscience

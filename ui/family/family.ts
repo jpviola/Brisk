@@ -1,28 +1,18 @@
 import type { AgeGroup, DnsChoice, FamilyChange, FamilyView, RustMessage, UiMessage } from "../shared/protocol";
 import { createPinPad, pinRejectedText } from "../shared/pinpad";
 import { lockup } from "../shared/logo";
+import { formatDate as formatIn, t, markData } from "../shared/l10n";
+import { pageFlags } from "../shared/page-flags";
 
 // The same sentences as setup, with the same opening words in bold.
-const AGES: { age: AgeGroup; label: string; rest: string }[] = [
-  { age: "child", label: "A child under 13", rest: ": blocks adult sites, social media, chat with strangers and dating sites." },
-  { age: "teen", label: "A teenager", rest: ": blocks adult sites, chat with strangers and dating sites." },
-  { age: "adult", label: "Adults", rest: ": blocks adult sites." },
+const AGES: AgeGroup[] = ["child", "teen", "adult"];
+
+/** The network filters: provider names are names (never translated); the lines are message ids. */
+const DNS: { dns: DnsChoice; name: string | null; line: string }[] = [
+  { dns: "cleanBrowsing", name: "CleanBrowsing Family", line: "family-dns-clean-line" },
+  { dns: "cloudflare", name: "Cloudflare for Families", line: "family-dns-cloudflare-line" },
+  { dns: "off", name: null, line: "family-dns-off-line" },
 ];
-
-const DNS: { dns: DnsChoice; label: string; line: string }[] = [
-  { dns: "cleanBrowsing", label: "CleanBrowsing Family", line: "Blocks adult sites, and makes searches safe, at the network level. Recommended." },
-  { dns: "cloudflare", label: "Cloudflare for Families", line: "Blocks adult sites and known malware at the network level." },
-  { dns: "off", label: "Off", line: "Uses this computer's usual network settings. Brisk's own list still applies." },
-];
-
-const LIMITS =
-  "What Brisk can't do: it only protects browsing inside Brisk. A child who uses another browser bypasses it; " +
-  "pairing it with Microsoft Family Safety (which can restrict a child's Windows account to approved apps) closes that gap. " +
-  "Some adult content on social media, image hosts and brand-new sites can get past domain filtering. " +
-  "A child who deletes Brisk's data folder resets the family settings: the filter comes back at its strictest, " +
-  "but the next person to open Brisk sets the PIN. The family page shows the date settings were last reset, so a parent notices.";
-
-const DATA_NOTE = "Deleting Brisk's data folder resets these settings and deletes notes, reminders and drawings.";
 
 export interface FamilyPage {
   receive(msg: RustMessage): void;
@@ -35,8 +25,13 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 };
 
-const formatDate = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+const formatDate = (ms: number) => formatIn(ms, { year: "numeric", month: "long", day: "numeric" });
+
+/** Text that is data (a site, a name from Rust): never translated, skipped by the pseudo check. */
+const data = <E extends HTMLElement>(e: E): E => {
+  markData(e, "ltr");
+  return e;
+};
 
 /** The last 7 days ending today, as "YYYY-MM-DD" (local time). */
 function lastSevenDays(now = new Date()): string[] {
@@ -48,13 +43,21 @@ function lastSevenDays(now = new Date()): string[] {
   return days;
 }
 
-/** The family page: a PIN pad, then every family setting. */
+/**
+ * The family page: a PIN pad, then every family setting. In a school room the school PIN
+ * opens it read-only (the room's settings come from the school); in a room whose settings
+ * can't be read there is no PIN, so it only says so.
+ */
 export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): FamilyPage {
   let token: string | null = null;
+  const { linux, room } = pageFlags();
+  const inRoom = room !== "home";
 
   const change = (c: FamilyChange) => {
-    if (token) send({ type: "updateFamily", token, change: c });
+    if (token && !inRoom) send({ type: "updateFamily", token, change: c });
   };
+
+  const roomNote = () => el("p", "room-note lead", t(room === "unreadable" ? "family-school-unreadable" : "family-school-managed"));
 
   function frame(): HTMLElement {
     root.replaceChildren();
@@ -70,16 +73,21 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     token = null;
     const main = frame();
     main.classList.add("locked");
-    main.append(el("h1", undefined, "Family settings"), el("p", "lead", "Enter the parent PIN."));
+    main.append(el("h1", undefined, t("family-title")));
+    if (room === "unreadable") {
+      main.append(roomNote());
+      return;
+    }
+    main.append(el("p", "lead", t(inRoom ? "family-enter-pin-school" : "family-enter-pin")));
     const error = el("p", "error", message ?? "");
     error.setAttribute("role", "alert");
-    main.append(error, createPinPad((pin) => send({ type: "unlockFamily", pin }), "Parent PIN"));
+    main.append(error, createPinPad((pin) => send({ type: "unlockFamily", pin }), inRoom ? "pin-label-school" : "family-pin-label"));
     main.querySelector<HTMLInputElement>("input.pin")!.focus();
   }
 
-  function section(main: HTMLElement, title: string): HTMLElement {
+  function section(main: HTMLElement, titleId: string): HTMLElement {
     const s = el("section", "card");
-    s.append(el("h2", undefined, title));
+    s.append(el("h2", undefined, t(titleId)));
     main.append(s);
     return s;
   }
@@ -88,7 +96,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     name: string,
     value: string,
     checked: boolean,
-    label: string,
+    label: HTMLElement,
     line: string | undefined,
     onPick: (value: string) => void,
     rest = "",
@@ -104,33 +112,41 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     });
     const text = el("span", "choice-text");
     const head = el("span", "choice-head");
-    head.append(el("strong", undefined, label), rest);
+    head.append(label, rest);
     text.append(head);
     if (line) text.append(el("span", "line", line));
     l.append(input, text);
     return l;
   }
 
-  function siteList(s: HTMLElement, sites: string[], add: (d: string) => FamilyChange, placeholder: string) {
+  function siteList(
+    s: HTMLElement,
+    sites: string[],
+    add: (d: string) => FamilyChange,
+    placeholderId: string,
+    removeChange: (d: string) => FamilyChange = (domain) => ({ type: "remove", domain }),
+  ) {
     const ul = el("ul", "sites");
     for (const d of sites) {
       const li = el("li");
-      const remove = el("button", "btn-quiet remove", "Remove");
+      const remove = el("button", "btn-quiet remove", t("family-remove"));
       remove.type = "button";
-      remove.setAttribute("aria-label", `Remove ${d}`);
-      remove.addEventListener("click", () => change({ type: "remove", domain: d }));
-      li.append(el("span", "site", d), remove);
+      remove.setAttribute("aria-label", t("family-remove-site", { site: d }));
+      remove.addEventListener("click", () => change(removeChange(d)));
+      li.append(data(el("span", "site", d)), remove);
       ul.append(li);
     }
-    if (sites.length === 0) ul.append(el("li", "empty", "None"));
+    if (sites.length === 0) ul.append(el("li", "empty", t("family-none")));
     const form = el("form", "add");
     const input = el("input", "field");
     input.type = "text";
-    input.placeholder = placeholder;
-    input.setAttribute("aria-label", placeholder);
+    input.placeholder = t(placeholderId);
+    input.setAttribute("aria-label", input.placeholder);
     input.spellcheck = false;
     input.autocomplete = "off";
-    const button = el("button", "btn-primary", "Add");
+    // A domain reads left to right, also on an Arabic or Hebrew page.
+    input.dir = "ltr";
+    const button = el("button", "btn-primary", t("family-add"));
     button.type = "submit";
     form.append(input, button);
     form.addEventListener("submit", (e) => {
@@ -143,19 +159,20 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
 
   function unlocked(v: FamilyView) {
     const main = frame();
-    main.append(el("h1", undefined, "Family settings"));
+    main.append(el("h1", undefined, t("family-title")));
+    if (inRoom) main.append(roomNote());
 
     // Who uses this computer.
-    const ageCard = section(main, "Who uses this computer");
+    const ageCard = section(main, "family-who");
     const ages = el("div", "choices");
     const confirm = el("div", "confirm");
     confirm.hidden = true;
     const askAge = (value: string) => {
       const picked = value as AgeGroup;
       confirm.hidden = false;
-      confirm.replaceChildren(el("p", undefined, "This resets the social site switches. Continue?"));
-      const ok = el("button", "ok btn-primary", "Continue");
-      const cancel = el("button", "cancel btn-quiet", "Cancel");
+      confirm.replaceChildren(el("p", undefined, t("family-age-confirm")));
+      const ok = el("button", "ok btn-primary", t("family-continue"));
+      const cancel = el("button", "cancel btn-quiet", t("common-cancel"));
       ok.type = cancel.type = "button";
       ok.addEventListener("click", () => {
         confirm.hidden = true;
@@ -167,12 +184,12 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
       });
       confirm.append(ok, cancel);
     };
-    for (const a of AGES) ages.append(radio("age", a.age, v.ageGroup === a.age, a.label, undefined, askAge, a.rest));
+    for (const a of AGES) ages.append(radio("age", a, v.ageGroup === a, el("strong", undefined, t(`age-${a}`)), undefined, askAge, t(`age-${a}-rest`)));
     ageCard.append(ages, confirm);
 
     // Social sites.
-    const social = section(main, "Social sites");
-    social.append(el("p", "lead", "Turn on only the sites this computer may use."));
+    const social = section(main, "family-social");
+    social.append(el("p", "lead", t("family-social-lead")));
     const switches = el("div", "switches");
     for (const s of v.social) {
       const l = el("label", "switch");
@@ -181,46 +198,83 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
       input.dataset.id = s.id;
       input.checked = s.on;
       input.addEventListener("change", () => change({ type: "setSocial", siteId: s.id, on: input.checked }));
-      l.append(input, el("span", undefined, s.label));
+      l.append(input, data(el("span", undefined, s.label)));
       switches.append(l);
     }
     social.append(switches);
 
+    // Kinds of sites.
+    const kinds = section(main, "family-kinds");
+    kinds.append(el("p", "lead", t("family-kinds-lead")));
+    const kindSwitches = el("div", "switches");
+    for (const k of v.kinds) {
+      const l = el("label", "switch");
+      const input = el("input", "kind");
+      input.type = "checkbox";
+      input.dataset.id = k.id;
+      input.checked = k.on;
+      input.addEventListener("change", () => change({ type: "setKind", kind: k.id, on: input.checked }));
+      // Rust sends the kind's label already in the page's language.
+      l.append(input, data(el("span", undefined, k.label)));
+      kindSwitches.append(l);
+    }
+    kinds.append(kindSwitches);
+
     // DNS.
-    const dns = section(main, "Network filter (DNS)");
+    const dns = section(main, "family-dns");
     const dnsChoices = el("div", "choices");
     for (const d of DNS) {
-      dnsChoices.append(radio("dns", d.dns, v.dns === d.dns, d.label, d.line, (value) => change({ type: "setDns", dns: value as DnsChoice })));
+      const name = d.name === null ? el("strong", undefined, t("family-dns-off")) : data(el("strong", undefined, d.name));
+      dnsChoices.append(radio("dns", d.dns, v.dns === d.dns, name, t(d.line), (value) => change({ type: "setDns", dns: value as DnsChoice })));
     }
-    dns.append(dnsChoices, el("p", "line footnote", "A change of network filter applies the next time Brisk starts."));
+    dns.append(dnsChoices, el("p", "line footnote", t("family-dns-footnote")));
 
     // Local blocking.
-    const local = section(main, "Brisk's adult-site list");
+    const local = section(main, "family-lists");
     const ll = el("label", "switch");
     const localInput = el("input", "local");
     localInput.type = "checkbox";
     localInput.checked = v.localBlocking;
     localInput.addEventListener("change", () => change({ type: "setLocalBlocking", on: localInput.checked }));
-    ll.append(localInput, el("span", undefined, "Block sites on Brisk's list of adult sites"));
+    ll.append(localInput, el("span", undefined, t("family-lists-switch")));
     local.append(ll);
 
-    // Allowed and blocked sites.
-    siteList(section(main, "Always allowed"), v.allowed, (domain) => ({ type: "allow", domain }), "Add a site, like school.example");
-    siteList(section(main, "Always blocked"), v.blocked, (domain) => ({ type: "block", domain }), "Add a site, like games.example");
-
-    // Change PIN.
-    const pin = section(main, "Change PIN");
-    const pinNote = el("p", "line", "Enter a new PIN of 4 to 6 digits.");
-    pinNote.setAttribute("role", "status");
-    pin.append(
-      pinNote,
-      createPinPad((newPin) => {
-        if (token) send({ type: "changePin", token, newPin });
-      }, "New PIN"),
+    // Shield: ads and trackers.
+    const ads = section(main, "family-ads");
+    const al = el("label", "switch");
+    const adsInput = el("input", "shield");
+    adsInput.type = "checkbox";
+    adsInput.checked = v.shieldOn;
+    adsInput.addEventListener("change", () => change({ type: "setShield", on: adsInput.checked }));
+    al.append(adsInput, el("span", undefined, t("family-ads-switch")));
+    ads.append(al, el("h3", "subhead", t("family-ads-allowed")));
+    siteList(
+      ads,
+      v.adsAllowed,
+      (domain) => ({ type: "allowAds", domain }),
+      "family-ads-placeholder",
+      (domain) => ({ type: "removeAds", domain }),
     );
 
+    // Allowed and blocked sites.
+    siteList(section(main, "family-allowed"), v.allowed, (domain) => ({ type: "allow", domain }), "family-allowed-placeholder");
+    siteList(section(main, "family-blocked"), v.blocked, (domain) => ({ type: "block", domain }), "family-blocked-placeholder");
+
+    // Change PIN (a room's PIN is the school's, set in the room file).
+    if (!inRoom) {
+      const pin = section(main, "family-change-pin");
+      const pinNote = el("p", "line", t("family-new-pin-line"));
+      pinNote.setAttribute("role", "status");
+      pin.append(
+        pinNote,
+        createPinPad((newPin) => {
+          if (token) send({ type: "changePin", token, newPin });
+        }, "family-new-pin-label"),
+      );
+    }
+
     // Blocked pages per day.
-    const stats = section(main, "Blocked pages, last 7 days");
+    const stats = section(main, "family-stats");
     const counts = new Map(v.blocksPerDay);
     const days = lastSevenDays();
     const max = Math.max(1, ...days.map((d) => counts.get(d) ?? 0));
@@ -237,10 +291,20 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
     stats.append(bars);
 
     // Dates, limits and the data-folder note.
-    const about = section(main, "About these settings");
-    if (v.lastResetMs !== null) about.append(el("p", "date", `Settings set up: ${formatDate(v.lastResetMs)}`));
-    about.append(el("p", "date", `List updated: ${v.listUpdatedMs !== null ? formatDate(v.listUpdatedMs) : "not yet"}`));
-    about.append(el("p", "limits", LIMITS), el("p", "note", DATA_NOTE));
+    const about = section(main, "family-about");
+    if (v.lastResetMs !== null) about.append(el("p", "date", t("family-set-up", { date: formatDate(v.lastResetMs) })));
+    about.append(
+      el("p", "date", v.listUpdatedMs !== null ? t("family-list-updated", { date: formatDate(v.listUpdatedMs) }) : t("family-list-not-yet")),
+    );
+    about.append(el("p", "limits", t(linux ? "family-limits-linux" : "family-limits")));
+    // In a room, deleting the data folder doesn't reset the school's settings.
+    if (!inRoom) about.append(el("p", "note", t("family-data-note")));
+
+    // A room's settings are only to read: nothing to add, remove or switch.
+    if (inRoom) {
+      main.querySelectorAll("form.add, button.remove, .confirm").forEach((e) => e.remove());
+      main.querySelectorAll<HTMLInputElement>("input").forEach((i) => (i.disabled = true));
+    }
   }
 
   locked(null);
@@ -260,7 +324,7 @@ export function setupFamily(root: HTMLElement, send: (m: UiMessage) => void): Fa
           break;
         case "pinSet": {
           const note = root.querySelector('.card [role="status"]');
-          if (note) note.textContent = "PIN changed.";
+          if (note) note.textContent = t("family-pin-changed");
           break;
         }
       }

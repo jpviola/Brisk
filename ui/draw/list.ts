@@ -1,9 +1,11 @@
 import type { DrawingInfo, RustMessage, UiMessage } from "../shared/protocol";
+import { formatDate, t, markData, tPlain } from "../shared/l10n";
 
-/** "Drawing 2026-12-22 21:05" in this computer's local time. */
+/** "Drawing 2026-12-22 21:05" ("Dibujo …" in Spanish) in this computer's local time. */
 export function defaultName(d: Date): string {
   const two = (n: number) => String(n).padStart(2, "0");
-  return `Drawing ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  // A drawing name can become a file name: no isolation marks.
+  return tPlain("draw-default-name", { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}` });
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -20,13 +22,13 @@ function button(className: string, text: string, onClick: () => void): HTMLButto
   return b;
 }
 
-const EDITED = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+const EDITED: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" };
 
 /** The list of drawings: cards with a thumbnail, name and last edit; new, rename and delete. */
 export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, open: (info: DrawingInfo) => void) {
   root.classList.add("list-view");
   const header = el("header", "list-header");
-  header.append(el("h1", "", "Drawings"), button("new btn-primary press", "New drawing", () => send({ type: "createDrawing", name: defaultName(new Date()) })));
+  header.append(el("h1", "", t("draw-title")), button("new btn-primary press", t("draw-new"), () => send({ type: "createDrawing", name: defaultName(new Date()) })));
   const grid = el("ul", "drawings");
   root.replaceChildren(header, grid);
 
@@ -35,7 +37,7 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
     li.dataset.id = String(d.id);
 
     const openButton = button("open", "", () => open(d));
-    openButton.setAttribute("aria-label", `Open ${d.name}`);
+    openButton.setAttribute("aria-label", t("draw-open", { name: d.name }));
     const frame = el("span", "thumb");
     const img = el("img");
     img.alt = "";
@@ -46,7 +48,8 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
     openButton.append(frame);
 
     const name = el("p", "drawing-name", d.name);
-    const meta = el("p", "drawing-meta", `Edited ${EDITED.format(d.updatedMs)}`);
+    markData(name, "auto");
+    const meta = el("p", "drawing-meta", t("draw-edited", { date: formatDate(d.updatedMs, EDITED) }));
     const actions = el("div", "drawing-actions");
 
     const rename = () => {
@@ -54,7 +57,7 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
       input.type = "text";
       input.value = d.name;
       input.maxLength = 120;
-      input.setAttribute("aria-label", "Drawing name");
+      input.setAttribute("aria-label", t("draw-name-label"));
       let done = false;
       const finish = (save: boolean) => {
         if (done) return;
@@ -63,7 +66,7 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
         if (save && value && value !== d.name) {
           d = { ...d, name: value };
           name.textContent = value;
-          openButton.setAttribute("aria-label", `Open ${value}`);
+          openButton.setAttribute("aria-label", t("draw-open", { name: value }));
           send({ type: "renameDrawing", id: d.id, name: value });
         }
         input.replaceWith(name);
@@ -83,9 +86,9 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
       const confirm = el("div", "confirm");
       confirm.setAttribute("role", "alertdialog");
       confirm.append(
-        el("p", "", `Delete “${d.name}”? This can't be undone.`),
-        button("confirm-delete", "Delete", () => send({ type: "deleteDrawing", id: d.id })),
-        button("cancel", "Cancel", () => {
+        el("p", "", t("draw-delete-confirm", { name: d.name })),
+        button("confirm-delete", t("common-delete"), () => send({ type: "deleteDrawing", id: d.id })),
+        button("cancel", t("common-cancel"), () => {
           confirm.remove();
           actions.hidden = false;
         }),
@@ -95,7 +98,7 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
       confirm.querySelector<HTMLButtonElement>("button.cancel")!.focus();
     };
 
-    actions.append(button("rename", "Rename", rename), button("delete", "Delete", askDelete));
+    actions.append(button("rename", t("draw-rename"), rename), button("delete", t("common-delete"), askDelete));
     li.append(openButton, name, meta, actions);
     return li;
   };
@@ -103,7 +106,7 @@ export function setupDrawList(root: HTMLElement, send: (m: UiMessage) => void, o
   const render = (items: DrawingInfo[]) => {
     const sorted = [...items].sort((a, b) => b.updatedMs - a.updatedMs || b.id - a.id);
     grid.replaceChildren(...sorted.map(card));
-    if (sorted.length === 0) grid.append(el("li", "empty", "No drawings yet. Start one with New drawing."));
+    if (sorted.length === 0) grid.append(el("li", "empty", t("draw-empty")));
   };
 
   const receive = (msg: RustMessage) => {

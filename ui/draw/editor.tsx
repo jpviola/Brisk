@@ -6,7 +6,9 @@ import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawInitialD
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { currentLang, t } from "../shared/l10n";
 import type { DrawingInfo } from "../shared/protocol";
+import { excalidrawLangCode } from "./lang";
 
 /** Autosave this long after the last change. */
 const SAVE_DELAY_MS = 1500;
@@ -77,11 +79,11 @@ function Editor({ info, initial, onBack, flushRef }: EditorProps) {
     const body = serializeAsJSON(s.elements, s.appState, s.files, "local");
     const r = await fetch(`/api/save?id=${info.id}`, { method: "POST", body }).catch(() => null);
     if (!r?.ok) {
-      setStatus(r?.status === 413 ? "This drawing is too big to save (over 64 MB). Remove some pictures." : "Couldn't save. Your last changes may be lost.");
+      setStatus(t(r?.status === 413 ? "draw-too-big" : "draw-save-failed"));
       return;
     }
     savedKey.current = key;
-    setStatus("Saved");
+    setStatus(t("draw-saved"));
     await postThumb(info.id, s).catch(() => undefined);
   };
   // One save at a time, in order.
@@ -114,7 +116,7 @@ function Editor({ info, initial, onBack, flushRef }: EditorProps) {
     if (!s) return;
     const elements = liveElements(s.elements);
     if (elements.length === 0) {
-      setStatus("Draw something first.");
+      setStatus(t("draw-empty-export"));
       return;
     }
     const appState = { ...s.appState, exportBackground: true };
@@ -124,11 +126,11 @@ function Editor({ info, initial, onBack, flushRef }: EditorProps) {
         : (await exportToSvg({ elements, appState, files: s.files })).outerHTML;
     const r = await fetch(`/api/export?id=${info.id}&format=${format}`, { method: "POST", body }).catch(() => null);
     if (!r?.ok) {
-      setStatus("Couldn't export.");
+      setStatus(t("draw-export-failed"));
       return;
     }
     const { fileName } = (await r.json()) as { fileName: string };
-    setStatus(`Saved to Downloads as ${fileName}`);
+    setStatus(t("saved-to-downloads", { fileName }));
   };
 
   return (
@@ -138,6 +140,7 @@ function Editor({ info, initial, onBack, flushRef }: EditorProps) {
         initialData={initial}
         onChange={onChange}
         theme={dark ? "dark" : "light"}
+        langCode={excalidrawLangCode(currentLang())}
         name={info.name}
         UIOptions={{
           canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false },
@@ -145,9 +148,9 @@ function Editor({ info, initial, onBack, flushRef }: EditorProps) {
         }}
         renderTopRightUI={() => (
           <div className="editor-actions">
-            <button type="button" className="tool-btn" onClick={() => void exportAs("png")}>Export PNG</button>
-            <button type="button" className="tool-btn" onClick={() => void exportAs("svg")}>Export SVG</button>
-            <button type="button" className="tool-btn back" onClick={onBack}>Done</button>
+            <button type="button" className="tool-btn" onClick={() => void exportAs("png")}>{t("draw-export-png")}</button>
+            <button type="button" className="tool-btn" onClick={() => void exportAs("svg")}>{t("draw-export-svg")}</button>
+            <button type="button" className="tool-btn back" onClick={onBack}>{t("draw-done")}</button>
           </div>
         )}
       >

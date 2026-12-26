@@ -43,4 +43,4 @@ h2 { font: 600 18px/1.3 var(--font-display); margin: 0 0 var(--s-3); }
 .note { color: var(--text-muted); font-size: 15px; }
 .family.locked .pinpad { margin-top: var(--s-4); }
 /* Inside a settings card the PIN pad sits on the card's left line, like everything else. */
-.card .pinpad { margin-left: 0; }
+.card .pinpad { margin-inline-start: 0; }
