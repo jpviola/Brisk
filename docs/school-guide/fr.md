@@ -17,9 +17,9 @@ Brisk fonctionne sous Ubuntu 22.04 et 24.04, Debian 12 et Linux Mint 21 et 22, s
 Pour recevoir les mises à jour par apt, ajoutez une fois la source de Brisk sur chaque
 ordinateur :
 
-    wget https://jpviola.github.io/Brisk/brisk-archive-keyring.gpg
+    wget https://apt.briskbrowser.org/brisk-archive-keyring.gpg
     sudo install -m 0644 brisk-archive-keyring.gpg /usr/share/keyrings/
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://jpviola.github.io/Brisk stable main" \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://apt.briskbrowser.org stable main" \
       | sudo tee /etc/apt/sources.list.d/brisk.list
 
 Ensuite, `sudo apt update && sudo apt upgrade` met Brisk à jour avec le reste du système.

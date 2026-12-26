@@ -14,9 +14,9 @@ Brisk פועל ב-Ubuntu 22.04 ו-24.04, ב-Debian 12 וב-Linux Mint 21 ו-22, 
 
 כדי לקבל עדכונים דרך apt, מוסיפים פעם אחת את המקור של Brisk בכל מחשב:
 
-    wget https://jpviola.github.io/Brisk/brisk-archive-keyring.gpg
+    wget https://apt.briskbrowser.org/brisk-archive-keyring.gpg
     sudo install -m 0644 brisk-archive-keyring.gpg /usr/share/keyrings/
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://jpviola.github.io/Brisk stable main" \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] https://apt.briskbrowser.org stable main" \
       | sudo tee /etc/apt/sources.list.d/brisk.list
 
 מאותו רגע, `sudo apt update && sudo apt upgrade` מעדכן את Brisk יחד עם שאר המערכת.

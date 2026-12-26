@@ -125,14 +125,14 @@ for updates.
 Brisk for school computer rooms ships as a `.deb` for Ubuntu 22.04 and 24.04, Debian 12 and
 Linux Mint 21 and 22. It builds on Ubuntu 22.04 (in WSL: `scripts/linux/setup-wsl.sh` once).
 Installed copies don't check for updates themselves; apt updates them from Brisk's signed
-repository on GitHub Pages.
+repository at `https://apt.briskbrowser.org`.
 
 - `scripts/package-deb.sh VERSION` builds `build/deb/brisk_<VERSION>_amd64.deb` (the same
   approval gates as the Windows bundle; `--test` builds a test package that must not be
   published). `scripts/test-deb.sh IMAGE` checks it in a clean container.
-- `scripts/release-linux.sh VERSION --key FINGERPRINT --repo-dir ../brisk-gh-pages` adds it to
-  the signed repository; you push the `gh-pages` branch. The signing key, the branch and IT's
-  steps are in [packaging/apt/README.md](packaging/apt/README.md).
+- `scripts/release-linux.sh VERSION --key FINGERPRINT` adds it to the signed repository, and
+  `scripts/publish-linux.sh r2:brisk-apt` uploads that to Cloudflare R2 (your step). The
+  signing key, the domain and bucket, and IT's steps are in [packaging/apt/README.md](packaging/apt/README.md).
 - Schools follow the school guide in `docs/school-guide/` (installed in
   `/usr/share/doc/brisk/school-guide/`).
 

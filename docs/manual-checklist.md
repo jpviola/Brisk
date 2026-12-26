@@ -532,6 +532,7 @@ For the owner to check by eye on a Linux desktop: Ubuntu 24.04 is the main case,
 | A reminder due while Brisk is open | A desktop notification pops up | Not checked by eye yet |
 | A reminder that came due while Brisk was closed | Shows as missed when Brisk opens | Not checked by eye yet |
 | Chinese, Japanese and Korean pages, and a PDF with Chinese, Japanese or Korean text typed onto it | The characters show in Noto (or WenQuanYi on the PDF), with no blank boxes | Not checked by eye yet |
+| After the first real publish to `https://apt.briskbrowser.org`: the school guide's apt steps on a computer that never had Brisk, then `sudo apt update` again after the next release | Brisk installs; the next version shows at once, with no "Hash Sum mismatch" | Not checked by eye yet |
 | Arabic and Hebrew | Brisk's pages are mirrored, as on Windows | Not checked by eye yet |
 | Ubuntu 22.04 or Debian 12: reboot after installing, then `systemctl --failed` | No failed units (in particular not `apparmor.service`) | Not checked by eye yet |
 | The school guide's default-browser steps | Brisk becomes the default browser; links from other programs open in it | Not checked by eye yet |

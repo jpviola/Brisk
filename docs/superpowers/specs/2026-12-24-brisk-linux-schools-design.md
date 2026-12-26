@@ -215,8 +215,9 @@ sandbox.
 ### 4.5 Updates through apt
 
 - Each release builds the `.deb` and publishes it on GitHub Releases. It also publishes an apt
-  repository (`dists/stable/main/binary-amd64`, `Packages`, `Release`, `InRelease`) on GitHub
-  Pages, signed with an OpenPGP key that only the owner holds.
+  repository (`dists/stable/main/binary-amd64`, `Packages`, `Release`, `InRelease`), signed
+  with an OpenPGP key that only the owner holds. (Changed 2026-12-26: hosted on Cloudflare R2
+  at `https://apt.briskbrowser.org`, not GitHub Pages, which refuses files over 100 MB.)
 - IT adds the source once: the keyring file plus one `sources` line, given in the guide.
 - Owner step, like the Windows update key: generate the signing key and keep it offline. The
   release script refuses to publish without it.

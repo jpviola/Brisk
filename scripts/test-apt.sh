@@ -3,8 +3,9 @@
 # Usage (from the repo root, inside Linux with a working `docker`, after
 # scripts/package-deb.sh [--test] 0.1.0):
 #   scripts/test-apt.sh [IMAGE]          IMAGE defaults to debian:12
-# It builds two repositories with scripts/release-linux.sh (0.1.0, then 0.1.1 on top), and a
-# third signed with a different key. A container trusting only the first key must install
+# It builds two repositories with scripts/release-linux.sh (0.1.0, then 0.1.1 on top),
+# publishes them with scripts/publish-linux.sh to plain folders (so it needs rclone), and
+# builds a third signed with a different key. A container trusting only the first key must install
 # 0.1.0, upgrade to 0.1.1, and refuse the third. The keys live in a temporary GNUPGHOME that
 # is deleted at the end. Exits 0 only if every check passes.
 set -euo pipefail
@@ -57,8 +58,31 @@ grep -q '^Origin: Brisk$' "$WORK/repo1/dists/stable/Release" && grep -q '^Suite:
   && ok "repository layout" || bad "Release fields"
 cp "$WORK/repo1/brisk-archive-keyring.gpg" "$WORK/trusted.gpg"
 
+# Every guide gives schools the address the release script publishes for.
+BASE=$(sed -n 's/^BASE=//p' scripts/release-linux.sh)
+stray=$(grep -L "signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg\] $BASE stable main" docs/school-guide/*.md packaging/apt/README.md || true)
+nokey=$(grep -L "$BASE/brisk-archive-keyring.gpg" docs/school-guide/*.md packaging/apt/README.md || true)
+[ -n "$BASE" ] && [ -z "$stray$nokey" ] && ok "the guides use $BASE" || bad "address \"$BASE\" missing in: $stray $nokey"
+
+# Publishing: 0.1.0 to an empty place, then 0.1.1 over a copy of it, as on the real host.
+publish() { bash scripts/publish-linux.sh "$2" --repo-dir "$1" > "$WORK/publish.log" 2>&1; }
+if publish "$WORK/repo1" "$WORK/pub1" && cp -a "$WORK/pub1" "$WORK/pub2" && publish "$WORK/repo2" "$WORK/pub2" \
+   && diff -r "$WORK/repo2" "$WORK/pub2"; then
+  ok "publish, then publish an update over it"
+else
+  bad "publish"; cat "$WORK/publish.log"
+fi
+# A published package never changes, and a repository that isn't properly signed stays home.
+cp -a "$WORK/repo1" "$WORK/changed"
+echo x >> "$WORK/changed/pool/main/b/brisk/brisk_0.1.0_amd64.deb"
+publish "$WORK/changed" "$WORK/pub1" && bad "a published package was replaced" || ok "refuses to replace a published package"
+cp -a "$WORK/repo1" "$WORK/tampered"
+sed -i 's/^Suite: stable/Suite: st4ble/' "$WORK/tampered/dists/stable/InRelease"
+publish "$WORK/tampered" "$WORK/pub3" || true
+[ ! -e "$WORK/pub3" ] && ok "refuses a repository with a bad signature" || bad "published a repository with a bad signature"
+
 # Serve "served", a link the container moves between the three repositories.
-ln -sfn repo1 "$WORK/served"
+ln -sfn pub1 "$WORK/served"
 PORT=8765
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$WORK/served" > "$WORK/http.log" 2>&1 &
 SERVER=$!
@@ -78,14 +102,14 @@ install -m 0644 /work/trusted.gpg /usr/share/keyrings/brisk-archive-keyring.gpg
 echo "deb [arch=amd64 signed-by=/usr/share/keyrings/brisk-archive-keyring.gpg] http://127.0.0.1:$PORT stable main" \
   > /etc/apt/sources.list.d/brisk.list
 
-serve repo1
+serve pub1
 if apt-get update > /tmp/u1.log 2>&1 && apt-get install -y -qq brisk > /tmp/i1.log 2>&1 && [ "$(version)" = 0.1.0 ]; then
   ok "install 0.1.0 from the repository"
 else
   bad "install 0.1.0 (version: $(version))"; tail -15 /tmp/u1.log /tmp/i1.log
 fi
 
-serve repo2
+serve pub2
 if apt-get update > /tmp/u2.log 2>&1 && apt-get upgrade -y -qq > /tmp/i2.log 2>&1 && [ "$(version)" = 0.1.1 ]; then
   ok "upgrade to 0.1.1"
 else

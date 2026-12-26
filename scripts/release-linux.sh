@@ -1,14 +1,15 @@
 #!/bin/bash
-# Adds a Brisk release to the signed apt repository (the gh-pages branch, served by GitHub
-# Pages at https://jpviola.github.io/Brisk).
+# Adds a Brisk release to the signed apt repository, which schools reach at BASE below.
 # Usage (from the repo root, on Ubuntu 22.04 with the Linux build set up):
 #   scripts/release-linux.sh VERSION --key KEY [--repo-dir DIR] [--deb FILE] [--test]
 #     KEY       the signing key's id or fingerprint; gpg must hold its secret key
-#     DIR       the checkout of the gh-pages branch (default: build/apt-repo)
+#     DIR       the repository's folder (default: build/apt-repo)
 #     --deb     publish this already-built package instead of building it
 #     --test    build a test package (scripts/package-deb.sh --test); never publish one
-# It never pushes. Publishing is the owner's step: cd DIR && git add -A && git commit && git push
+# It never publishes. That is the owner's step: scripts/publish-linux.sh
 set -euo pipefail
+# The address in the school guides (scripts/test-apt.sh checks they agree).
+BASE=https://apt.briskbrowser.org
 usage="usage: scripts/release-linux.sh VERSION --key KEY [--repo-dir DIR] [--deb FILE] [--test]"
 VERSION="" KEY="" DIR="build/apt-repo" DEB="" TEST=""
 while [ $# -gt 0 ]; do
@@ -45,13 +46,6 @@ got=$(dpkg-deb -f "$DEB" Version)
 mkdir -p "$DIR"
 DIR=$(cd "$DIR" && pwd)
 install -D -m 0644 "$DEB" "$DIR/pool/main/b/brisk/brisk_${VERSION}_amd64.deb"
-# GitHub refuses a pushed file over 100 MB, and the Brisk package is bigger: a gh-pages
-# repository needs the package hosted where large files are allowed (packaging/apt/README.md).
-LARGE=$(find "$DIR/pool" -type f -size +100M -printf '%f (%s bytes)\n')
-if [ -n "$LARGE" ]; then
-  echo "WARNING: over GitHub's 100 MB file limit; a push to gh-pages will be refused:" >&2
-  echo "$LARGE" | sed 's/^/  /' >&2
-fi
 
 cd "$DIR"
 BIN=dists/stable/main/binary-amd64
@@ -73,8 +67,6 @@ mv "$DIR/Release.new" dists/stable/Release
 gpg --batch --yes --local-user "$KEY" --clearsign -o dists/stable/InRelease dists/stable/Release
 gpg --batch --yes --local-user "$KEY" --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
 gpg --batch --yes --export "$KEY" > brisk-archive-keyring.gpg
-# GitHub Pages serves the files as they are (no Jekyll).
-touch .nojekyll
 
 echo "Brisk $VERSION is in the repository at $DIR, signed with $KEY."
-echo "To publish it (the owner's step): cd \"$DIR\" && git add -A && git commit -m \"Brisk $VERSION\" && git push"
+echo "To publish it at $BASE (the owner's step): scripts/publish-linux.sh r2:brisk-apt --repo-dir \"$DIR\""
