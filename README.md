@@ -116,7 +116,9 @@ for updates.
 3. Run `pwsh -NoProfile -File scripts/release.ps1 -KeyPath D:\keys\brisk-release.key -Notes "One or two plain sentences on what changed."`
    It runs `scripts/bundle.ps1` (its approval gates still apply), builds the installer and
    the portable zip, writes `latest.json` with sizes and SHA-256s, signs it and checks the
-   signature against the key built into Brisk. Everything lands in `release/v<version>/`.
+   signature against the key built into Brisk. Release builds use their own cargo and build
+   folders (`C:\brisk-build\cargo` and `C:\brisk-build\rel`), and the script stops if any file
+   contains this computer's user name or folders. Everything lands in `release/v<version>/`.
 4. Publish with the `gh release create` command it prints. Installed copies see the release
    within a day.
 
